@@ -42,3 +42,10 @@ export function percent(p: number, sign = '%'): string {
   if (p < 0.005) return `<1${sign}`;
   return `${Math.round(p * 100)}${sign}`;
 }
+
+/** 1 -> "1st", 2 -> "2nd", 11 -> "11th", 23 -> "23rd" */
+export function ordinal(n: number): string {
+  const teen = n % 100 >= 11 && n % 100 <= 13;
+  const suffix = teen ? 'th' : n % 10 === 1 ? 'st' : n % 10 === 2 ? 'nd' : n % 10 === 3 ? 'rd' : 'th';
+  return `${n}${suffix}`;
+}

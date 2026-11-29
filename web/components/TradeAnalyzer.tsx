@@ -6,7 +6,8 @@ import { useMyTeam } from '@/hooks/useMyTeam';
 import { useModelOdds, useOddsSimulator } from '@/hooks/useOddsSimulator';
 import SectionCard from '@/components/ui/SectionCard';
 import HowItWorks from '@/components/ui/HowItWorks';
-import PlayerList from '@/components/ui/PlayerList';
+import TradeRoster from '@/components/ui/TradeRoster';
+import { tradeFitContext, type Fit } from '@/lib/analyze/tradeFit';
 import StickyResult from '@/components/ui/StickyResult';
 import MoveImpact, { type ImpactSide } from '@/components/MoveImpact';
 import { formatOdds, type OddsResult } from '@/lib/analyze/playoffOdds';
@@ -22,7 +23,7 @@ import {
 } from '@/lib/analyze/trade';
 import { waiverComparison, type WaiverComparison } from '@/lib/analyze/waiverFinder';
 import type { TeamStats } from '@/lib/types';
-import { signed } from '@/lib/format';
+import { ordinal, signed } from '@/lib/format';
 
 export interface TradePreset {
   teamA: number;
@@ -113,6 +114,12 @@ export default function TradeAnalyzer({ data, teamStats, initial = null }: Trade
   const tradeOdds = useModelOdds(simulate, trade?.key ?? null, trade?.model ?? null);
   const pickupOdds = useModelOdds(simulate, worlds ? `${trade!.key}|without` : null, worlds?.before ?? null);
   const tradePickupOdds = useModelOdds(simulate, worlds ? `${trade!.key}|with` : null, worlds?.after ?? null);
+
+  // Beside each roster: its lineup strength and needs, each player's role, and how he'd fit the other team
+  const fitContext = useMemo(
+    () => tradeFitContext({ rosters: inputs.rosters, rosterPositions: inputs.rosterPositions, players: data.players }),
+    [data, inputs]
+  );
 
   const toggle = (setter: (f: (s: string[]) => string[]) => void) => (id: string) => setter((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
   const pickTeam = (side: 'a' | 'b') => (id: number | null) => {
@@ -210,15 +217,37 @@ export default function TradeAnalyzer({ data, teamStats, initial = null }: Trade
         <div className="grid gap-4 md:grid-cols-2">
           {(['a', 'b'] as const).map((side) => {
             const id = side === 'a' ? teamA : teamB;
+            const other = side === 'a' ? teamB : teamA;
+            const roster = id === null ? [] : inputs.rosters[id] ?? [];
+            const outlook = id === null ? null : fitContext.outlook(id);
+            const otherOutlook = other === null ? null : fitContext.outlook(other);
+            const fits: Record<string, Fit | null> | null = id !== null && other !== null ? Object.fromEntries(roster.map((p) => [p, fitContext.fit(p, other)])) : null;
             return (
-              <PlayerList
+              <TradeRoster
                 key={side}
-                header={teamSelect(side, id, side === 'a' ? teamB : teamA)}
+                header={teamSelect(side, id, other)}
+                summary={
+                  outlook && (
+                    <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                      <span>
+                        {outlook.perWeek.toFixed(1)}/wk lineup · {Math.round(outlook.share * 100)}% of the best · {ordinal(outlook.rank)} of {outlook.teams}
+                      </span>
+                      {outlook.needs.map((pos) => (
+                        <span key={pos} className="rounded bg-[var(--danger-bg)] px-1.5 py-0.5 font-semibold text-[var(--danger-text)]">
+                          needs {pos}
+                        </span>
+                      ))}
+                    </span>
+                  )
+                }
                 players={rosterPlayers(id)}
                 selected={side === 'a' ? sendA : sendB}
                 onToggle={toggle(side === 'a' ? setSendA : setSendB)}
                 color={COLOR[side]}
-                marketValues={data.marketValues}
+                columns={data.marketValues ? 'value' : 'points'}
+                roles={id === null ? undefined : fitContext.roles(id, roster)}
+                fits={fits}
+                otherNeeds={other !== null && otherOutlook ? { name: name(other), positions: otherOutlook.needs } : null}
                 empty={id === null ? 'Pick a manager to see their roster.' : null}
               />
             );
@@ -239,6 +268,15 @@ export default function TradeAnalyzer({ data, teamStats, initial = null }: Trade
               season scoring, as the odds model values him), and his{' '}
               <a href="https://fantasycalc.com" target="_blank" rel="noreferrer" className="underline">FantasyCalc</a> redraft
               value (the trade market&apos;s price; kickers and defenses aren&apos;t valued).
+            </p>
+            <p className="mt-2">
+              Beside each roster: its best lineup&apos;s expected points a week, as a share of the league&apos;s best and its rank,
+              and the positions where it&apos;s short of starter-caliber players (at or above the last player the whole league
+              needs to fill those slots). The mark before a player is his role: a filled dot starts, an amber dot starts but is
+              under the league&apos;s starter level (a spot to upgrade), a ring is a starter-caliber player on the bench. Once
+              both managers are picked, each player shows how he&apos;d fit the other team: whether he&apos;d start for them and
+              over whom (with the points a week their lineup gains), be their best bench player at his position, or have no
+              spot; players the other team has no use for are faded.
             </p>
           </HowItWorks>
         )}

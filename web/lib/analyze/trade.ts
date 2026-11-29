@@ -465,6 +465,10 @@ export interface TradePlayerInfo {
   value: number | null;
   /** His NFL team's bye week if it's still to come in the regular season */
   byeWeek: number | null;
+  /** Dynasty-only fields the shared roster list reads (ffbrains); never set here */
+  nowValue?: number | null;
+  birthDate?: string | null;
+  taxi?: boolean;
 }
 
 /** /api/trade-data: everything the analyzer needs, evaluated in the browser */
