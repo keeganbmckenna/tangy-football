@@ -203,6 +203,9 @@ terms; per-team uncertainty; projection-only player values; streaming from waive
 roster activity and managers' track records (they help only by spotting abandoned teams, which
 an active league like ours doesn't have); and correlated players such as QB-WR stacks
 (+0.29 correlation, but no effect on kickoff win odds). For the Live tab, see its section.
+A correction to Sleeper's weekly projections (game context, injury report, first game back, QB
+form; held out by season) improves pregame win odds in 7 of 8 seasons, but only by -0.0007 log
+loss over the Live tab's Questionable rule (`projection_correction_odds.py`), under its bar.
 
 **FAAB bids** (research, not on the site): a model of the highest other bid on a player
 (`faab_model.py`, 507,460 bids in 2,997 FAAB league-seasons, fit 2018-2023, test 2024-2025) beats
