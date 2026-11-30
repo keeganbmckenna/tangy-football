@@ -92,6 +92,7 @@ const STANDINGS_COLUMNS: PickableColumn[] = [
   { key: 'record', label: 'Record', phoneDefault: true },
   { key: 'winPct', label: 'Win %' },
   { key: 'ppg', label: 'Pts/game' },
+  { key: 'median', label: 'Median pts' },
   { key: 'playoffs', label: 'Playoffs', phoneDefault: true },
   { key: 'finals', label: 'Finals' },
   { key: 'titles', label: '🏆 Titles', phoneDefault: true },
@@ -317,6 +318,7 @@ export default function HistoryTab({ manager = null, onManager, decisionsFocus =
       record: recordValue(r.wins, r.losses, r.ties),
       winPct: r.winPct,
       ppg: r.scoredGames ? r.pointsPerGame : null,
+      median: r.scoredGames ? r.medianPoints : null,
       playoffs: r.playoffs,
       finals: r.finals,
       titles: r.titles,
@@ -429,6 +431,7 @@ export default function HistoryTab({ manager = null, onManager, decisionsFocus =
                 <SortableTh sort={standingsSort} col="record" className={`${col('record')} px-3 py-3 text-center font-medium`}>Record</SortableTh>
                 <SortableTh sort={standingsSort} col="winPct" className={`${col('winPct')} px-3 py-3 text-center font-medium`}>Win %</SortableTh>
                 <SortableTh sort={standingsSort} col="ppg" label="Points per game" className={`${col('ppg')} px-3 py-3 text-center font-medium`}>Pts/game</SortableTh>
+                <SortableTh sort={standingsSort} col="median" label="Median points per game" tip="The middle of a manager's game scores: half their games were higher, half lower" className={`${col('median')} px-3 py-3 text-center font-medium`}>Median</SortableTh>
                 <SortableTh sort={standingsSort} col="playoffs" label="Playoff appearances" className={`${col('playoffs')} px-3 py-3 text-center font-medium`}>Playoffs</SortableTh>
                 <SortableTh sort={standingsSort} col="finals" className={`${col('finals')} px-3 py-3 text-center font-medium`}>Finals</SortableTh>
                 <SortableTh sort={standingsSort} col="titles" label="Titles" className={`${col('titles')} px-3 py-3 text-center font-medium`}>
@@ -469,6 +472,7 @@ export default function HistoryTab({ manager = null, onManager, decisionsFocus =
                   <td className={`${col('record')} px-3 py-2 text-center text-[var(--foreground)]`}>{record(r.wins, r.losses, r.ties)}</td>
                   <td className={`${col('winPct')} px-3 py-2 text-center text-[var(--foreground)]`}>{(r.winPct * 100).toFixed(1)}%</td>
                   <td className={`${col('ppg')} px-3 py-2 text-center text-[var(--foreground)]`}>{r.scoredGames ? r.pointsPerGame.toFixed(1) : '—'}</td>
+                  <td className={`${col('median')} px-3 py-2 text-center text-[var(--foreground)]`}>{r.scoredGames ? r.medianPoints.toFixed(1) : '—'}</td>
                   <td className={`${col('playoffs')} px-3 py-2 text-center text-[var(--foreground)]`}>{r.playoffs}</td>
                   <td className={`${col('finals')} px-3 py-2 text-center text-[var(--foreground)]`}>{r.finals}</td>
                   <td className={`${col('titles')} whitespace-nowrap px-3 py-2 text-center font-semibold text-[var(--foreground)]`}>{r.titles ? `🏆 ${r.titles}` : '0'}</td>
@@ -482,8 +486,8 @@ export default function HistoryTab({ manager = null, onManager, decisionsFocus =
         <HowItWorks className="px-4 py-3">
           <p>
           Records count {postseason ? 'regular season, playoff and toilet bowl games' : 'regular-season games only'} and go back to 2017 (before 2022 only regular-season records were kept);
-          ties count as half a win. Points per game cover the same games and start in 2022 (earlier seasons only kept standings
-          and the top three). Titles and finals include 2014–2016, earlier leagues where only the final is known (2014earlier and smaller leagues where only the champion (and 2015&apos;s runner-up) is known.apos;s runner-up isnearlier and smaller leagues where only the champion (and 2015&apos;s runner-up) is known.apos;t). Toilet bowl losses start in 2021,
+          ties count as half a win. Points per game and the median (the middle of a manager&apos;s scores, so one huge or tiny week moves it less) cover the same games and start in 2022 (earlier seasons only kept standings
+          and the top three). Titles and finals include 2014–2016, earlier and smaller leagues where only the champion (and 2015&apos;s runner-up) is known. Toilet bowl losses start in 2021,
           when the toilet bowl began. Before 2022 playoff appearances are the top of the final standings: four teams through 2018, six from 2019. Best finish is the
           final place (1st–6th from Sleeper brackets, 1st–3rd before).
           </p>

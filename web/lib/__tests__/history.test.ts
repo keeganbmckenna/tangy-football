@@ -87,6 +87,7 @@ describe('allTimeStandings', () => {
     // 3-1 in the regular season plus a playoff win
     expect(u1).toMatchObject({ seasons: 2, wins: 4, losses: 1, ties: 0, playoffs: 2, finals: 2, titles: 1, bestFinish: 1 });
     expect(u1.pointsPerGame).toBeCloseTo((100 + 80 + 110 + 140 + 130) / 5);
+    expect(u1.medianPoints).toBe(110);
     const u3 = rows.find((r) => r.userId === 'u3')!;
     // The toilet bowl loss counts; the placement game never does
     expect(u3).toMatchObject({ wins: 1, losses: 2, ties: 1, toiletLosses: 1, bestFinish: null });
@@ -101,6 +102,7 @@ describe('allTimeStandings', () => {
     const u1 = rows.find((r) => r.userId === 'u1')!;
     expect(u1).toMatchObject({ wins: 3, losses: 1, titles: 1 });
     expect(u1.pointsPerGame).toBeCloseTo((100 + 80 + 110 + 140) / 4);
+    expect(u1.medianPoints).toBe(105);
     expect(rows.find((r) => r.userId === 'u3')).toMatchObject({ wins: 1, losses: 1, ties: 1 });
   });
 });
@@ -208,7 +210,7 @@ describe('seasons before Sleeper', () => {
     expect(u3.scoredGames).toBe(4);
     expect(u3.pointsPerGame).toBeCloseTo((120 + 60 + 95 + 40) / 4);
     const vikram = rows.find((r) => r.userId === 'legacy:vikram')!;
-    expect(vikram).toMatchObject({ seasons: 1, wins: 8, losses: 6, scoredGames: 0, pointsPerGame: 0, finals: 1 });
+    expect(vikram).toMatchObject({ seasons: 1, wins: 8, losses: 6, scoredGames: 0, pointsPerGame: 0, medianPoints: 0, finals: 1 });
   });
 
   it('show up in season records without points', () => {

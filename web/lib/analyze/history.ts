@@ -149,6 +149,8 @@ export interface AllTimeRow {
   pointsFor: number;
   scoredGames: number;
   pointsPerGame: number;
+  /** Median of those games' scores (0 without any) */
+  medianPoints: number;
   /** Playoff appearances (legacy seasons: the top 4 or 6 of the final standings) */
   playoffs: number;
   finals: number;
@@ -164,7 +166,7 @@ export function allTimeStandings(data: HistoryData, opts: RecordOptions = {}): A
   const row = (id: string) => {
     let r = rows.get(id);
     if (!r) {
-      r = { userId: id, seasons: 0, wins: 0, losses: 0, ties: 0, winPct: 0, games: 0, pointsFor: 0, scoredGames: 0, pointsPerGame: 0, playoffs: 0, finals: 0, titles: 0, toiletLosses: 0, bestFinish: null };
+      r = { userId: id, seasons: 0, wins: 0, losses: 0, ties: 0, winPct: 0, games: 0, pointsFor: 0, scoredGames: 0, pointsPerGame: 0, medianPoints: 0, playoffs: 0, finals: 0, titles: 0, toiletLosses: 0, bestFinish: null };
       rows.set(id, r);
     }
     return r;
@@ -186,6 +188,7 @@ export function allTimeStandings(data: HistoryData, opts: RecordOptions = {}): A
       r.games += st.wins + st.losses;
     }
   }
+  const scores = new Map<string, number[]>();
   for (const g of data.games) {
     if (!countsForStandings(g, opts)) continue;
     for (const [me, pf, pa] of [[g.a, g.pa, g.pb], [g.b, g.pb, g.pa]] as const) {
@@ -193,6 +196,7 @@ export function allTimeStandings(data: HistoryData, opts: RecordOptions = {}): A
       r.games++;
       r.scoredGames++;
       r.pointsFor += pf;
+      scores.set(me, [...(scores.get(me) ?? []), pf]);
       if (pf > pa) r.wins++;
       else if (pf < pa) r.losses++;
       else r.ties++;
@@ -201,6 +205,9 @@ export function allTimeStandings(data: HistoryData, opts: RecordOptions = {}): A
   for (const r of rows.values()) {
     r.winPct = r.games ? (r.wins + r.ties / 2) / r.games : 0;
     r.pointsPerGame = r.scoredGames ? r.pointsFor / r.scoredGames : 0;
+    const v = (scores.get(r.userId) ?? []).sort((a, b) => a - b);
+    const mid = v.length >> 1;
+    r.medianPoints = !v.length ? 0 : v.length % 2 ? v[mid] : (v[mid - 1] + v[mid]) / 2;
   }
   return [...rows.values()].sort((a, b) => b.titles - a.titles || b.winPct - a.winPct || b.pointsPerGame - a.pointsPerGame);
 }
