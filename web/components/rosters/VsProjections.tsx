@@ -23,6 +23,10 @@ import { PlayerLabel, signed, TD, TH, teamNames, type RostersCardProps } from '.
  * Each team's starters against Sleeper's projections from before the games: the running
  * total through the season, and which of its players beat or missed them most
  */
+/** Chart keys of luck's range (not team usernames) */
+const LUCK_HI = '__luckHigh';
+const LUCK_LO = '__luckLow';
+
 /** Columns a phone can add */
 const PROJECTION_COLUMNS: PickableColumn[] = [
   { key: 'best', label: 'Best' },
@@ -41,10 +45,24 @@ export default function VsProjections({ insights, teamStats }: RostersCardProps)
   const name = teamNames(teamStats);
   const users = useMemo(() => new Map(teamStats.map((t) => [t.rosterId, t.username])), [teamStats]);
 
+  // Luck's range for a running total: 95% of teams land inside it by chance alone, from this
+  // season's week-to-week spread of a team's miss (about 22 points in thousands of other leagues)
+  const luckSd = useMemo(() => {
+    const diffs = data.flatMap((t) => t.byWeek.map((w) => w.diff));
+    if (diffs.length < 2) return null;
+    const mean = diffs.reduce((s, v) => s + v, 0) / diffs.length;
+    return Math.sqrt(diffs.reduce((s, v) => s + (v - mean) ** 2, 0) / (diffs.length - 1));
+  }, [data]);
+
   const chartData = useMemo(() => {
     const weeks = [...new Set(data.flatMap((t) => t.byWeek.map((w) => w.week)))].sort((a, b) => a - b);
-    return weeks.map((week) => {
+    return weeks.map((week, i) => {
       const row: Record<string, string | number> = { week: `W${week}` };
+      if (luckSd !== null) {
+        const band = Math.round(1.96 * luckSd * Math.sqrt(i + 1));
+        row[LUCK_HI] = band;
+        row[LUCK_LO] = -band;
+      }
       for (const t of data) {
         const w = t.byWeek.find((x) => x.week === week);
         const user = users.get(t.rosterId);
@@ -52,7 +70,7 @@ export default function VsProjections({ insights, teamStats }: RostersCardProps)
       }
       return row;
     });
-  }, [data, users]);
+  }, [data, users, luckSd]);
   if (!chartData.length) return null;
 
   const byDiff = [...data].sort((a, b) => b.points - b.projected - (a.points - a.projected));
@@ -67,6 +85,10 @@ export default function VsProjections({ insights, teamStats }: RostersCardProps)
         <span>
           Projections are Sleeper&apos;s from before each week&apos;s games, for the players each team started. Above the line is
           a team outscoring them. Best and worst are its starters with the biggest totals above and below their projections.
+          The dashed lines are luck&apos;s range: a team&apos;s miss swings about {luckSd ? Math.round(luckSd) : 22} points from week
+          to week, so 95% of teams would land between them by chance alone. In thousands of other leagues, teams far under their
+          projections early were back to even for the rest of the season: telling a team that truly misses them from bad luck
+          takes years of games, not weeks.
         </span>
       }
     >
@@ -78,6 +100,21 @@ export default function VsProjections({ insights, teamStats }: RostersCardProps)
               <XAxis dataKey="week" tick={{ fill: CHART_THEME.tick }} axisLine={{ stroke: CHART_THEME.axis }} tickLine={{ stroke: CHART_THEME.axis }} />
               <YAxis width={40} tick={{ fill: CHART_THEME.tick }} axisLine={{ stroke: CHART_THEME.axis }} tickLine={{ stroke: CHART_THEME.axis }} />
               <ReferenceLine y={0} stroke={CHART_THEME.axis} />
+              {[LUCK_HI, LUCK_LO].map((k) => (
+                <Line
+                  key={k}
+                  isAnimationActive={false}
+                  type="monotone"
+                  dataKey={k}
+                  stroke={CHART_THEME.axis}
+                  strokeDasharray="4 4"
+                  strokeWidth={1}
+                  dot={false}
+                  activeDot={false}
+                  legendType="none"
+                  tooltipType="none"
+                />
+              ))}
               <Tooltip isAnimationActive={false}
                 active={tap.active}
                 cursor={{ stroke: CHART_THEME.axis, strokeWidth: 1 }}

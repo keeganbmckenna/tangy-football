@@ -27,8 +27,8 @@ export default function CustomTooltip({
     return null;
   }
 
-  // Create array of team data with values
-  const teamData = payload.map((entry) => ({
+  // Create array of team data with values (keys starting "__" are chart guides, such as a range, not teams)
+  const teamData = payload.filter((entry) => !String(entry.dataKey).startsWith('__')).map((entry) => ({
     username: entry.dataKey,
     value: entry.value,
     color: entry.color,
