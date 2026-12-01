@@ -1038,6 +1038,47 @@ export function withinScenarios(odds: OddsResult, scenarios: Record<number, Team
   return { ...odds, teams };
 }
 
+/**
+ * The win / loss splits kept within the exact scenarios the same way (withinScenarios): a team
+ * that a result wouldn't eliminate never shows 0% after it, and one it wouldn't clinch never
+ * 100%. Only the games where a split reads 0% or 100% are checked, each with its result fixed.
+ */
+export function withinBranchScenarios(odds: OddsResult, teams: OddsTeam[], remaining: RemainingGame[], format: PlayoffFormat): OddsResult {
+  const nextWeek = remaining.length ? Math.min(...remaining.map((g) => g.week)) : null;
+  const edge = (v: number) => v <= 0 || v >= 1;
+  const needsCheck = (id: number) => {
+    const o = odds.teams[id];
+    return !!o?.ifWin && !!o.ifLoss && [o.ifWin, o.ifLoss].some((b) => edge(b.playoffs) || (format.hasDivisions && edge(b.division)));
+  };
+  const out: OddsResult['teams'] = { ...odds.teams };
+  remaining.forEach((g, gi) => {
+    if (g.week !== nextWeek || !(needsCheck(g.a) || needsCheck(g.b))) return;
+    const rest = remaining.filter((_, i) => i !== gi);
+    for (const winner of [g.a, g.b]) {
+      const after = teams.map((t) =>
+        t.rosterId === g.a || t.rosterId === g.b ? { ...t, wins: t.wins + (t.rosterId === winner ? 1 : 0), losses: t.losses + (t.rosterId === winner ? 0 : 1) } : t
+      );
+      const sc = playoffScenarios(after, rest, format);
+      for (const id of [g.a, g.b]) {
+        const o = out[id];
+        const s = sc[id];
+        if (!o?.ifWin || !o.ifLoss || !s?.exact) continue;
+        const side = id === winner ? 'ifWin' : 'ifLoss';
+        const bound = (p: number, gone: boolean, sure: boolean) => (gone ? 0 : sure ? 1 : Math.min(1 - STILL_POSSIBLE, Math.max(STILL_POSSIBLE, p)));
+        out[id] = {
+          ...o,
+          [side]: {
+            ...o[side]!,
+            playoffs: bound(o[side]!.playoffs, s.eliminated, s.clinchedPlayoffs),
+            division: format.hasDivisions ? bound(o[side]!.division, s.eliminatedFromDivision, s.clinchedDivision) : o[side]!.division,
+          },
+        };
+      }
+    }
+  });
+  return { ...odds, teams: out };
+}
+
 export function playoffScenarios(teams: OddsTeam[], remaining: RemainingGame[], format: PlayoffFormat): Record<number, TeamScenarios> {
   const ids = teams.map((t) => t.rosterId);
   const base = new Map(teams.map((t) => [t.rosterId, recordValue(t)]));

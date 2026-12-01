@@ -26,6 +26,7 @@ import {
   type PlayoffFormat,
   type RemainingGame,
   withinScenarios,
+  withinBranchScenarios,
   STILL_POSSIBLE,
   type TeamOdds,
   type TeamScenarios,
@@ -637,5 +638,28 @@ describe('playoffScenarios: the fewest wins that clinch', () => {
         expect(s.clinchWins ?? null, `trial ${trial} team ${t.rosterId}`).toBe(expected);
       }
     }
+  });
+});
+
+describe('withinBranchScenarios', () => {
+  // 4 teams, no divisions, 2 make it; one week left: 1 v 3 and 2 v 4
+  const fmt: PlayoffFormat = { playoffTeams: 2, hasDivisions: false, byes: 0 };
+  const teams = [team(1, 0, 8, 4, 1500), team(2, 0, 8, 4, 1400), team(3, 0, 7, 5, 1000), team(4, 0, 5, 7, 900)];
+  const remaining: RemainingGame[] = [{ week: 13, a: 1, b: 3 }, { week: 13, a: 2, b: 4 }];
+  const split = (playoffs: number) => ({ playoffs, division: 0, bye: 0, champion: null, lastPlace: null, toiletBye: null });
+  const t = (rosterId: number, win: number, loss: number) =>
+    ({ rosterId, playoffs: 0.1, division: 0, bye: 0, seedOdds: [], ifWin: split(win), ifLoss: split(loss), lastPlace: null, champion: null, toiletBye: null }) as unknown as TeamOdds;
+  const odds = { teams: { 1: t(1, 1, 0.5), 2: t(2, 1, 0.5), 3: t(3, 0, 0), 4: t(4, 0, 0) }, nextWeekGames: [], sims: 100 } as unknown as OddsResult;
+
+  it('shows a long shot after a result as still possible, and 0% only when it eliminates', () => {
+    const out = withinBranchScenarios(odds, teams, remaining, fmt);
+    // 3 beating 1 ties 1 at 8-5 (and 2 too if 2 loses): points could still put 3 in
+    expect(out.teams[3].ifWin!.playoffs).toBe(STILL_POSSIBLE);
+    // Losing leaves 3 at 7-6, behind both
+    expect(out.teams[3].ifLoss!.playoffs).toBe(0);
+    // 4 can't get in either way
+    expect(out.teams[4].ifWin!.playoffs).toBe(0);
+    // 1 winning clinches: stays 100%
+    expect(out.teams[1].ifWin!.playoffs).toBe(1);
   });
 });
