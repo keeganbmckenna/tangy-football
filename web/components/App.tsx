@@ -5,6 +5,7 @@ import { flushSync } from 'react-dom';
 import type { ChangeEvent } from 'react';
 import Image from 'next/image';
 import PlayoffRace from '@/components/PlayoffRace';
+import { useClinches } from '@/hooks/useClinches';
 import { usePlayoffOdds } from '@/hooks/useOddsData';
 import WeeklyScores from '@/components/WeeklyScores';
 import ScoreDistribution from '@/components/ScoreDistribution';
@@ -92,15 +93,16 @@ function DataThrough({ leagueData, regularSeasonEnd }: { leagueData: LeagueData;
  * The Overview's standings, with each team's playoff odds (as on the Playoffs tab) while the
  * season is in progress
  */
-function OverviewPlayoffRace({ withOdds, ...props }: React.ComponentProps<typeof PlayoffRace> & { withOdds: boolean }) {
+function OverviewPlayoffRace({ withOdds, leagueData, ...props }: React.ComponentProps<typeof PlayoffRace> & { withOdds: boolean; leagueData: LeagueData | null }) {
   const { data, error } = usePlayoffOdds(withOdds);
+  const clinches = useClinches(leagueData, props.standings, withOdds);
   let odds: Record<number, number> | null | undefined;
   if (!withOdds || error || (data && data.status !== 'in_progress')) odds = undefined;
   else {
     const shown = data?.live?.odds ?? data?.odds;
     odds = shown ? Object.fromEntries(Object.values(shown.teams).map((t) => [t.rosterId, t.playoffs])) : data ? undefined : null;
   }
-  return <PlayoffRace {...props} playoffOdds={odds} />;
+  return <PlayoffRace {...props} playoffOdds={odds} clinches={clinches} />;
 }
 
 export default function App() {
@@ -463,6 +465,7 @@ export default function App() {
       <section>
         <OverviewPlayoffRace
           withOdds={isCurrentSeason}
+          leagueData={leagueData}
           divisions={divisions}
           wildCard={wildCard}
           standings={teamStats}

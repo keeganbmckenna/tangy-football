@@ -4,6 +4,7 @@ import { useLiveFeed } from '@/hooks/useLiveFeed';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import SectionCard from '@/components/ui/SectionCard';
 import PlayoffRace, { type StandingAnnotation } from '@/components/PlayoffRace';
+import { useClinches } from '@/hooks/useClinches';
 import ResultDot from '@/components/ui/ResultDot';
 import LiveScore from '@/components/ui/LiveScore';
 import { OddsBar, SideName, SideScore } from '@/components/ui/MatchupSides';
@@ -240,6 +241,8 @@ function secondsAgo(iso: string, now: number) {
   return s < 60 ? `${s}s ago` : `${Math.floor(s / 60)}m ago`;
 }
 
+const NO_STANDINGS: TeamStats[] = [];
+
 export default function LiveTab({ leagueData, regularSeasonEnd, lastWeek, playoffTeams, hasDivisions, compact = false, initialMatchup = null }: LiveTabProps) {
   const { live, error, loading, refresh, week, gameOn, isCurrentSeason } = useLiveFeed({ season: leagueData.league.season, lastWeek });
   const [now, setNow] = useState(() => Date.now());
@@ -253,6 +256,8 @@ export default function LiveTab({ leagueData, regularSeasonEnd, lastWeek, playof
   const sort = useTableSort('livePlayAll');
   const cols = useColumnPicker('live-play-all', PLAY_ALL_COLUMNS, sortKeys(sort.state));
   const me = useMyTeam();
+  // Clinches as the Playoffs tab has them (the standings here are shown in the regular season only)
+  const clinches = useClinches(leagueData, NO_STANDINGS, isCurrentSeason);
 
   // Keeps the "updated Xs ago" label current
   useEffect(() => {
@@ -585,6 +590,7 @@ export default function LiveTab({ leagueData, regularSeasonEnd, lastWeek, playof
           playoffTeams={playoffTeams}
           annotations={view.annotations}
           divisionAvatars={leagueData.divisionAvatars}
+          clinches={clinches}
         />
       </div>
 

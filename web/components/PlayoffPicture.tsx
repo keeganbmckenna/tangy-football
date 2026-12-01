@@ -131,6 +131,7 @@ export default function PlayoffPicture({ teamStats }: PlayoffPictureProps) {
     if (!sc) return lines;
     if (sc.clinchedDivision) lines.push({ tone: 'good', text: 'Clinched the division (a top-3 seed).' });
     else if (sc.clinchedPlayoffs) lines.push({ tone: 'good', text: 'Clinched a playoff spot.' });
+    if (sc.clinchedBye) lines.push({ tone: 'good', text: 'Clinched a first-round bye.' });
     const lastPlaceLine = (): Line | null =>
       o?.lastPlace != null && o.lastPlace >= 0.05
         ? { tone: 'bad', text: `${pct(o.lastPlace)} chance of losing the toilet bowl.` }
@@ -332,6 +333,7 @@ export default function PlayoffPicture({ teamStats }: PlayoffPictureProps) {
 
   const status = (id: number) => {
     const sc = scenarios[id];
+    if (sc?.clinchedBye) return { label: 'Clinched bye', tone: 'good' as Tone };
     if (sc?.clinchedDivision) return { label: 'Clinched division', tone: 'good' as Tone };
     if (sc?.clinchedPlayoffs) return { label: 'Clinched', tone: 'good' as Tone };
     if (sc?.eliminated) return { label: 'Eliminated', tone: 'bad' as Tone };
