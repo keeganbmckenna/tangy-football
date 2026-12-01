@@ -30,6 +30,7 @@ import {
   type TeamOdds,
   type TeamScenarios,
   type OddsResult,
+  withFinishedLive,
 } from '../analyze/playoffOdds';
 import fittedOdds from './fixtures/fittedOdds.json';
 
@@ -580,5 +581,27 @@ describe('withinScenarios', () => {
 
   it('keeps clinched teams at 100%', () => {
     expect(withinScenarios(odds, { 2: sc(2, { clinchedPlayoffs: true, clinchedDivision: true }) }).teams[2].playoffs).toBe(1);
+  });
+});
+
+describe('withFinishedLive', () => {
+  const t = (rosterId: number, wins: number, losses: number, pointsFor: number) =>
+    ({ rosterId, wins, losses, ties: 0, pointsFor, division: 1, teamName: '', username: '' }) as unknown as OddsTeam;
+  const teams = [t(1, 5, 5, 1000), t(2, 5, 5, 1000), t(3, 5, 5, 1000), t(4, 5, 5, 1000)];
+  const remaining = [{ week: 12, a: 1, b: 2 }, { week: 12, a: 3, b: 4 }, { week: 13, a: 1, b: 3 }];
+  const live = [
+    { week: 12, a: 2, b: 1, aMean: 90, bMean: 120, sd: 0, aWins: 0 },
+    { week: 12, a: 3, b: 4, aMean: 100, bMean: 95, sd: 10, aWins: 0.6 },
+  ];
+
+  it("counts the week's finished games and leaves the rest to play", () => {
+    const out = withFinishedLive(teams, remaining, live, 12);
+    const by = (id: number) => out.teams.find((x) => x.rosterId === id)!;
+    // Game 1 v 2 is over (listed the other way round): 1 won 120-90
+    expect([by(1).wins, by(1).losses, by(1).pointsFor]).toEqual([6, 5, 1120]);
+    expect([by(2).wins, by(2).losses, by(2).pointsFor]).toEqual([5, 6, 1090]);
+    // 3 v 4 still going, and next week's game: still to play
+    expect(out.remaining).toEqual([remaining[1], remaining[2]]);
+    expect(by(3).wins).toBe(5);
   });
 });
