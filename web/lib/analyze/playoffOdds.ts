@@ -985,6 +985,11 @@ export interface TeamScenarios {
   helpNeeded: { winner: number; loser: number; week: number }[];
   /** Teams it could finish level with on record after winning out, where points for then decides (exact mode only) */
   winOutTies: number[];
+  /** Its games left, and the fewest of them it must win to be in whatever else happens (null: none
+   * is enough, or not exact); winning its next game alone is enough: that game's week */
+  gamesLeft?: number;
+  clinchWins?: number | null;
+  nextGameClinches?: number | null;
 }
 
 /**
@@ -1057,12 +1062,23 @@ export function playoffScenarios(teams: OddsTeam[], remaining: RemainingGame[], 
     const winOutP = new Uint8Array(T), winOutD = new Uint8Array(T);
     const help = new Uint8Array(T * G * 2); // [x][game][a won? 0 : 1]
     const ties = new Uint8Array(T * T); // [x][j]: level on record in a win-out outcome decided by points
+    // [x][k]: status over the outcomes where x wins exactly k of its games; and where it wins its next one
+    const MAXK = 8;
+    const byWins = new Uint8Array(T * (MAXK + 1));
+    const nextWonP = new Uint8Array(T);
     // Games each team plays, as bit masks over game index, and which side it's on
     const playsMask = new Array(T).fill(0), sideAMask = new Array(T).fill(0);
     games.forEach((_, i) => {
       playsMask[ga[i]] |= 1 << i; sideAMask[ga[i]] |= 1 << i;
       playsMask[gb[i]] |= 1 << i;
     });
+    // Each team's games (indices), and its next one (earliest week)
+    const gamesOf: number[][] = ids.map(() => []);
+    games.forEach((_, i) => {
+      gamesOf[ga[i]].push(i);
+      gamesOf[gb[i]].push(i);
+    });
+    const nextOf = gamesOf.map((gs) => (gs.length ? gs.reduce((b, i) => (games[i].week < games[b].week ? i : b), gs[0]) : -1));
     const rec = new Float64Array(T);
     const aheadCount = new Int32Array(64);
     const status = (x: number, worst: boolean): [boolean, boolean] => {
@@ -1094,6 +1110,12 @@ export function playoffScenarios(teams: OddsTeam[], remaining: RemainingGame[], 
         const p = wIn ? IN : bIn ? PTS : OUT;
         const d = !format.hasDivisions ? OUT : wDiv ? IN : bDiv ? PTS : OUT;
         pFlags[x] |= p; dFlags[x] |= d;
+        // How many of its games x won (its side's bit), and whether it won its next one
+        let k = 0;
+        for (const i of gamesOf[x]) if (!!(mask & (1 << i)) === !!(sideAMask[x] & (1 << i))) k++;
+        byWins[x * (MAXK + 1) + Math.min(k, MAXK)] |= p;
+        const nx = nextOf[x];
+        if (nx >= 0 && !!(mask & (1 << nx)) === !!(sideAMask[x] & (1 << nx))) nextWonP[x] |= p;
         // x won all its games: its side bit set where it's team a, clear where team b
         const won = (mask & playsMask[x]) === sideAMask[x];
         if (won) {
@@ -1131,6 +1153,22 @@ export function playoffScenarios(teams: OddsTeam[], remaining: RemainingGame[], 
         winOutAndDivision: format.hasDivisions ? winOutD[x] === IN : null,
         helpNeeded: helpNeeded.sort((p, q) => p.week - q.week),
         winOutTies: ids.filter((_, j) => ties[x * T + j]),
+        ...(() => {
+          // The fewest wins that put it in whatever else happens: every outcome with that many or more is in
+          const n = Math.min(gamesOf[x].length, MAXK);
+          let clinchWins: number | null = null;
+          let atLeast = 0;
+          for (let k = n; k >= 1; k--) {
+            atLeast |= byWins[x * (MAXK + 1) + k];
+            if (atLeast === IN) clinchWins = k;
+            else break;
+          }
+          return {
+            gamesLeft: gamesOf[x].length,
+            clinchWins,
+            nextGameClinches: nextOf[x] >= 0 && nextWonP[x] === IN ? games[nextOf[x]].week : null,
+          };
+        })(),
       };
     }
     return result;

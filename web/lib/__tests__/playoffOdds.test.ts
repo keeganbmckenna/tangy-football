@@ -605,3 +605,37 @@ describe('withFinishedLive', () => {
     expect(by(3).wins).toBe(5);
   });
 });
+
+describe('playoffScenarios: the fewest wins that clinch', () => {
+  // Small random leagues, checked against a brute force: "in for sure" with k wins means every outcome
+  // where the team wins k or more of its games leaves fewer than the playoff spots' worth of teams level or ahead
+  const rng = (seed: number) => () => ((seed = (seed * 1103515245 + 12345) % 2 ** 31) / 2 ** 31);
+  it('matches a brute force on random leagues', () => {
+    const rand = rng(7);
+    for (let trial = 0; trial < 30; trial++) {
+      const n = 6;
+      const teams = Array.from({ length: n }, (_, i) => ({ rosterId: i + 1, wins: Math.floor(rand() * 8), losses: 0, ties: 0, pointsFor: 1000 + i, division: 0, teamName: '', username: '' }) as unknown as OddsTeam);
+      const remaining = [13, 14].flatMap((week) => [[1, 2], [3, 4], [5, 6]].map(([a, b]) => (week === 14 ? { week, a, b: b === 2 ? 4 : b === 4 ? 6 : 2 } : { week, a, b })));
+      const format = { playoffTeams: 3, hasDivisions: false, byes: 0 } as PlayoffFormat;
+      const sc = playoffScenarios(teams, remaining, format);
+      for (const t of teams) {
+        const mine = remaining.map((g, i) => [g, i] as const).filter(([g]) => g.a === t.rosterId || g.b === t.rosterId);
+        const inWith = (k: number) => {
+          for (let mask = 0; mask < 1 << remaining.length; mask++) {
+            const rec = new Map(teams.map((x) => [x.rosterId, x.wins]));
+            remaining.forEach((g, i) => rec.set(mask & (1 << i) ? g.a : g.b, rec.get(mask & (1 << i) ? g.a : g.b)! + 1));
+            const won = mine.filter(([g, i]) => (mask & (1 << i) ? g.a : g.b) === t.rosterId).length;
+            if (won < k) continue;
+            const ahead = teams.filter((x) => x.rosterId !== t.rosterId && rec.get(x.rosterId)! >= rec.get(t.rosterId)!).length;
+            if (ahead >= format.playoffTeams) return false;
+          }
+          return true;
+        };
+        const s = sc[t.rosterId];
+        if (s.clinchedPlayoffs) continue;
+        const expected = [1, 2].find((k) => k <= mine.length && inWith(k)) ?? null;
+        expect(s.clinchWins ?? null, `trial ${trial} team ${t.rosterId}`).toBe(expected);
+      }
+    }
+  });
+});

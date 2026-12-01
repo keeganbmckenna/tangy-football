@@ -14,3 +14,19 @@ export function thisWeekLine(p: number | null): { tone: 'good' | 'neutral' | 'ba
   if (p > 1 - LOSING) return { tone: 'good', text: `They’re on track this week: ${formatOdds(p)} to win.` };
   return { tone: 'neutral', text: `This week’s game could go either way: ${formatOdds(p)} to win.` };
 }
+
+/**
+ * The fewest wins that put a team in, in words: "Win this week" when its next game alone does it,
+ * "Win 2 of their last 3" when any two do, "Win out" only when it takes them all. currentWeek: the
+ * week being played (or next to be), for "this week"
+ */
+export function clinchText(sc: { gamesLeft?: number; clinchWins?: number | null; nextGameClinches?: number | null }, currentWeek: number): string {
+  const n = sc.gamesLeft ?? 0;
+  if (sc.nextGameClinches != null) {
+    return sc.nextGameClinches === currentWeek ? 'Win this week and they’re in.' : `Win in week ${sc.nextGameClinches} and they’re in.`;
+  }
+  if (sc.clinchWins != null && sc.clinchWins < n) {
+    return `Win ${sc.clinchWins === 1 ? 'any 1' : sc.clinchWins} of their last ${n} and they’re in.`;
+  }
+  return 'Win out and they’re in.';
+}
