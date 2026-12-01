@@ -204,3 +204,22 @@ describe('the conversation so far', () => {
     expect(sent).toContain('SELECT 1 AS defense_query');
   });
 });
+
+describe('a tool call written as text', () => {
+  beforeEach(() => resetDaily());
+
+  it('is thrown away and the model asked again', async () => {
+    const markup = '<｜DSML｜ calls> <｜DSML｜ invoke name="run_sql"> SELECT 1';
+    const replies = [words(markup), words('The Hogs, with 1500.5.')];
+    const bodies: string[] = [];
+    const fetchImpl = (async (_url: string, init: RequestInit) => {
+      bodies.push(String(init.body));
+      return new Response(sse(replies.shift()!), { status: 200 });
+    }) as unknown as typeof fetch;
+    const events: AskEvent[] = [];
+    const reply = await answer({ db: tinyDb(), messages: [{ role: 'user', content: 'Most points?' }], context, apiKey: 'k', model: 'm', emit: (e) => events.push(e), fetchImpl });
+    expect(reply).toBe('The Hogs, with 1500.5.');
+    expect(events.some((e) => e.type === 'reset')).toBe(true);
+    expect(bodies[1]).toContain('wrote a tool call as text');
+  });
+});

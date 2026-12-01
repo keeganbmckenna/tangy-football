@@ -37,6 +37,9 @@ export const LIMITS = {
   ungroundedChars: 400,
 };
 
+/** A tool call written out in a model's own markup instead of made (DeepSeek's DSML, MiniMax's, generic XML) */
+export const TOOL_MARKUP = /<｜DSML｜|<\|DSML\||<tool_call>|<invoke name=|\]<\]minimax\[>\[|<function_calls>/;
+
 /** The one reply to anything that isn't about the league */
 export const REFUSAL = "I can only answer questions about this league: its seasons, teams, managers, games, players, trades, drafts and history.";
 
@@ -385,6 +388,20 @@ export async function answer(opts: {
       }
       const { text, toolCalls, cost } = result;
       final = text;
+      // A tool call written out as text (some models slip into their own markup): throw it away
+      // and have the model call the tool properly
+      if (TOOL_MARKUP.test(text) && !toolCalls.length) {
+        emit({ type: 'reset' });
+        final = '';
+        if (cost !== null) {
+          spent += cost;
+          known = true;
+          recordSpend(cost);
+        }
+        if (last) break;
+        messages.push({ role: 'user', content: 'Your last reply wrote a tool call as text. Call the tool through the tool interface instead, or answer in plain words.' });
+        continue;
+      }
       if (cost !== null) {
         spent += cost;
         known = true;

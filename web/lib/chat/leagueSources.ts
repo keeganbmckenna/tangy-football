@@ -21,6 +21,7 @@ import { NextRequest } from 'next/server';
 import { GET as insightsRoute } from '@/app/api/season-insights/[season]/route';
 import { GET as tradesRoute } from '@/app/api/trades/[season]/route';
 import { GET as draftRoute } from '@/app/api/draft/[season]/route';
+import { readSnapshots } from '@/lib/liveHistory';
 
 const STATS_URL = 'https://api.sleeper.com/stats/nfl';
 const POSITIONS = ['QB', 'RB', 'WR', 'TE', 'K', 'DEF'];
@@ -153,10 +154,18 @@ async function loadSiteSources(origin: string, chain: SleeperLeague[]): Promise<
     if (ins && Array.isArray((ins as { waivers?: unknown }).waivers)) insights.push(ins);
     if (tr && Array.isArray(tr.trades)) trades.push(tr);
     if (dr && Array.isArray(dr.picks)) drafts.push(dr);
-    if (done) {
-      const weeks = await pooled(Array.from({ length: 18 }, (_, i) => () => staticJson<WinHistoryWeek>(origin, `/data/win-history/${season}/${i + 1}.json`)));
-      for (const w of weeks) if (w && Array.isArray(w.matchups)) winHistory.push(w);
-    }
+    // Each week's win-probability timeline: the replayed file once built (finished weeks, this
+    // season's too), else the odds saved live during the games (the week in progress, until its replay)
+    const throughWeek = done ? 18 : Math.min(18, Math.max(league.settings?.leg ?? 0, league.settings?.last_scored_leg ?? 0));
+    const weeks = await pooled(
+      Array.from({ length: throughWeek }, (_, i) => async () => {
+        const w = i + 1;
+        const file = await staticJson<WinHistoryWeek>(origin, `/data/win-history/${season}/${w}.json`);
+        if (file || done) return file;
+        return (await readSnapshots(season, w).catch(() => null)) as WinHistoryWeek | null;
+      })
+    );
+    for (const w of weeks) if (w && Array.isArray(w.matchups)) winHistory.push(w);
   }
   return { leagues: chain, insights, trades, drafts, accuracy: await staticJson<AccuracyData>(origin, '/data/accuracy.json'), winHistory };
 }
