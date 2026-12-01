@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import ChatMarkdown from '@/components/ui/ChatMarkdown';
 import { useMyTeam } from '@/hooks/useMyTeam';
+import { usePlayoffOdds } from '@/hooks/useOddsData';
 import type { AskEvent } from '@/lib/chat/ask';
 import { fitHistory, type HistoryMessage } from '@/lib/chat/history';
 import {
@@ -20,13 +21,36 @@ import {
   type StoredQuery,
 } from '@/lib/chat/chatStore';
 
-/** Starting points, by what people ask about */
-const SUGGESTIONS: Array<{ topic: string; questions: string[] }> = [
-  { topic: 'Records', questions: ['Highest-scoring defense in a season?', 'Biggest blowout ever?'] },
-  { topic: 'Players', questions: ['Best single week by a quarterback?', 'Best free agent nobody picked up?'] },
-  { topic: 'Moves', questions: ['Highest winning FAAB bid?', 'Who has made the most trades?'] },
-  { topic: 'Seasons', questions: ['Every champion, year by year', 'All-time records, best to worst'] },
-];
+type Phase = 'race' | 'season' | 'playoffs' | 'offseason';
+
+/**
+ * Starting points, by what people ask about, fitted to the moment: the playoff race in its last
+ * weeks, the brackets while they're played, history and the draft in the offseason; about your
+ * team when you've picked it
+ */
+function suggestions(phase: Phase, mine: boolean): Array<{ topic: string; questions: string[] }> {
+  const now: Record<Phase, { topic: string; questions: string[] }> = {
+    race: { topic: 'The playoff race', questions: mine ? ['How do I make the playoffs?', 'Who should I root for this week?'] : ['Who controls their own fate?', 'Who needs the most help to get in?'] },
+    season: { topic: 'This season', questions: mine ? ['How is my team doing compared with its luck?', 'Who has my team traded with?'] : ['Who has been the unluckiest this season?', 'Best waiver pickup so far?'] },
+    playoffs: { topic: 'The playoffs', questions: mine ? ['What are my title odds?', 'Am I in the toilet bowl?'] : ['Who is favored to win it all?', 'Who is most likely to finish last?'] },
+    offseason: { topic: 'Looking back', questions: ['Every champion, year by year', 'Best draft pick of last season?'] },
+  };
+  return [
+    now[phase],
+    { topic: 'Records', questions: ['Highest-scoring defense in a season?', 'Biggest comeback ever?'] },
+    { topic: 'Moves', questions: ['Best waiver pickup of all time?', 'Who won the most lopsided trade?'] },
+    { topic: 'All-time', questions: ['All-time records, best to worst', 'Who has been the luckiest manager?'] },
+  ];
+}
+
+/** Where the season is, from the playoff odds the site already loads */
+function usePhase(): Phase {
+  const { data } = usePlayoffOdds();
+  if (!data) return 'offseason';
+  if (data.status === 'in_progress') return data.remainingWeeks <= 3 ? 'race' : 'season';
+  if (data.status === 'complete' && data.run && (data.run.champion === null || data.run.lastPlace === null)) return 'playoffs';
+  return 'offseason';
+}
 
 /** A chat's messages as they go to the model: answers with their queries (failed ones and errors left out) */
 function asHistory(messages: StoredMessage[]): { history: HistoryMessage[]; from: number } {
@@ -158,6 +182,9 @@ function ChatList({ chats, current, onOpen, onNew, onDelete }: { chats: Chat[]; 
 }
 
 function Suggestions({ onAsk }: { onAsk: (q: string) => void }) {
+  const phase = usePhase();
+  const me = useMyTeam();
+  const groups = suggestions(phase, me.rosterId !== null);
   return (
     <div className="space-y-4">
       <div>
@@ -165,7 +192,7 @@ function Suggestions({ onAsk }: { onAsk: (q: string) => void }) {
         <p className="text-sm text-[var(--muted)]">Every Sleeper season week by week (2022 on), every NFL player under our scoring, trades, waivers, drafts, and the years before.</p>
       </div>
       <div className="grid gap-3 sm:grid-cols-2">
-        {SUGGESTIONS.map((g) => (
+        {groups.map((g) => (
           <div key={g.topic}>
             <h3 className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-[var(--muted)]">{g.topic}</h3>
             <div className="flex flex-col gap-1.5">
@@ -182,7 +209,35 @@ function Suggestions({ onAsk }: { onAsk: (q: string) => void }) {
   );
 }
 
-function Answer({ m, pending }: { m: StoredMessage; pending?: boolean }) {
+/** Copy a question and its answer, ready to paste into the group chat */
+function CopyButton({ question, answer }: { question: string; answer: string }) {
+  const [copied, setCopied] = useState(false);
+  const copy = async () => {
+    // Plain text for a group chat: links as full addresses, no bold markers
+    const plain = answer.replace(/\[([^\]]+)\]\((\/[^)\s]*)\)/g, (_, label, href) => `${label} (${window.location.origin}${href})`).replace(/\*\*([^*]+)\*\*/g, '$1');
+    const text = `${question}\n\n${plain}\n\n(From Ask on ${window.location.origin})`;
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      // Older browsers: a hidden text area
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      ta.remove();
+    }
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1500);
+  };
+  return (
+    <button type="button" onClick={copy} className="rounded-md px-2 py-1 text-xs font-medium text-[var(--muted)] hover:bg-[var(--hover)] hover:text-[var(--foreground)]" aria-live="polite">
+      {copied ? '✓ Copied' : 'Copy'}
+    </button>
+  );
+}
+
+function Answer({ m, pending, question }: { m: StoredMessage; pending?: boolean; question?: string }) {
   const queries = m.queries ?? [];
   return (
     <div className="text-sm leading-relaxed text-[var(--foreground)]">
@@ -191,8 +246,10 @@ function Answer({ m, pending }: { m: StoredMessage; pending?: boolean }) {
         <p className="text-[var(--muted)]">{queries.length ? `Looking through the records (${queries.length} ${queries.length === 1 ? 'search' : 'searches'})…` : 'Thinking…'}</p>
       )}
       {m.error && <p className="text-red-500">{m.error}</p>}
-      {!pending && queries.length > 0 && (
-        <details className="mt-2 text-xs text-[var(--muted)]">
+      {!pending && (queries.length > 0 || (m.content && question)) && (
+        <div className="mt-1 flex items-start gap-2">
+          {queries.length > 0 && (
+        <details className="mt-1 flex-1 text-xs text-[var(--muted)]">
           <summary className="cursor-pointer select-none">How I found this</summary>
           <ol className="mt-1 space-y-2">
             {queries.map((q, k) => (
@@ -203,6 +260,9 @@ function Answer({ m, pending }: { m: StoredMessage; pending?: boolean }) {
             ))}
           </ol>
         </details>
+          )}
+          {m.content && question && <span className="ml-auto shrink-0"><CopyButton question={question} answer={m.content} /></span>}
+        </div>
       )}
     </div>
   );
@@ -318,7 +378,7 @@ function Conversation({ chat, onCreated, onBack, onDelete }: { chat: Chat | unde
             {m.role === 'user' ? (
               <div className="ml-auto w-fit max-w-[85%] rounded-2xl rounded-br-sm bg-[var(--info-bg)] px-3 py-2 text-sm text-[var(--foreground)]">{m.content}</div>
             ) : (
-              <Answer m={m} />
+              <Answer m={m} question={messages[i - 1]?.role === 'user' ? messages[i - 1].content : undefined} />
             )}
           </div>
         ))}
@@ -368,6 +428,10 @@ function Conversation({ chat, onCreated, onBack, onDelete }: { chat: Chat | unde
  */
 export default function AskTab({ chatId, onChat }: { chatId: string | null; onChat: (id: string | null, replace?: boolean) => void }) {
   const chats = useChats();
+  // Start the league's database building now, so it's ready by the time a question is typed
+  useEffect(() => {
+    fetch('/api/ask?warm=1').catch(() => {});
+  }, []);
   const [undo, setUndo] = useState<Chat | null>(null);
   useEffect(() => {
     if (!undo) return;
@@ -420,5 +484,50 @@ export function AskButton({ onOpen }: { onOpen: () => void }) {
     >
       <span aria-hidden>💬</span> Ask
     </button>
+  );
+}
+
+const INTRO_KEY = 'tangy-ask-intro-seen';
+
+/** The once-only note on Overview when Ask arrives: dismissed for good on this device */
+export function AskIntro({ onOpen }: { onOpen: () => void }) {
+  // Read once when it first shows (the app draws Overview only in the browser, after the league loads)
+  const [show, setShow] = useState(() => {
+    try {
+      return typeof window !== 'undefined' && window.localStorage.getItem(INTRO_KEY) !== '1';
+    } catch {
+      return false;
+    }
+  });
+  const dismiss = () => {
+    setShow(false);
+    try {
+      window.localStorage.setItem(INTRO_KEY, '1');
+    } catch {
+      // Storage blocked: it shows again next visit
+    }
+  };
+  if (!show) return null;
+  return (
+    <div role="note" className="flex items-start gap-3 rounded-lg border border-blue-500/40 bg-[var(--info-bg)] px-4 py-3">
+      <span aria-hidden className="text-xl leading-none">💬</span>
+      <div className="min-w-0 flex-1 text-sm text-[var(--foreground)]">
+        <p className="font-semibold">New: ask anything about the league</p>
+        <p className="text-[var(--muted)]">Records, rivalries, trades, waivers, the playoff race: every season since 2022, plus the years before.</p>
+        <button
+          type="button"
+          onClick={() => {
+            dismiss();
+            onOpen();
+          }}
+          className="mt-2 rounded-md bg-blue-600 px-3 py-1.5 text-sm font-semibold text-white hover:bg-blue-700"
+        >
+          Try it
+        </button>
+      </div>
+      <button type="button" onClick={dismiss} aria-label="Dismiss" className="-mr-1 -mt-1 rounded-md p-1.5 text-[var(--muted)] hover:bg-[var(--hover)]">
+        ✕
+      </button>
+    </div>
   );
 }

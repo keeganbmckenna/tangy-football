@@ -13,6 +13,14 @@ import { fetchJson } from '@/lib/oddsData';
 import { LEGACY_CHAMPIONS, LEGACY_SEASONS, MANAGER_FIRST_NAMES } from '@/lib/data/legacyHistory';
 import type { SleeperBracketMatchup, SleeperDraft, SleeperDraftPick, SleeperLeague, SleeperMatchup, SleeperRoster, SleeperTransaction, SleeperUser } from '@/lib/types';
 import type { LeagueSources, OddsSource, SeasonSource, StatRow } from '@/lib/chat/leagueDb';
+import type { AccuracyData, SiteSources, WinHistoryWeek } from '@/lib/chat/siteTables';
+import type { SeasonInsights } from '@/lib/analyze/insights';
+import type { TradeHistoryResponse } from '@/lib/analyze/trade';
+import type { DraftData } from '@/lib/analyze/draft';
+import { NextRequest } from 'next/server';
+import { GET as insightsRoute } from '@/app/api/season-insights/[season]/route';
+import { GET as tradesRoute } from '@/app/api/trades/[season]/route';
+import { GET as draftRoute } from '@/app/api/draft/[season]/route';
 
 const STATS_URL = 'https://api.sleeper.com/stats/nfl';
 const POSITIONS = ['QB', 'RB', 'WR', 'TE', 'K', 'DEF'];
@@ -104,6 +112,55 @@ async function seasonSource(league: SleeperLeague): Promise<SeasonSource> {
   };
 }
 
+/** A saved file the site serves (a finished season's), from this deployment */
+async function staticJson<T>(origin: string, path: string): Promise<T | null> {
+  try {
+    const res = await fetch(new URL(path, origin), { next: { revalidate: CACHE_CONFIG.completedWeek } });
+    return res.ok ? ((await res.json()) as T) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** A season's data from the site's own route (the current season, or a saved file that couldn't be read) */
+async function fromRoute<T>(route: (req: NextRequest, ctx: { params: Promise<{ season: string }> }) => Promise<Response>, season: string): Promise<T | null> {
+  try {
+    const res = await route(new NextRequest('http://localhost/'), { params: Promise.resolve({ season }) });
+    return res.ok ? ((await res.json()) as T) : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The site's analyses for every season (lib/chat/siteTables.ts): what the Rosters, Trades and
+ * Draft tabs show, the odds' accuracy and each game's win-probability swings. A finished season's
+ * from its saved file, the current one's from the route that builds it.
+ */
+async function loadSiteSources(origin: string, chain: SleeperLeague[]): Promise<SiteSources> {
+  const insights: SeasonInsights[] = [];
+  const trades: TradeHistoryResponse[] = [];
+  const drafts: DraftData[] = [];
+  const winHistory: WinHistoryWeek[] = [];
+  for (const league of chain) {
+    const season = league.season;
+    const done = league.status === 'complete';
+    const [ins, tr, dr] = await Promise.all([
+      (done ? staticJson<SeasonInsights>(origin, `/data/season-insights/${season}.json`) : Promise.resolve(null)).then((x) => x ?? fromRoute<SeasonInsights>(insightsRoute, season)),
+      (done ? staticJson<TradeHistoryResponse>(origin, `/data/trades/${season}.json`) : Promise.resolve(null)).then((x) => x ?? fromRoute<TradeHistoryResponse>(tradesRoute, season)),
+      (done ? staticJson<DraftData>(origin, `/data/drafts/${season}.json`) : Promise.resolve(null)).then((x) => x ?? fromRoute<DraftData>(draftRoute, season)),
+    ]);
+    if (ins && Array.isArray((ins as { waivers?: unknown }).waivers)) insights.push(ins);
+    if (tr && Array.isArray(tr.trades)) trades.push(tr);
+    if (dr && Array.isArray(dr.picks)) drafts.push(dr);
+    if (done) {
+      const weeks = await pooled(Array.from({ length: 18 }, (_, i) => () => staticJson<WinHistoryWeek>(origin, `/data/win-history/${season}/${i + 1}.json`)));
+      for (const w of weeks) if (w && Array.isArray(w.matchups)) winHistory.push(w);
+    }
+  }
+  return { leagues: chain, insights, trades, drafts, accuracy: await staticJson<AccuracyData>(origin, '/data/accuracy.json'), winHistory };
+}
+
 /**
  * Every season's sources, newest first, plus the seasons before Sleeper and the site's saved
  * playoff odds (fetched from the site itself: origin is this deployment's)
@@ -133,6 +190,7 @@ export async function loadLeagueSources(origin: string): Promise<LeagueSources> 
     legacy: LEGACY_SEASONS.map((s) => ({ season: s.season, playoffTeams: s.playoffTeams, toiletLoser: s.toiletLoser, teams: s.teams })),
     legacyChampions: LEGACY_CHAMPIONS.map((c) => ({ season: c.season, owner: c.owner, runnerUp: c.runnerUp, teams: c.teams })),
     odds,
+    site: await loadSiteSources(origin, chain),
     firstNames: MANAGER_FIRST_NAMES,
     generatedAt: new Date().toISOString(),
   };

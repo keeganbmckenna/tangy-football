@@ -1,9 +1,35 @@
 import { Fragment, type ReactNode } from 'react';
+import { allowedLink, navigateTo } from '@/lib/chat/links';
 
-/** **bold** within a line, as React nodes (never HTML) */
+/**
+ * **bold** and [links](/?tab=...) within a line, as React nodes (never HTML). Only the site's own
+ * links (lib/chat/links.ts) become links, opening in place; any other stays plain text.
+ */
 function inline(text: string): ReactNode {
-  const parts = text.split(/(\*\*[^*]+\*\*)/g);
-  return parts.map((p, i) => (p.startsWith('**') && p.endsWith('**') && p.length > 4 ? <strong key={i}>{p.slice(2, -2)}</strong> : <Fragment key={i}>{p}</Fragment>));
+  const parts = text.split(/(\*\*[^*]+\*\*|\[[^\]]+\]\([^)\s]+\))/g);
+  return parts.map((p, i) => {
+    if (p.startsWith('**') && p.endsWith('**') && p.length > 4) return <strong key={i}>{p.slice(2, -2)}</strong>;
+    const link = /^\[([^\]]+)\]\(([^)\s]+)\)$/.exec(p);
+    if (link) {
+      const [, label, href] = link;
+      if (!allowedLink(href)) return <Fragment key={i}>{label}</Fragment>;
+      return (
+        <a
+          key={i}
+          href={href}
+          onClick={(e) => {
+            if (e.metaKey || e.ctrlKey || e.shiftKey) return;
+            e.preventDefault();
+            navigateTo(href);
+          }}
+          className="font-medium text-blue-500 underline underline-offset-2 hover:text-blue-400"
+        >
+          {label}
+        </a>
+      );
+    }
+    return <Fragment key={i}>{p}</Fragment>;
+  });
 }
 
 const cells = (line: string) =>

@@ -1,10 +1,17 @@
-import { NextResponse } from 'next/server';
+import { NextResponse, after } from 'next/server';
 import type { DatabaseSync } from 'node:sqlite';
 import { SLEEPER_CONFIG } from '@/lib/config';
 import { fetchLeague } from '@/lib/sleeper';
 import { buildLeagueDb, runQuery } from '@/lib/chat/leagueDb';
 import { loadLeagueSources } from '@/lib/chat/leagueSources';
 import { admit, answer, cleanMessages, titleFor, type AskEvent, type PromptContext } from '@/lib/chat/ask';
+import { loadNow, nowRows } from '@/lib/chat/currentSeason';
+import { liveMatchups } from '@/lib/liveData';
+import type { PlayoffOddsResponse } from '@/lib/analyze/playoffOdds';
+import type { TradeDataResponse } from '@/lib/analyze/trade';
+import type { SleeperLeague } from '@/lib/types';
+import { GET as playoffOddsRoute } from '@/app/api/playoff-odds/route';
+import { GET as tradeDataRoute } from '@/app/api/trade-data/route';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -30,6 +37,37 @@ async function leagueDb(origin: string, lastScored: number): Promise<DatabaseSyn
   return built.db;
 }
 
+/** When the current-season tables were last filled, and the refresh in flight */
+let nowState: { at: number; live: boolean; db: DatabaseSync | null; pending: Promise<void> | null } = { at: 0, live: false, db: null, pending: null };
+
+/**
+ * The season as it stands (lib/chat/currentSeason.ts), from the Playoffs and Trades pages' own
+ * routes: refilled each minute while a week is live, otherwise every five
+ */
+async function refreshNow(db: DatabaseSync, league: SleeperLeague): Promise<void> {
+  const age = Date.now() - nowState.at;
+  const fresh = nowState.db === db && age < (nowState.live ? 60_000 : 300_000);
+  if (fresh) return;
+  if (nowState.pending && nowState.db === db) return nowState.pending;
+  const pending = (async () => {
+    const [odds, trade] = await Promise.all([
+      playoffOddsRoute().then((r) => (r.ok ? (r.json() as Promise<PlayoffOddsResponse>) : null)).catch(() => null),
+      tradeDataRoute().then((r) => (r.ok ? (r.json() as Promise<TradeDataResponse>) : null)).catch(() => null),
+    ]);
+    if (!odds || !('teams' in odds)) return;
+    const live = odds.live ? await liveMatchups(SLEEPER_CONFIG.leagueId, league.season, odds.live.week, league.scoring_settings ?? {}).catch(() => null) : null;
+    const names = runQuery(db, `SELECT roster_id, team_name FROM teams WHERE season = '${league.season.replace(/'/g, '')}' LIMIT 50`);
+    const nameOf = new Map(names.ok ? names.rows.map(([id, n]) => [Number(id), String(n)]) : []);
+    loadNow(db, nowRows(odds, (id) => nameOf.get(id) ?? `Team ${id}`, { trade: trade && 'players' in trade ? trade : null, liveMatchups: live?.matchups ?? null }));
+    nowState = { at: Date.now(), live: !!odds.live, db, pending: null };
+  })().catch((e) => {
+    console.error('Ask: current-season tables unavailable:', e);
+    nowState = { ...nowState, pending: null };
+  });
+  nowState = { ...nowState, db, pending };
+  return pending;
+}
+
 /** Managers and their current-season teams, for the prompt */
 function promptContext(db: DatabaseSync, season: string, lastScoredWeek: number, myUserId: string | null): PromptContext {
   const r = runQuery(
@@ -50,9 +88,25 @@ function promptContext(db: DatabaseSync, season: string, lastScoredWeek: number,
   return { season, lastScoredWeek, managers, myRosterId: mine?.rosterId ?? null };
 }
 
-/** Whether Ask is switched on (an OpenRouter key is set) */
-export async function GET() {
-  return NextResponse.json({ enabled: !!process.env.OPENROUTER_API_KEY && process.env.CHAT_ENABLED !== 'false' });
+/**
+ * Whether Ask is switched on (an OpenRouter key is set). ?warm=1 (the Ask tab opening) also starts
+ * building the database, so it's ready by the time a question is typed.
+ */
+export async function GET(request: Request) {
+  const enabled = !!process.env.OPENROUTER_API_KEY && process.env.CHAT_ENABLED !== 'false';
+  const url = new URL(request.url);
+  if (enabled && url.searchParams.get('warm') === '1') {
+    after(async () => {
+      try {
+        const league = await fetchLeague(SLEEPER_CONFIG.baseUrl, SLEEPER_CONFIG.leagueId);
+        const db = await leagueDb(url.origin, league.settings?.last_scored_leg ?? 0);
+        await refreshNow(db, league);
+      } catch (e) {
+        console.error('Ask warm-up failed:', e);
+      }
+    });
+  }
+  return NextResponse.json({ enabled });
 }
 
 /**
@@ -84,6 +138,7 @@ export async function POST(request: Request) {
       const emit = (e: AskEvent) => controller.enqueue(encoder.encode(`${JSON.stringify(e)}\n`));
       try {
         const db = await leagueDb(origin, lastScored);
+        await refreshNow(db, league);
         const model = process.env.CHAT_MODEL || DEFAULT_MODEL;
         const reply = await answer({ db, messages, context: promptContext(db, league.season, lastScored, myUserId), apiKey, model, emit });
         // A new chat's first answer: name it (a cheaper model can do this: CHAT_TITLE_MODEL)
