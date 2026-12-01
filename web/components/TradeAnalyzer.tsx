@@ -6,7 +6,7 @@ import { useMyTeam } from '@/hooks/useMyTeam';
 import { useModelOdds, useOddsSimulator } from '@/hooks/useOddsSimulator';
 import SectionCard from '@/components/ui/SectionCard';
 import HowItWorks from '@/components/ui/HowItWorks';
-import TradeRoster from '@/components/ui/TradeRoster';
+import TradeRoster, { type RosterSort } from '@/components/ui/TradeRoster';
 import { tradeFitContext, type Fit } from '@/lib/analyze/tradeFit';
 import StickyResult from '@/components/ui/StickyResult';
 import MoveImpact, { type ImpactSide } from '@/components/MoveImpact';
@@ -67,6 +67,8 @@ export default function TradeAnalyzer({ data, teamStats, initial = null }: Trade
   const [teamB, setTeamB] = useState<number | null>(initial?.teamB ?? null);
   const [sendA, setSendA] = useState<string[]>(initial?.sendA ?? []);
   const [sendB, setSendB] = useState<string[]>(initial?.sendB ?? []);
+  // Both rosters share one order (tap a column header)
+  const [rosterSort, setRosterSort] = useState<RosterSort | null>(null);
   const [compare, setCompare] = useState(false);
   const simulate = useOddsSimulator(data);
   const resultsRef = useRef<HTMLDivElement | null>(null);
@@ -243,6 +245,8 @@ export default function TradeAnalyzer({ data, teamStats, initial = null }: Trade
                 players={rosterPlayers(id)}
                 selected={side === 'a' ? sendA : sendB}
                 onToggle={toggle(side === 'a' ? setSendA : setSendB)}
+                sortBy={rosterSort}
+                onSort={setRosterSort}
                 color={COLOR[side]}
                 columns={data.marketValues ? 'value' : 'points'}
                 roles={id === null ? undefined : fitContext.roles(id, roster)}

@@ -21,6 +21,25 @@ const ROLE: Record<Role, { title: string; mark: ReactNode }> = {
 
 const num = (v: number | null | undefined) => (v === null || v === undefined ? '—' : v.toLocaleString());
 
+/** A column the rosters can be ordered by */
+export type RosterSort = 'wk' | 'now' | 'dyn' | 'value' | 'age';
+
+/**
+ * The default order: by trade value when there is one, so a player out this week (fewer expected
+ * points left) doesn't sink below his backups; by expected points per week otherwise
+ */
+export const defaultRosterSort = (columns: RosterColumns): RosterSort => (columns === 'dynasty' ? 'dyn' : columns === 'value' ? 'value' : 'wk');
+
+/** Sort key, higher first (age: youngest first); unknown values last */
+function sortValue(p: TradePlayerInfo, key: RosterSort, now: Date): number {
+  const v =
+    key === 'wk' ? p.expectedPerWeek
+    : key === 'now' ? p.nowValue
+    : key === 'age' ? (() => { const a = ageOn(p.birthDate, now); return a === null ? null : -a; })()
+    : p.value;
+  return v ?? -Infinity;
+}
+
 /**
  * One manager's roster in the Trade Analyzer: grouped by position with column headers, each
  * player's role on his team (a mark), and, once the other team is picked, how he'd fit them (a
@@ -39,6 +58,8 @@ export default function TradeRoster({
   otherNeeds,
   empty,
   footer,
+  sortBy,
+  onSort,
 }: {
   header: ReactNode;
   /** Under the header: the team's lineup strength and needs */
@@ -55,25 +76,32 @@ export default function TradeRoster({
   otherNeeds?: { name: string; positions: string[] } | null;
   empty?: string | null;
   footer?: ReactNode;
+  /** The column the players are ordered by (tap a column header to change it); defaultRosterSort when not set */
+  sortBy?: RosterSort | null;
+  onSort?: (key: RosterSort) => void;
 }) {
+  const now = new Date();
+  const sort = sortBy ?? defaultRosterSort(columns);
+  const order = (x: TradePlayerInfo, y: TradePlayerInfo) =>
+    sortValue(y, sort, now) - sortValue(x, sort, now) || (y.value ?? 0) - (x.value ?? 0) || y.expectedPerWeek - x.expectedPerWeek;
   const groups = POSITION_ORDER.map((pos) => ({
     pos,
-    players: players.filter((p) => p.position === pos).sort((x, y) => y.expectedPerWeek - x.expectedPerWeek || (y.value ?? 0) - (x.value ?? 0)),
+    players: players.filter((p) => p.position === pos).sort(order),
   }));
-  const others = players.filter((p) => !POSITION_ORDER.includes(p.position));
+  const others = players.filter((p) => !POSITION_ORDER.includes(p.position)).sort(order);
   if (others.length) groups.push({ pos: 'Other', players: others });
-  const now = new Date();
   // Phones drop NOW (this season's value) to keep room for names: /WK already says this season
-  const cols: Array<{ key: string; label: string; title: string; width: string }> = [
+  type Col = { key: RosterSort; label: string; title: string; width: string };
+  const cols: Col[] = [
     { key: 'wk', label: '/WK', title: 'Expected points per remaining week', width: 'w-10' },
     ...(columns === 'dynasty'
       ? [
           { key: 'now', label: 'NOW', title: 'Trade value for this season alone (redraft values)', width: 'hidden w-12 sm:block' },
           { key: 'dyn', label: 'DYN', title: 'Dynasty trade value', width: 'w-12' },
           { key: 'age', label: 'AGE', title: 'Age', width: 'w-10' },
-        ]
+        ] satisfies Col[]
       : columns === 'value'
-        ? [{ key: 'value', label: 'VALUE', title: 'Trade value', width: 'w-12' }]
+        ? ([{ key: 'value', label: 'VALUE', title: 'Trade value', width: 'w-12' }] satisfies Col[])
         : []),
   ];
   const cell = (p: TradePlayerInfo, key: string) => {
@@ -107,11 +135,24 @@ export default function TradeRoster({
                   </span>
                 )}
                 <span className="ml-auto flex shrink-0">
-                  {cols.map((c) => (
-                    <span key={c.key} className={`${c.width} text-right`} title={c.title}>
-                      {c.label}
-                    </span>
-                  ))}
+                  {cols.map((c) =>
+                    onSort ? (
+                      <button
+                        key={c.key}
+                        type="button"
+                        onClick={() => onSort(c.key)}
+                        aria-pressed={sort === c.key}
+                        className={`${c.width} text-right uppercase tracking-wider hover:text-[var(--foreground)] ${sort === c.key ? 'text-[var(--foreground)] underline underline-offset-2' : ''}`}
+                        title={`${c.title}: order by it`}
+                      >
+                        {c.label}
+                      </button>
+                    ) : (
+                      <span key={c.key} className={`${c.width} text-right`} title={c.title}>
+                        {c.label}
+                      </span>
+                    )
+                  )}
                 </span>
               </div>
               <ul className="divide-y divide-[var(--border)]">
