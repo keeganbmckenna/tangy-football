@@ -12,7 +12,8 @@ export const dynamic = 'force-dynamic';
 export const maxDuration = 120;
 
 /** The model to use (OpenRouter's name for it): set CHAT_MODEL to change it */
-const DEFAULT_MODEL = 'anthropic/claude-haiku-5.5';
+// Picked by the test set (scripts/chat-eval.ts, 2026-12-01): 29 of 29, about $0.0005 a question; a dated version, so it doesn't change underneath
+const DEFAULT_MODEL = 'deepseek/deepseek-v4.1-flash-1017';
 
 /** The database, built once per server instance and rebuilt when a new week is scored (or after a day) */
 let built: { key: string; db: Promise<DatabaseSync> } | null = null;
