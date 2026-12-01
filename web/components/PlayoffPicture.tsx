@@ -223,7 +223,24 @@ export default function PlayoffPicture({ teamStats }: PlayoffPictureProps) {
   /** Now vs after a win / loss this week, for every outcome that this week can change */
   const thisWeekTable = (id: number) => {
     const o = odds[id];
-    if (!o || !o.ifWin || !o.ifLoss) return null;
+    if (!o) return null;
+    if (!o.ifWin || !o.ifLoss) {
+      // During a live week, a team whose game is over: its result instead of a win / loss split
+      // (next week's tables come when Sleeper moves on to it)
+      const g = liveOdds?.games.find((x) => x.week === liveOdds.week && (x.a === id || x.b === id));
+      if (!g || (g.aWins !== 0 && g.aWins !== 1)) return null;
+      const isA = g.a === id;
+      const won = isA === (g.aWins === 1);
+      const [mine, theirs] = isA ? [g.aMean, g.bMean] : [g.bMean, g.aMean];
+      return (
+        <p className="mt-3 text-sm text-[var(--muted)]">
+          <span className="font-semibold" style={{ color: won ? RESULT_DOT_COLORS.W : RESULT_DOT_COLORS.L }}>
+            {won ? 'Won' : 'Lost'} {mine.toFixed(1)}–{theirs.toFixed(1)}
+          </span>{' '}
+          vs {name(isA ? g.b : g.a)} in week {liveOdds!.week} · playoffs now {pct(o.playoffs)}
+        </p>
+      );
+    }
     const game = shownOdds!.nextWeekGames.find((g) => g.a === id || g.b === id);
     const opp = game ? (game.a === id ? game.b : game.a) : null;
     const rows: { label: string; now: number; win: number; loss: number; bad?: boolean }[] = [
