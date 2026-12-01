@@ -25,7 +25,7 @@ import type { SiteSources } from '@/lib/chat/siteTables';
 import type { PlayoffOddsResponse } from '@/lib/analyze/playoffOdds';
 import { buildLeagueDb, runQuery } from '@/lib/chat/leagueDb';
 import { archivedSeason, hasArchivedSeason } from '@/lib/chat/archiveSource';
-import { answer, REFUSAL, type AskEvent, type PromptContext } from '@/lib/chat/ask';
+import { answer, type AskEvent, type PromptContext } from '@/lib/chat/ask';
 import { LEGACY_CHAMPIONS, LEGACY_SEASONS, MANAGER_FIRST_NAMES } from '@/lib/data/legacyHistory';
 
 interface Case {
