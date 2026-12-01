@@ -64,6 +64,8 @@ export type AskEvent =
   | { type: 'text'; delta: string }
   /** Throw away the text so far (an answer the harness stopped: REFUSAL follows) */
   | { type: 'reset' }
+  /** What's happening before the answer starts (loading the league's history) */
+  | { type: 'status'; text: string }
   | { type: 'done'; cost: number | null }
   /** A chat's title, after its first answer (titleFor) */
   | { type: 'title'; title: string }

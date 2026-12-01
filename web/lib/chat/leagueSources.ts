@@ -18,6 +18,8 @@ import type { SeasonInsights } from '@/lib/analyze/insights';
 import type { TradeHistoryResponse } from '@/lib/analyze/trade';
 import type { DraftData } from '@/lib/analyze/draft';
 import { NextRequest } from 'next/server';
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { GET as insightsRoute } from '@/app/api/season-insights/[season]/route';
 import { GET as tradesRoute } from '@/app/api/trades/[season]/route';
 import { GET as draftRoute } from '@/app/api/draft/[season]/route';
@@ -115,9 +117,16 @@ async function seasonSource(league: SleeperLeague): Promise<SeasonSource> {
 
 /** A saved file the site serves (a finished season's), from this deployment */
 async function staticJson<T>(origin: string, path: string): Promise<T | null> {
+  // From disk first: next.config.ts ships public/data with this route. Over HTTP only as a
+  // fallback (a preview behind Vercel's login turns that into a login page)
+  try {
+    return JSON.parse(await readFile(join(process.cwd(), 'public', path), 'utf8')) as T;
+  } catch {
+    // Not on disk here
+  }
   try {
     const res = await fetch(new URL(path, origin), { next: { revalidate: CACHE_CONFIG.completedWeek } });
-    return res.ok ? ((await res.json()) as T) : null;
+    return res.ok && (res.headers.get('content-type') ?? '').includes('json') ? ((await res.json()) as T) : null;
   } catch {
     return null;
   }
@@ -187,11 +196,7 @@ export async function loadLeagueSources(origin: string): Promise<LeagueSources> 
     await Promise.all(
       chain
         .filter((l) => l.status === 'complete')
-        .map((l) =>
-          fetch(new URL(`/data/odds-history/${l.season}.json`, origin), { next: { revalidate: CACHE_CONFIG.completedWeek } })
-            .then((r) => (r.ok ? (r.json() as Promise<OddsSource>) : null))
-            .catch(() => null)
-        )
+        .map((l) => staticJson<OddsSource>(origin, `/data/odds-history/${l.season}.json`))
     )
   ).filter((o): o is OddsSource => !!o);
   return {

@@ -137,8 +137,17 @@ export async function POST(request: Request) {
     async start(controller) {
       const emit = (e: AskEvent) => controller.enqueue(encoder.encode(`${JSON.stringify(e)}\n`));
       try {
+        // A fresh server builds the league's database first: say so while it does
+        const ready = built?.key === `${lastScored}:${new Date().toISOString().slice(0, 10)}`;
+        if (!ready) emit({ type: 'status', text: "Loading the league's history (the first question after a while takes longer)…" });
+        const t0 = Date.now();
         const db = await leagueDb(origin, lastScored);
+        const t1 = Date.now();
         await refreshNow(db, league);
+        const t2 = Date.now();
+        // Where the time goes, in the server logs: the database (only slow on a fresh server), the
+        // current season's tables, then the model
+        after(() => console.info(`Ask timing: database ${t1 - t0}ms${ready ? '' : ' (built)'}, current season ${t2 - t1}ms, answer ${Date.now() - t2}ms`));
         const model = process.env.CHAT_MODEL || DEFAULT_MODEL;
         const reply = await answer({ db, messages, context: promptContext(db, league.season, lastScored, myUserId), apiKey, model, emit });
         // A new chat's first answer: name it (a cheaper model can do this: CHAT_TITLE_MODEL)

@@ -43,7 +43,8 @@ function load(): Chat[] {
   try {
     const raw = window.localStorage.getItem(KEY);
     const parsed = raw ? (JSON.parse(raw) as Chat[]) : [];
-    chats = Array.isArray(parsed) ? parsed.filter((c) => c && typeof c.id === 'string' && Array.isArray(c.messages)) : [];
+    // Drops any chat saved without an id or title (an earlier bug could leave such ghosts)
+    chats = Array.isArray(parsed) ? parsed.filter((c) => c && typeof c.id === 'string' && typeof c.title === 'string' && Array.isArray(c.messages)) : [];
   } catch {
     chats = [];
   }
@@ -91,6 +92,11 @@ export function questionTitle(q: string): string {
 
 export function getChat(id: string): Chat | undefined {
   return load().find((c) => c.id === id);
+}
+
+/** Add to a chat, unless it's been deleted since (an answer finishing after its chat was deleted brings nothing back) */
+export function updateChat(id: string, update: (c: Chat) => Chat) {
+  if (getChat(id)) putChat(id, (c) => update(c!));
 }
 
 /** Create or change a chat */
