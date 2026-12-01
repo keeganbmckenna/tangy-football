@@ -349,41 +349,10 @@ export default function PlayoffPicture({ teamStats }: PlayoffPictureProps) {
 
   return (
     <div className="space-y-8">
-      {/* Jump to a section: on phones it stays at the top of the screen, since the tab is long */}
-      <nav
-        aria-label="Sections"
-        className="sticky top-0 z-30 -mx-4 -mb-4 flex gap-1.5 overflow-x-auto bg-[var(--background)]/90 px-4 py-2 backdrop-blur md:static md:mx-0 md:mb-0 md:bg-transparent md:px-0 md:py-0 md:backdrop-blur-none"
-      >
-        {[
-          ['playoffs-odds', 'Odds'],
-          ['playoffs-needs', 'Needs'],
-          ...(gameOdds ? [['playoffs-games', 'Games']] : []),
-          ['playoffs-whatif', 'What if'],
-          ['playoffs-bracket', 'Brackets'],
-          ['playoffs-history', 'Week by week'],
-        ].map(([id, label]) => (
-          <a
-            key={id}
-            href={`#${id}`}
-            onClick={(e) => {
-              e.preventDefault();
-              const target = document.getElementById(id);
-              if (!target) return;
-              // Land just below whatever is pinned to the top: the site header on wider screens, this bar on phones
-              const header = document.querySelector<HTMLElement>('header.site-header');
-              const pinned = header && getComputedStyle(header).position === 'sticky' ? header : e.currentTarget.parentElement;
-              const offset = (pinned?.getBoundingClientRect().height ?? 0) + 12;
-              window.scrollTo({ top: target.getBoundingClientRect().top + window.scrollY - offset, behavior: 'smooth' });
-            }}
-            className="shrink-0 whitespace-nowrap rounded-full border border-[var(--border)] bg-[var(--surface)] px-3 py-1 text-xs font-semibold text-[var(--muted)] hover:text-[var(--foreground)]"
-          >
-            {label}
-          </a>
-        ))}
-      </nav>
       {shownOdds && (
         <SectionCard
           id="playoffs-odds"
+          jumpLabel="Odds"
           title="Playoff Odds"
           subtitle={`${shownOdds.sims.toLocaleString()} simulations of the remaining ${weeksLeft} week${weeksLeft === 1 ? '' : 's'} on the real schedule${
             liveOdds ? ` · week ${liveOdds.week} at live odds, as of ${new Date(liveOdds.fetchedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : ''
@@ -528,6 +497,7 @@ export default function PlayoffPicture({ teamStats }: PlayoffPictureProps) {
 
       <SectionCard
         id="playoffs-needs"
+        jumpLabel="Needs"
         title="What Each Team Needs"
         subtitle={
           Object.values(scenarios).some((s) => s.exact)
@@ -627,6 +597,7 @@ export default function PlayoffPicture({ teamStats }: PlayoffPictureProps) {
       {/* One card for both brackets: a switch between them saves a phone a screen of scrolling */}
       <SectionCard
         id="playoffs-bracket"
+        jumpLabel="Brackets"
         title="If the Season Ended Now"
         subtitle={
           bracketView === 'toilet' && hasToilet

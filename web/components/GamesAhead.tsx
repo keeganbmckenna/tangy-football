@@ -53,6 +53,7 @@ export default function GamesAhead({ gameOdds, liveWeek = null, teams, teamStats
 
   return (
     <SectionCard
+      jumpLabel="Games"
       title="Games Ahead"
       subtitle="A team's chance of winning each remaining game"
       gradientType="secondary"

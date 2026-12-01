@@ -14,6 +14,8 @@ interface SectionCardProps {
   footerOpen?: boolean;
   /** An anchor for jump links (scrolls clear of a sticky bar above it) */
   id?: string;
+  /** A short name for the jump bar (components/ui/JumpBar.tsx); the title otherwise */
+  jumpLabel?: string;
 }
 
 /**
@@ -39,11 +41,12 @@ export default function SectionCard({
   footer,
   footerOpen = false,
   id,
+  jumpLabel,
 }: SectionCardProps) {
   const gradientClass = GRADIENT_STYLES[gradientType];
 
   return (
-    <div id={id} className="section-card scroll-mt-16 bg-[var(--surface-elevated)] rounded-lg shadow-lg overflow-hidden border border-[var(--border)]">
+    <div id={id} data-jump={jumpLabel} className="section-card scroll-mt-16 bg-[var(--surface-elevated)] rounded-lg shadow-lg overflow-hidden border border-[var(--border)]">
       {/* Header */}
       <div className={`section-header bg-gradient-to-r ${gradientClass} px-4 py-3 sm:px-6 sm:py-4`} data-tone={gradientType}>
         <h2 className="text-xl font-bold text-white sm:text-2xl">{title}</h2>
