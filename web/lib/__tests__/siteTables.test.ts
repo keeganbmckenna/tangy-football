@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { addSiteTables, siteRows, winSwings, type SiteSources, type WinHistoryWeek } from '@/lib/chat/siteTables';
+import { addSiteRows, siteRows, winSwings, type SiteSources, type WinHistoryWeek } from '@/lib/chat/siteTables';
 import { netHindsight } from '@/lib/analyze/tradeLeaders';
 import type { TradeHistoryResponse } from '@/lib/analyze/trade';
 
@@ -38,7 +38,7 @@ describe.runIf(existsSync(path.join(DATA, 'trades/2025.json')))("the site's anal
 
   it('loads into SQLite and answers the questions it is for', () => {
     const db = new DatabaseSync(':memory:');
-    addSiteTables(db, sources());
+    addSiteRows(db, sources());
     const best = db.prepare('SELECT player_id, started_points FROM waiver_pickups ORDER BY started_points DESC LIMIT 1').get() as { started_points: number };
     expect(best.started_points).toBeGreaterThan(50);
     const comeback = db.prepare('SELECT winner_low FROM game_win_odds WHERE winner_low IS NOT NULL ORDER BY winner_low LIMIT 1').get() as { winner_low: number };

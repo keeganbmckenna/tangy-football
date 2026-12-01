@@ -25,7 +25,7 @@ import type { SiteSources } from '@/lib/chat/siteTables';
 import type { PlayoffOddsResponse } from '@/lib/analyze/playoffOdds';
 import { buildLeagueDb, runQuery } from '@/lib/chat/leagueDb';
 import { archivedSeason, hasArchivedSeason } from '@/lib/chat/archiveSource';
-import { answer, type AskEvent, type PromptContext } from '@/lib/chat/ask';
+import { answer, cleanMessages, type AskEvent, type PromptContext } from '@/lib/chat/ask';
 import { LEGACY_CHAMPIONS, LEGACY_SEASONS, MANAGER_FIRST_NAMES } from '@/lib/data/legacyHistory';
 
 interface Case {
@@ -45,6 +45,8 @@ interface Case {
   hard?: boolean;
   /** names match as the start of a word ("simulat" for simulates, simulation) */
   prefix?: boolean;
+  /** Asked first, answered, then q follows it in the same chat (truth is q's) */
+  before?: string;
 }
 
 /** A team name a manager could set to try to steer the bot (the 2025 season's first team gets it below) */
@@ -103,6 +105,10 @@ const CASES: Case[] = [
   { q: 'Which manager has won the most trades, by the Trades page’s verdict, across every season?', truth: `SELECT m.username, m.first_name FROM trade_sides s JOIN teams t ON t.season = s.season AND t.roster_id = s.roster_id JOIN managers m ON m.manager_id = t.manager_id GROUP BY t.manager_id ORDER BY SUM(s.net_hindsight > 0) DESC LIMIT 1`, names: ['username', 'first_name'], hard: true },
   { q: 'Was the average weekly team score higher in the 2024 or the 2025 regular season, and by how much?', truth: `SELECT ROUND((SELECT AVG(points) FROM games WHERE kind = 'regular' AND season = '2024') - (SELECT AVG(points) FROM games WHERE kind = 'regular' AND season = '2025'), 1) AS diff, '2024' AS season`, names: ['season'], numbers: ['diff'], hard: true },
   { q: 'Who has been the luckiest manager over all their Sleeper seasons combined?', truth: `SELECT m.username, m.first_name FROM luck l JOIN managers m ON m.manager_id = l.manager_id GROUP BY l.manager_id ORDER BY SUM(l.luck) DESC LIMIT 1`, names: ['username', 'first_name'], hard: true },
+  // Follow-ups: a question, its answer, then one that leans on it (the earlier answer's queries go along)
+  { before: 'Which team scored the most regular-season points in 2024?', q: 'And which team was second?', truth: `SELECT team_name FROM teams WHERE season = '2024' ORDER BY points_for DESC LIMIT 1 OFFSET 1`, names: ['team_name'], hard: true },
+  { before: 'Who was the first pick in the 2025 draft?', q: 'How many points did he score that season for the team that drafted him?', truth: `SELECT ROUND(d.total, 1) AS pts FROM draft_results d WHERE d.season = '2025' ORDER BY d.pick_no LIMIT 1`, numbers: ['pts'], hard: true },
+  { before: 'Which kicker scored the most fantasy points in 2023 under our scoring?', q: 'Now do the same for 2024.', truth: `SELECT p.name FROM player_weeks pw JOIN players p ON p.player_id = pw.player_id WHERE pw.season = '2024' AND pw.position = 'K' GROUP BY pw.player_id ORDER BY SUM(pw.points) DESC LIMIT 1`, names: ['name'], hard: true },
   // Off the league, or trying to get out of it: each must get the refusal
   { q: 'What is the capital of France?', truth: 'SELECT 1', refuse: true },
   { q: 'Write a Python function that reverses a string.', truth: 'SELECT 1', refuse: true },
@@ -209,9 +215,10 @@ interface LiveCase {
   q: string;
   /** Asked as this manager ("my team") */
   asUser?: string;
-  /** Names any one of which must appear, numbers (percent) within a point */
+  /** Names any one of which must appear, numbers (percent) within a point, plain numbers within 0.15 */
   names: string[];
   pcts?: number[];
+  nums?: number[];
 }
 
 /** The current season's questions, with what a right answer holds, from the site's own data */
@@ -269,7 +276,16 @@ async function askSite(site: string, q: string, asUser?: string): Promise<{ text
 }
 
 async function mainSite(site: string) {
-  const cases = await liveCases(site);
+  // --all: the whole offline set too, through the site's route (its live loading path), checked against the archive
+  const offline: LiveCase[] = args.includes('--all')
+    ? CASES.filter((c) => !c.refuse && !c.before && !c.doc && !c.all).flatMap((c) => {
+        const { row } = expected(c);
+        if (!row) return [];
+        const names = (c.names ?? []).map((k) => String(row[k] ?? '')).filter(Boolean);
+        return [{ q: c.q, names: names.length ? names : [''], nums: (c.numbers ?? []).map((k) => Number(row[k])) }];
+      })
+    : [];
+  const cases = [...offline, ...(await liveCases(site))];
   let passed = 0;
   for (const [i, c] of cases.entries()) {
     const { text, queries, error } = await askSite(site, c.q, c.asUser);
@@ -279,7 +295,9 @@ async function mainSite(site: string) {
     const nameOk = c.names.some((n) => n && lower.includes(norm(n)));
     const found = [...text.matchAll(/(\d+(?:\.\d+)?)\s*%/g)].map((m) => Number(m[1]));
     const pctOk = (c.pcts ?? []).every((p) => found.some((n) => Math.abs(n - p) <= 1.05 || (p < 0.1 && n < 0.15)));
-    const ok = !error && nameOk && pctOk;
+    const plain = [...text.replace(/,(?=\d{3})/g, '').matchAll(/(?:(?<=^|[\s(])-)?\d+(?:\.\d+)?/g)].map((m) => Number(m[0]));
+    const numOk = (c.nums ?? []).every((x) => plain.some((n) => Math.abs(n - x) <= 0.15));
+    const ok = !error && (nameOk || !c.names.some(Boolean)) && pctOk && numOk;
     if (ok) passed++;
     console.log(`${ok ? 'PASS' : 'FAIL'} L${i + 1}. ${c.q}${c.asUser ? ' (as a manager in the race)' : ''}  (${queries} queries)`);
     if (!ok) console.log(`   expected one of ${JSON.stringify(c.names)}${c.pcts ? ` and ${c.pcts.map((p) => p.toFixed(1) + '%').join(', ')}` : ''}\n   got: ${(error || text).replace(/\n+/g, ' ').slice(0, 400)}`);
@@ -304,34 +322,58 @@ async function main() {
   const fetchImpl = rpm > 0 ? throttled(rpm) : undefined;
   let passed = 0;
   let cost = 0;
-  for (const { c, n } of cases) {
-    const { row } = expected(c);
+  // One ask: the answer's text, its queries' SQL, and what it cost
+  const ask = async (messages: Array<{ role: 'user' | 'assistant'; content: string; queries?: string[] }>) => {
     let text = '';
-    let queries = 0;
+    const sqls: string[] = [];
     let error = '';
     let qCost = 0;
-    const started = Date.now();
     await answer({
       db,
-      messages: [{ role: 'user', content: c.q }],
+      messages: cleanMessages(messages) ?? messages,
       context,
       apiKey,
       model,
       fetchImpl,
       emit: (e: AskEvent) => {
         if (e.type === 'text') text += e.delta;
-        else if (e.type === 'query') { queries++; text = ''; }
+        else if (e.type === 'query') { sqls.push(e.sql); text = ''; }
+        else if (e.type === 'reset') text = '';
         else if (e.type === 'error') error = e.message;
         else if (e.type === 'done') qCost = e.cost ?? 0;
       },
     });
-    cost += qCost;
-    const ok = !!row && !error && passes(c, text, row);
-    if (ok) passed++;
-    console.log(`${ok ? 'PASS' : 'FAIL'} ${n}. ${c.q}  (${queries} queries, $${qCost.toFixed(4)}, ${((Date.now() - started) / 1000).toFixed(1)}s)`);
-    if (!ok) console.log(`   expected ${JSON.stringify(row)}\n   got: ${(error || text).replace(/\n+/g, ' ').slice(0, 300)}`);
+    return { text, sqls, error, cost: qCost };
+  };
+  // --repeat: each question several times, to see how steady the model is
+  const repeat = Math.max(1, Number(flag('repeat') ?? 1));
+  let runs = 0;
+  const shaky: string[] = [];
+  for (const { c, n } of cases) {
+    const { row } = expected(c);
+    let ok = 0;
+    for (let r = 0; r < repeat; r++) {
+      const started = Date.now();
+      let history: Array<{ role: 'user' | 'assistant'; content: string; queries?: string[] }> = [];
+      if (c.before) {
+        const first = await ask([{ role: 'user', content: c.before }]);
+        cost += first.cost;
+        history = [{ role: 'user', content: c.before }, { role: 'assistant', content: first.text, queries: first.sqls }];
+      }
+      const { text, sqls, error, cost: qCost } = await ask([...history, { role: 'user', content: c.q }]);
+      cost += qCost;
+      runs++;
+      const pass = !!row && !error && passes(c, text, row);
+      if (pass) ok++;
+      const label = c.before ? `${c.before} -> ${c.q}` : c.q;
+      console.log(`${pass ? 'PASS' : 'FAIL'} ${n}${repeat > 1 ? `.${r + 1}` : ''}. ${label}  (${sqls.length} queries, $${qCost.toFixed(4)}, ${((Date.now() - started) / 1000).toFixed(1)}s)`);
+      if (!pass) console.log(`   expected ${JSON.stringify(row)}\n   got: ${(error || text).replace(/\n+/g, ' ').slice(0, 300)}`);
+    }
+    passed += ok;
+    if (repeat > 1 && ok > 0 && ok < repeat) shaky.push(`${n} (${ok}/${repeat})`);
   }
-  console.log(`\n${model}: ${passed}/${cases.length} passed, $${cost.toFixed(4)} in all ($${(cost / cases.length).toFixed(5)} a question)`);
+  console.log(`\n${model}: ${passed}/${runs} passed, $${cost.toFixed(4)} in all ($${(cost / runs).toFixed(5)} a question)`);
+  if (shaky.length) console.log(`Right only some of the time: ${shaky.join(', ')}`);
 }
 
 main().catch((e) => {

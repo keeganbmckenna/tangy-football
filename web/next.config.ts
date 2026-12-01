@@ -2,9 +2,9 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   // The Ask route reads the site's saved data (past seasons' analyses, win-probability timelines)
-  // from disk: ship it with the function
+  // and the history built ahead of time (scripts/build-ask-db.ts) from disk: ship them with it
   outputFileTracingIncludes: {
-    '/api/ask': ['./public/data/**/*'],
+    '/api/ask': ['./public/data/**/*', './.ask/history.db'],
   },
   // Basic hardening: no MIME sniffing, no framing by other sites, no full URLs sent to other sites
   async headers() {

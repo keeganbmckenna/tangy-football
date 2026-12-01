@@ -39,3 +39,6 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# The Ask chat's history, built before each build (scripts/build-ask-db.ts)
+/.ask/

@@ -60,16 +60,16 @@ game_win_odds(season TEXT, week INT, a_roster_id INT, b_roster_id INT, a_kickoff
 `.trim();
 
 const DDL = `
-CREATE TABLE league_settings(season TEXT, teams INT, divisions INT, playoff_teams INT, playoff_week_start INT, toilet_bowl INT, roster_positions TEXT, faab_budget INT, trade_deadline_week INT, waiver_type TEXT, max_keepers INT);
-CREATE TABLE team_weeks(season TEXT, week INT, roster_id INT, points REAL, opponent_points REAL, optimal REAL, projected REAL, projected_best REAL);
-CREATE TABLE waiver_pickups(season TEXT, week INT, roster_id INT, player_id TEXT, type TEXT, bid INT, losing_bids TEXT, dropped TEXT, started_points REAL, started_weeks INT);
-CREATE TABLE faab_spent(season TEXT, roster_id INT, spent INT, budget INT);
-CREATE TABLE trade_sides(season TEXT, trade_id TEXT, week INT, roster_id INT, received TEXT, sent TEXT, picks TEXT, faab INT, playoffs_before REAL, playoffs_after REAL, title_before REAL, title_after REAL, lineup_per_week REAL, hindsight_points REAL, hindsight_starts INT, net_hindsight REAL);
-CREATE TABLE trade_players(season TEXT, trade_id TEXT, roster_id INT, player_id TEXT, direction TEXT, points_for_new_team REAL);
-CREATE TABLE draft_results(season TEXT, pick_no INT, round INT, roster_id INT, player_id TEXT, name TEXT, position TEXT, amount INT, games INT, total REAL, ppw REAL, median_ppg REAL);
-CREATE TABLE odds_accuracy_games(season TEXT, week INT, win_chance REAL, won INT);
-CREATE TABLE odds_accuracy_playoffs(season TEXT, week INT, playoff_chance REAL, made INT);
-CREATE TABLE game_win_odds(season TEXT, week INT, a_roster_id INT, b_roster_id INT, a_kickoff REAL, a_low REAL, a_high REAL, winner_roster_id INT, winner_low REAL, lead_changes INT);
+CREATE TABLE IF NOT EXISTS league_settings(season TEXT, teams INT, divisions INT, playoff_teams INT, playoff_week_start INT, toilet_bowl INT, roster_positions TEXT, faab_budget INT, trade_deadline_week INT, waiver_type TEXT, max_keepers INT);
+CREATE TABLE IF NOT EXISTS team_weeks(season TEXT, week INT, roster_id INT, points REAL, opponent_points REAL, optimal REAL, projected REAL, projected_best REAL);
+CREATE TABLE IF NOT EXISTS waiver_pickups(season TEXT, week INT, roster_id INT, player_id TEXT, type TEXT, bid INT, losing_bids TEXT, dropped TEXT, started_points REAL, started_weeks INT);
+CREATE TABLE IF NOT EXISTS faab_spent(season TEXT, roster_id INT, spent INT, budget INT);
+CREATE TABLE IF NOT EXISTS trade_sides(season TEXT, trade_id TEXT, week INT, roster_id INT, received TEXT, sent TEXT, picks TEXT, faab INT, playoffs_before REAL, playoffs_after REAL, title_before REAL, title_after REAL, lineup_per_week REAL, hindsight_points REAL, hindsight_starts INT, net_hindsight REAL);
+CREATE TABLE IF NOT EXISTS trade_players(season TEXT, trade_id TEXT, roster_id INT, player_id TEXT, direction TEXT, points_for_new_team REAL);
+CREATE TABLE IF NOT EXISTS draft_results(season TEXT, pick_no INT, round INT, roster_id INT, player_id TEXT, name TEXT, position TEXT, amount INT, games INT, total REAL, ppw REAL, median_ppg REAL);
+CREATE TABLE IF NOT EXISTS odds_accuracy_games(season TEXT, week INT, win_chance REAL, won INT);
+CREATE TABLE IF NOT EXISTS odds_accuracy_playoffs(season TEXT, week INT, playoff_chance REAL, made INT);
+CREATE TABLE IF NOT EXISTS game_win_odds(season TEXT, week INT, a_roster_id INT, b_roster_id INT, a_kickoff REAL, a_low REAL, a_high REAL, winner_roster_id INT, winner_low REAL, lead_changes INT);
 `;
 
 type Row = Array<string | number | null>;
@@ -144,17 +144,48 @@ export function siteRows(src: SiteSources): Record<string, Row[]> {
   return out;
 }
 
-/** Add the site's tables to a database being built (before it's made query-only) */
-export function addSiteTables(db: DatabaseSync, src: SiteSources) {
+/** The site's tables, empty */
+export function createSiteTables(db: DatabaseSync) {
   db.exec(DDL);
+}
+
+/** The seasons each source covers, so adding them again replaces their rows */
+function sourceSeasons(src: SiteSources): Record<string, Set<string>> {
+  const s = (xs: Array<{ season: string }>) => new Set(xs.map((x) => x.season));
+  const settings = s(src.leagues);
+  return {
+    league_settings: settings,
+    team_weeks: s(src.insights),
+    waiver_pickups: s(src.insights),
+    faab_spent: s(src.insights),
+    trade_sides: s(src.trades),
+    trade_players: s(src.trades),
+    draft_results: s(src.drafts),
+    game_win_odds: s(src.winHistory),
+  };
+}
+
+/** The site's analyses into a database being built (replacing what's there for the same seasons) */
+export function addSiteRows(db: DatabaseSync, src: SiteSources) {
+  createSiteTables(db);
+  for (const [table, seasons] of Object.entries(sourceSeasons(src))) {
+    for (const season of seasons) db.prepare(`DELETE FROM ${table} WHERE season = ?`).run(season);
+  }
+  if (src.accuracy) db.exec('DELETE FROM odds_accuracy_games; DELETE FROM odds_accuracy_playoffs;');
   const rows = siteRows(src);
   for (const [table, list] of Object.entries(rows)) {
     if (!list.length) continue;
     const stmt = db.prepare(`INSERT INTO ${table} VALUES (${list[0].map(() => '?').join(',')})`);
     for (const r of list) stmt.run(...r);
   }
-  // A timeline saved before its game was decided (it ends short of 0 or 1): the real result,
-  // from the games table, names the winner (when the history is in this database)
+  fillWinners(db);
+}
+
+/**
+ * A timeline saved before its game was decided (it ends short of 0 or 1): the real result, from
+ * the games table, names the winner (when the history is in this database)
+ */
+export function fillWinners(db: DatabaseSync) {
   const hasGames = db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'games'").get();
   if (hasGames) db.exec(`
     UPDATE game_win_odds SET winner_roster_id = (
