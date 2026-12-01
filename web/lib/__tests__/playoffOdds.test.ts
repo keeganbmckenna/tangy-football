@@ -728,6 +728,14 @@ describe('likeliestPaths', () => {
         // No sure way in: at most a path through a points tiebreak
         if (sure.length === 0) {
           expect(paths[x]?.certain ?? null).toBeNull();
+          // Still alive on points (x winning every tie): a points path, the only way in
+          const alive = [...Array(64).keys()].some((m) => {
+            const after = teams.map((t) => ({ ...t, pointsFor: t.rosterId === x ? 1e6 : t.pointsFor }));
+            remaining.forEach((g, i) => after.find((t) => t.rosterId === (m & (1 << i) ? g.a : g.b))!.wins++);
+            return seedTeams(after, format).seeds.includes(x);
+          });
+          if (alive) expect(paths[x]?.onPoints?.pointsRivals.length).toBeGreaterThan(0);
+          else expect(paths[x]).toBeUndefined();
           continue;
         }
         const path = paths[x]?.certain;
