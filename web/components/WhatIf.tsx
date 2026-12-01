@@ -130,7 +130,15 @@ export default function WhatIf({ data: loaded, teamStats }: WhatIfProps) {
   }
   const pickCount = Object.keys(activePicks).length;
   const games = model.remaining.map((g, i) => ({ ...g, index: i })).filter((g) => g.week === shownWeek);
-  const rows = [...data.teams].sort((a, b) => (picked[b.rosterId]?.playoffs ?? 0) - (picked[a.rosterId]?.playoffs ?? 0) || (picked[b.rosterId]?.bye ?? 0) - (picked[a.rosterId]?.bye ?? 0));
+  // Ties in the odds (often 100% or 0%) go by the standings: record with the picked games, then points for
+  const standing = (t: (typeof data.teams)[number]) => t.wins + (pickedRecord.get(t.rosterId)?.wins ?? 0) + t.ties / 2;
+  const rows = [...data.teams].sort(
+    (a, b) =>
+      (picked[b.rosterId]?.playoffs ?? 0) - (picked[a.rosterId]?.playoffs ?? 0) ||
+      (picked[b.rosterId]?.bye ?? 0) - (picked[a.rosterId]?.bye ?? 0) ||
+      standing(b) - standing(a) ||
+      b.pointsFor - a.pointsFor
+  );
   const toggle = (index: number, winner: number) =>
     setPicks((p) => {
       const next = { ...p };
