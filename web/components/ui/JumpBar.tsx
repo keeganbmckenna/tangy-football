@@ -4,8 +4,8 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 /**
  * A row of links to the tab's sections, for long tabs: it finds the tab's section cards itself
- * (SectionCard's .section-card, labelled by its jumpLabel or its title) as they load, and shows
- * once there are at least three. It stays pinned as you scroll, just below the site header where
+ * (SectionCard's .section-card, labelled by its jumpLabel or its title) as they load, and lists
+ * them once there are two or more; its row is there from the start, so the page doesn't shift down. It stays pinned as you scroll, just below the site header where
  * that is pinned (wider screens) and at the top of the screen otherwise (phones), highlights the
  * section you're reading (scroll-spy) and keeps that link in view. A link lands just below it.
  */
@@ -61,7 +61,7 @@ export default function JumpBar() {
 
   // The section being read: the last one whose top has passed just under the bar (the last one at the page's end)
   useEffect(() => {
-    if (sections.length < 3) return;
+    if (sections.length < 2) return;
     // A handful of measurements, so straight from the scroll event (an animation frame would pause while hidden)
     const update = () => {
       const line = pinTop + (ref.current?.getBoundingClientRect().height ?? 0) + 48;
@@ -102,13 +102,10 @@ export default function JumpBar() {
       ref={ref}
       aria-label="Sections"
       style={{ top: pinTop }}
-      className={
-        sections.length < 3
-          ? 'hidden'
-          : 'sticky z-30 -mx-2 flex gap-1.5 overflow-x-auto bg-[var(--background)]/90 px-2 py-2 backdrop-blur sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8'
-      }
+      // Always there, at a fixed height, so nothing below moves as the tab's sections load in
+      className="sticky z-30 -mx-2 flex min-h-[2.75rem] items-center gap-1.5 overflow-x-auto bg-[var(--background)]/90 px-2 py-2 backdrop-blur sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8"
     >
-      {sections.map(({ el, label }, i) => (
+      {sections.length >= 2 && sections.map(({ el, label }, i) => (
         <button
           key={`${i}-${label}`}
           type="button"
