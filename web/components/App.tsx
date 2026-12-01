@@ -162,7 +162,7 @@ export default function App() {
     ? leaguePlayoffWeek(leagueData, liveWeek, (id) => getTeamName(id, leagueData).name)
     : null;
   const regularSeasonWeekCap = leagueData && leagueSettings
-    ? Math.min(leagueData.lastScoredWeek, leagueSettings.lastPlayoffWeek)
+    ? Math.min(leagueData.lastScoredWeek, leagueSettings.regularSeasonEnd)
     : undefined;
 
   // `show` is the season to display, when it isn't the one fetched (seasons before Sleeper)
