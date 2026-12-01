@@ -30,7 +30,7 @@ import type { PlayoffRun } from '@/lib/analyze/playoffRun';
 export const dynamic = 'force-dynamic';
 
 // Bump when the model or response shape changes: cached results outlive deploys
-const CACHE_VERSION = 'v29'; // v29: points paths weighed by their tiebreaks, long shots included
+const CACHE_VERSION = 'v30'; // v30: paths keep only the results a team needs
 
 type Built = PlayoffOddsResponse & { runBase: PlayoffRunBase | null };
 

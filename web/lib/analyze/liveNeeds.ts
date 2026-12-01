@@ -50,6 +50,8 @@ export interface PathLine {
   text: string;
   steps?: { week: number; results: string[] }[];
   after?: string;
+  /** Under it all: the teams it might end level with, listed when there are too many for a sentence */
+  rivals?: string[];
 }
 
 /** A chance that's only roughly known: "about 34%", "under 0.1%" */
@@ -72,14 +74,16 @@ export function pathLines(
   const lines: PathLine[] = [];
   const { certain, onPoints } = paths;
   // A path's results: in the sentence, or as a list by week (its own game first each week)
-  const line = (lead: string, path: PlayoffPath, then: string | null): PathLine => {
+  const line = (lead: string, path: PlayoffPath, then: string | null, rivals?: string[]): PathLine => {
     const weeks = [...new Set(path.results.map((r) => r.week))].sort((a, b) => a - b);
+    // A list of rivals follows a colon; a sentence ends
+    const end = rivals ? ':' : '.';
     if (path.results.length <= INLINE_RESULTS) {
       const results = spoken(path.results.map((r) => resultText(r, id, name, weeks.length > 1)));
-      return { text: `${lead}: ${results ? `${results}${then ? `, then ${then}` : ''}` : (then ?? '')}.` };
+      return { text: `${lead}: ${results ? `${results}${then ? `, then ${then}` : ''}` : (then ?? '')}${end}`, rivals };
     }
     const steps = weeks.map((week) => ({ week, results: path.results.filter((r) => r.week === week).map((r) => resultText(r, id, name, false)) }));
-    return { text: `${lead}, all of:`, steps, after: then ? `Then ${then}.` : undefined };
+    return { text: `${lead}, all of:`, steps, after: then ? `Then ${then}${end}` : undefined, rivals };
   };
   // Its own wins alone, when winning out already gets it in: the clinch line says that
   const ownOnly = (p: PlayoffPath) => p.results.every((r) => r.winner === id);
@@ -87,12 +91,18 @@ export function pathLines(
     const gap = (j: number) => pointsFor(id) - pointsFor(j);
     const level = onPoints.pointsRivals;
     const behind = level.filter((j) => gap(j) < 0).length;
-    const rivals =
-      level.length <= 3
-        ? spoken(level.map((j) => `${name(j)} (${gap(j) >= 0 ? 'up' : 'down'} ${Math.abs(gap(j)).toFixed(1)} now)`))
-        : `the ${level.length} teams they could end level with (${behind === level.length ? 'behind all of them now' : `behind ${behind} now`})`;
+    const gapText = (j: number) => `${gap(j) >= 0 ? 'up' : 'down'} ${Math.abs(gap(j)).toFixed(1)} now`;
+    // Who it ends level with depends on the other games: a tie it might get, not one it will
+    const then =
+      level.length === 1
+        ? `beat ${name(level[0])} on points if they end level (${gapText(level[0])})`
+        : level.length <= 3
+          ? `beat whichever of ${spoken(level.map((j) => `${name(j)} (${gapText(j)})`))} they end level with on points`
+          : `beat whichever of these they end level with on points (${behind === 0 ? 'ahead of all of them now' : behind === level.length ? 'behind all of them now' : `behind ${behind} of the ${level.length} now`})`;
+    // Too many for the sentence: listed, closest on points first
+    const rivals = level.length > 3 ? [...level].sort((a, b) => Math.abs(gap(a)) - Math.abs(gap(b))).map((j) => `${name(j)} (${gapText(j)})`) : undefined;
     const lead = `${certain ? 'Likeliest way in' : 'Only ways in go through points; the likeliest'}, ${about(onPoints.chance * onPoints.pointsChance)}`;
-    lines.push(line(lead, onPoints, `finish ahead of ${rivals} on points`));
+    lines.push(line(lead, onPoints, then, rivals));
   }
   if (certain && !(winOutAndIn && ownOnly(certain))) {
     lines.push(line(`${onPoints ? 'Without needing points' : 'Likeliest way in'}, ${formatOdds(certain.chance)}`, certain, null));

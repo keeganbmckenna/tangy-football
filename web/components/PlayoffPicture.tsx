@@ -38,6 +38,7 @@ interface Line {
   /** A long path's results, listed by week under the text, and what comes after them */
   steps?: { week: number; results: string[] }[];
   after?: string;
+  rivals?: string[];
 }
 
 const TONE_COLOR: Record<Tone, string> = {
@@ -618,6 +619,13 @@ export default function PlayoffPicture({ teamStats }: PlayoffPictureProps) {
                             </dl>
                           )}
                           {l.after && <p className="mt-1">{l.after}</p>}
+                          {l.rivals && (
+                            <ul className="mt-1 text-[0.8125rem]">
+                              {l.rivals.map((r) => (
+                                <li key={r}>{r}</li>
+                              ))}
+                            </ul>
+                          )}
                         </div>
                       </li>
                     ))

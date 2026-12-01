@@ -1285,9 +1285,9 @@ export interface PlayoffPath {
   results: PathResult[];
   /** The chance of all of them together (the games are independent) */
   chance: number;
-  /** Teams it could finish level with on record along this path, where points for decides; empty for a sure path */
+  /** Teams it could finish level with on record along this path (depending on the other games), where points for decides; empty for a sure path */
   pointsRivals: number[];
-  /** About how likely it is to come out ahead of every one of them on points (1 for a sure path) */
+  /** About how likely it is to win whichever of those ties it ends up in (1 for a sure path) */
   pointsChance: number;
 }
 
@@ -1380,10 +1380,11 @@ export function likeliestPaths(
   const finalPoints = ids.map((id, j) => teams[j].pointsFor + expectedTotal(id));
 
   /**
-   * Find the likeliest set of results that keeps ok over every way the other games go. With
-   * ties (the points version), a set is worth its chance times the chance of coming out ahead
-   * on points of every team it could end level with (ties[mask]: those teams as bits), so a
-   * result is left free only if that doesn't lower it.
+   * Find the likeliest set of results that keeps ok over every way the other games go: a result
+   * stays in the set only if some way the other games go would leave it out without it. With
+   * ties (the points version), a set is worth the chance of each way the other games go times
+   * the chance of coming out ahead on points of whoever it ends level with then (ties[mask]:
+   * those teams as bits), so it's ranked by that.
    */
   const search = (ok: Uint8Array, ties: Uint32Array | null, beatOnPoints: Float64Array | null) => {
     const pc = (bits: number) => {
@@ -1407,28 +1408,23 @@ export function likeliestPaths(
       const chanceOf = (i: number) => (cand & (1 << i) ? pA[i] : 1 - pA[i]);
       const order = [...Array(G).keys()].sort((i, j) => chanceOf(i) - chanceOf(j));
       let free = 0;
-      let chance = prob[cand];
-      let rivals = ties ? ties[cand] : 0;
+      let score = worth(cand);
       for (const i of order) {
         const tryFree = free | (1 << i);
         const fixedPart = cand & ~tryFree;
         let all = true;
-        let tryRivals = 0;
+        let tryScore = 0;
         // Every way the free games can go
         for (let sub = tryFree; ; sub = (sub - 1) & tryFree) {
           if (!ok[fixedPart | sub]) { all = false; break; }
-          if (ties) tryRivals |= ties[fixedPart | sub];
+          tryScore += worth(fixedPart | sub);
           if (sub === 0) break;
         }
         if (!all) continue;
-        const tryChance = chance / chanceOf(i);
-        if (ties && tryChance * pc(tryRivals) < chance * pc(rivals)) continue;
         free = tryFree;
-        chance = tryChance;
-        rivals = tryRivals;
+        score = tryScore;
       }
       const fixed = (total - 1) & ~free;
-      const score = chance * pc(rivals);
       if (!best || score > best.score) best = { fixed, values: cand & fixed, score };
     }
     return best;
@@ -1446,17 +1442,25 @@ export function likeliestPaths(
     }
     const own = (r: PathResult) => (r.winner === ids[x] || r.loser === ids[x] ? 0 : 1);
     results.sort((p, q) => own(p) - own(q) || p.week - q.week);
-    // Who it could end level with where it's in only on points: over every way the free games go
+    // Who it could end level with where it's in only on points, over every way the free games
+    // go, and its chance of winning whichever ties it gets (weighted by how likely each way is)
     let bits = 0;
+    let won = 0;
+    let all = 0;
     if (ties) {
       const free = (total - 1) & ~found.fixed;
       for (let sub = free; ; sub = (sub - 1) & free) {
-        bits |= ties[found.values | sub];
+        const m = found.values | sub;
+        bits |= ties[m];
+        let p = prob[m];
+        all += p;
+        for (let j = 0; j < T; j++) if (ties[m] & (1 << j)) p *= beatOnPoints![j];
+        won += p;
         if (sub === 0) break;
       }
     }
     const rivalIdx = [...Array(T).keys()].filter((j) => bits & (1 << j));
-    const pointsChance = rivalIdx.reduce((t, j) => t * beatOnPoints![j], 1);
+    const pointsChance = ties && all > 0 ? won / all : 1;
     return { results, chance, pointsRivals: rivalIdx.map((j) => ids[j]), pointsChance };
   };
 
