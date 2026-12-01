@@ -9,6 +9,7 @@
 import { DatabaseSync } from 'node:sqlite';
 import { bestLineupPoints } from '@/lib/analyze/playoffOdds';
 import { bracketResults, postseasonKind } from '@/lib/analyze/history';
+import { addSiteTables, type SiteSources } from '@/lib/chat/siteTables';
 import type { SleeperBracketMatchup, SleeperDraftPick, SleeperLeague, SleeperMatchup, SleeperRoster, SleeperTransaction, SleeperUser } from '@/lib/types';
 
 /** One NFL player's week, as the stats endpoint gives it (only the fields kept) */
@@ -54,6 +55,8 @@ export interface LeagueSources {
   legacy: LegacySource[];
   legacyChampions: Array<{ season: string; owner: string; runnerUp?: string; teams?: number }>;
   odds: OddsSource[];
+  /** The site's analyses (lib/chat/siteTables.ts); absent in tests that don't need them */
+  site?: SiteSources;
   firstNames: Record<string, string>;
   /** Through this week of the current season (lock step with Sleeper) */
   generatedAt: string;
@@ -129,6 +132,8 @@ odds_by_week(season TEXT, week INT, roster_id INT, playoffs REAL, bye REAL, cham
 -- team_seasons: teams joined with managers (username, first_name) plus point differential.
 -- starters: lineups where started = 1, with the player's name.
 -- manager_careers: each manager's Sleeper totals (seasons, wins, losses, ties, points_for, titles, playoff_appearances).
+-- all_play: each team's regular-season week against every other team's score that week (wins, losses, ties).
+-- luck: each team's regular season as the site's Luck card judges it: real wins (ties half) minus expected wins (its all-play win rate times games played); luck > 0 = lucky. Also its record in close games (decided by under 10 points).
 `.trim();
 
 const DDL = `
@@ -156,6 +161,25 @@ CREATE VIEW team_seasons AS
   FROM teams t LEFT JOIN managers m ON m.manager_id = t.manager_id;
 CREATE VIEW starters AS
   SELECT l.*, p.name FROM lineups l LEFT JOIN players p ON p.player_id = l.player_id WHERE l.started = 1;
+CREATE INDEX games_week ON games(season, week);
+CREATE VIEW all_play AS
+  SELECT g.season, g.week, g.roster_id, g.manager_id, g.points,
+    (SELECT COUNT(*) FROM games o WHERE o.season = g.season AND o.week = g.week AND o.kind = 'regular' AND o.roster_id <> g.roster_id AND o.points < g.points) AS wins,
+    (SELECT COUNT(*) FROM games o WHERE o.season = g.season AND o.week = g.week AND o.kind = 'regular' AND o.roster_id <> g.roster_id AND o.points > g.points) AS losses,
+    (SELECT COUNT(*) FROM games o WHERE o.season = g.season AND o.week = g.week AND o.kind = 'regular' AND o.roster_id <> g.roster_id AND o.points = g.points) AS ties
+  FROM games g WHERE g.kind = 'regular';
+CREATE VIEW luck AS
+  WITH ap AS (SELECT season, roster_id, SUM(wins) AS w, SUM(losses) AS l, SUM(ties) AS t FROM all_play GROUP BY season, roster_id),
+  real AS (
+    SELECT season, roster_id, manager_id, COUNT(*) AS games, SUM(result = 'W') AS wins, SUM(result = 'L') AS losses, SUM(result = 'T') AS ties,
+      SUM(ABS(points - opponent_points) < 10 AND result = 'W') AS close_wins, SUM(ABS(points - opponent_points) < 10 AND result = 'L') AS close_losses
+    FROM games WHERE kind = 'regular' GROUP BY season, roster_id
+  )
+  SELECT r.season, r.roster_id, r.manager_id, r.wins, r.losses, r.ties, ap.w AS all_play_wins, ap.l AS all_play_losses, ap.t AS all_play_ties,
+    ROUND((ap.w + ap.t / 2.0) / NULLIF(ap.w + ap.l + ap.t, 0) * r.games, 2) AS expected_wins,
+    ROUND(r.wins + r.ties / 2.0 - (ap.w + ap.t / 2.0) / NULLIF(ap.w + ap.l + ap.t, 0) * r.games, 2) AS luck,
+    r.close_wins, r.close_losses
+  FROM real r JOIN ap ON ap.season = r.season AND ap.roster_id = r.roster_id;
 CREATE VIEW manager_careers AS
   SELECT m.manager_id, m.username, m.first_name, COUNT(*) AS seasons, SUM(t.wins) AS wins, SUM(t.losses) AS losses, SUM(t.ties) AS ties,
     ROUND(SUM(t.points_for), 2) AS points_for, SUM(t.playoff_finish = 1) AS titles, SUM(t.made_playoffs) AS playoff_appearances
@@ -340,6 +364,7 @@ export function buildLeagueDb(src: LeagueSources): DatabaseSync {
       for (const [rid, v] of Object.entries(cp.odds)) ins.odds.run(o.season, cp.week, Number(rid), v.playoffs ?? null, v.bye ?? null, v.champion ?? null, v.lastPlace ?? null);
     }
   }
+  if (src.site) addSiteTables(db, src.site);
   db.exec('COMMIT');
   // Queries only from here on
   db.exec('PRAGMA query_only = ON');
@@ -351,9 +376,9 @@ function pts(r: SleeperRoster): number {
 }
 
 /** Most rows a query returns to the model */
-export const MAX_ROWS = 50;
+export const MAX_ROWS = 100;
 /** Most characters of results the model gets back from one query */
-export const MAX_RESULT_CHARS = 8000;
+export const MAX_RESULT_CHARS = 16000;
 
 export type QueryResult = { ok: true; columns: string[]; rows: unknown[][]; truncated: boolean } | { ok: false; error: string };
 
@@ -380,7 +405,9 @@ export function runQuery(db: DatabaseSync, sql: string): QueryResult {
       if (rows.length >= MAX_ROWS) { truncated = true; break; }
       const values = columns.map((c) => {
         const v = row[c];
-        return typeof v === 'number' && !Number.isInteger(v) ? Math.round(v * 100) / 100 : v;
+        // Points to three places; small numbers (a 0.04% chance) to three significant figures, never to 0
+        if (typeof v !== 'number' || Number.isInteger(v)) return v;
+        return Math.abs(v) < 1 ? Number(v.toPrecision(3)) : Math.round(v * 1000) / 1000;
       });
       chars += JSON.stringify(values).length;
       if (chars > MAX_RESULT_CHARS) { truncated = true; break; }

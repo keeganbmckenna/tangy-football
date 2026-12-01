@@ -6,6 +6,7 @@
     "node": "24.x"
   },
   "scripts": {
+    "prebuild": "node scripts/build-chat-docs.mjs",
     "dev": "next dev",
     "build": "next build",
     "start": "next start",

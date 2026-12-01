@@ -22,3 +22,12 @@ describe('ChatMarkdown', () => {
     expect(container.querySelector('img')).toBeNull();
   });
 });
+
+describe('links in answers', () => {
+  it('links only to the site’s own sections, opening in place', () => {
+    const { container } = render(<ChatMarkdown text={'See [What each team needs](/?tab=postseason#playoffs-needs) or [evil](https://evil.example) or [Jon](/?tab=history&manager=123)'} />);
+    const links = [...container.querySelectorAll('a')];
+    expect(links.map((a) => a.getAttribute('href'))).toEqual(['/?tab=postseason#playoffs-needs', '/?tab=history&manager=123']);
+    expect(container.textContent).toContain('evil');
+  });
+});

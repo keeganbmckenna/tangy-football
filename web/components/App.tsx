@@ -5,7 +5,7 @@ import { flushSync } from 'react-dom';
 import type { ChangeEvent } from 'react';
 import Image from 'next/image';
 import PlayoffRace from '@/components/PlayoffRace';
-import AskTab, { AskButton } from '@/components/ask/AskTab';
+import AskTab, { AskButton, AskIntro } from '@/components/ask/AskTab';
 import { useClinches } from '@/hooks/useClinches';
 import { usePlayoffOdds } from '@/hooks/useOddsData';
 import WeeklyScores from '@/components/WeeklyScores';
@@ -104,6 +104,20 @@ function OverviewPlayoffRace({ withOdds, leagueData, ...props }: React.Component
     odds = shown ? Object.fromEntries(Object.values(shown.teams).map((t) => [t.rosterId, t.playoffs])) : data ? undefined : null;
   }
   return <PlayoffRace {...props} playoffOdds={odds} clinches={clinches} />;
+}
+
+/** Scroll to the address's #section once it's on the page (a tab may still be loading it) */
+function scrollToHash() {
+  const id = window.location.hash.slice(1);
+  if (!/^[a-z][a-z-]*$/.test(id)) return;
+  let tries = 0;
+  const tick = () => {
+    const el = document.getElementById(id);
+    // At once: the tab has just appeared, so there's nothing to glide past
+    if (el) el.scrollIntoView({ block: 'start' });
+    else if (tries++ < 50) setTimeout(tick, 100);
+  };
+  setTimeout(tick, 50);
 }
 
 export default function App() {
@@ -377,6 +391,8 @@ export default function App() {
       setActiveTab(tab ?? 'overview');
       setHistoryManager(readManager(window.location.search));
       setAskChat(readChat(window.location.search));
+      // A link to a section (an Ask answer's "What each team needs"): there once the tab has drawn it
+      scrollToHash();
       const target = season ?? availableSeasons[0];
       if (target) changeSeason(target);
     };
@@ -646,6 +662,15 @@ export default function App() {
         {/* Links to the tab's sections (it finds them itself, and shows on tabs with three or more) */}
         <JumpBar />
         {/* Overview Tab */}
+        {activeTab === 'overview' && askEnabled && (
+          <AskIntro
+            onOpen={() => {
+              switchTab('ask');
+              setAskChat('new');
+              window.scrollTo({ top: 0 });
+            }}
+          />
+        )}
         {activeTab === 'overview' && isLegacySeason && (
           <ErrorBoundary>
             <section>

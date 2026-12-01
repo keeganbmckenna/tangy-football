@@ -89,6 +89,9 @@ export interface SleeperLeague {
     trade_deadline?: number;
     /** FAAB each team starts with (0 or missing without FAAB) */
     waiver_budget?: number;
+    /** 0 rolling, 1 reverse standings, 2 FAAB (ffbrains/research/sleeper/RULES.md) */
+    waiver_type?: number;
+    max_keepers?: number;
   };
   bracket_id?: string | null;
   loser_bracket_id?: string | null;
