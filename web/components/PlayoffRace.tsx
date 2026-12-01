@@ -28,7 +28,20 @@ function marksFor(c: Clinch | undefined) {
   return shown.length ? shown : c.playoffs ? MARKS.filter((m) => m.key === 'playoffs') : [];
 }
 
+/** Out of the playoff race: a quiet tag, not an icon, so it doesn't compete with the clinches */
+function OutTag() {
+  return (
+    <span
+      title="Eliminated from the playoffs"
+      className="ml-1.5 inline-block rounded border border-[var(--border)] px-1 align-[0.1em] text-[10px] font-semibold uppercase leading-[1.1rem] tracking-wide text-[var(--muted)]"
+    >
+      out<span className="sr-only"> of the playoffs</span>
+    </span>
+  );
+}
+
 function ClinchMarks({ clinch, final }: { clinch?: Clinch; final: boolean }) {
+  if (clinch?.eliminated) return <OutTag />;
   const marks = marksFor(clinch);
   if (!marks.length) return null;
   return (
@@ -43,13 +56,19 @@ function ClinchMarks({ clinch, final }: { clinch?: Clinch; final: boolean }) {
 /** What the marks mean, listing only those shown */
 function ClinchKey({ clinches }: { clinches: Clinches }) {
   const shown = new Set([...clinches.byTeam.values()].flatMap((c) => marksFor(c).map((m) => m.key)));
-  if (!shown.size) return null;
+  const anyOut = [...clinches.byTeam.values()].some((c) => c.eliminated);
+  if (!shown.size && !anyOut) return null;
   return (
     <p className="flex flex-wrap gap-x-4 gap-y-1 px-1 text-xs text-[var(--muted)]">
       {MARKS.filter((m) => shown.has(m.key)).map((m) => (
         <span key={m.key} className="whitespace-nowrap"><span aria-hidden>{m.icon}</span> {clinches.final ? m.final : m.now}</span>
       ))}
-      {!clinches.final && <span>Clinched: certain however the remaining games and points go</span>}
+      {anyOut && (
+        <span className="whitespace-nowrap">
+          <span aria-hidden className="rounded border border-[var(--border)] px-1 text-[10px] font-semibold uppercase tracking-wide">out</span> Eliminated from the playoffs
+        </span>
+      )}
+      {!clinches.final && <span>Clinched and out are certain, however the remaining games and points go</span>}
     </p>
   );
 }

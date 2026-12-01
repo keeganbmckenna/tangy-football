@@ -10,6 +10,8 @@ export interface Clinch {
   playoffs: boolean;
   division: boolean;
   bye: boolean;
+  /** No way into the playoffs left (shown while the season is played) */
+  eliminated?: boolean;
 }
 
 export interface Clinches {
@@ -48,8 +50,8 @@ export function useClinches(leagueData: LeagueData | null, standings: TeamStats[
     const scenarios = data.live?.scenarios ?? data.scenarios;
     const byTeam = new Map<number, Clinch>();
     for (const sc of Object.values(scenarios)) {
-      if (!sc.clinchedPlayoffs && !sc.clinchedDivision) continue;
-      byTeam.set(sc.rosterId, { playoffs: true, division: sc.clinchedDivision, bye: !!sc.clinchedBye });
+      if (sc.eliminated) byTeam.set(sc.rosterId, { playoffs: false, division: false, bye: false, eliminated: true });
+      else if (sc.clinchedPlayoffs || sc.clinchedDivision) byTeam.set(sc.rosterId, { playoffs: true, division: sc.clinchedDivision, bye: !!sc.clinchedBye });
     }
     return { byTeam, final: false };
   }, [leagueData, standings, isCurrentSeason, data]);
