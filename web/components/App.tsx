@@ -5,7 +5,7 @@ import { flushSync } from 'react-dom';
 import type { ChangeEvent } from 'react';
 import Image from 'next/image';
 import PlayoffRace from '@/components/PlayoffRace';
-import AskBot from '@/components/AskBot';
+import AskTab, { AskButton } from '@/components/ask/AskTab';
 import { useClinches } from '@/hooks/useClinches';
 import { usePlayoffOdds } from '@/hooks/useOddsData';
 import WeeklyScores from '@/components/WeeklyScores';
@@ -27,7 +27,7 @@ import HistoryTab from '@/components/HistoryTab';
 import RostersTab from '@/components/RostersTab';
 import LegacySeasonOverview from '@/components/LegacySeasonOverview';
 import { MANAGER_FIRST_NAMES, PRE_SLEEPER_SEASONS, isPreSleeper } from '@/lib/data/legacyHistory';
-import { readLinkTarget, readManager, readSection, readUrlState, urlSearchFor } from '@/lib/urlState';
+import { readChat, readLinkTarget, readManager, readSection, readUrlState, urlSearchFor } from '@/lib/urlState';
 import OddsAccuracy, { OPEN_ACCURACY_EVENT } from '@/components/OddsAccuracy';
 import { OPEN_DECISIONS_EVENT } from '@/components/ManagerDecisions';
 import { resetTableSorts } from '@/hooks/useTableSort';
@@ -123,6 +123,17 @@ export default function App() {
   const [decisionsFocus, setDecisionsFocus] = useState(0);
   // The History tab's open manager page, if any (?manager=)
   const [historyManager, setHistoryManager] = useState<string | null>(null);
+  // The Ask tab's open chat ('new' for a new one), and whether Ask is switched on (an OpenRouter key is set)
+  const [askChat, setAskChat] = useState<string | null>(null);
+  // null until the site has checked
+  const [askEnabled, setAskEnabled] = useState<boolean | null>(null);
+  const replaceChatUrl = useRef(false);
+  useEffect(() => {
+    fetch('/api/ask')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d: { enabled?: boolean } | null) => setAskEnabled(!!d?.enabled))
+      .catch(() => setAskEnabled(false));
+  }, []);
   useScrollMemory();
   const [availableSeasons, setAvailableSeasons] = useState<string[]>([]);
   // Where View Transitions aren't used, the new tab fades in instead (set after mount)
@@ -271,6 +282,7 @@ export default function App() {
     if (section === 'accuracy') setAccuracyFocus(1);
     if (section === 'decisions') setDecisionsFocus(1);
     setHistoryManager(readManager(window.location.search));
+    setAskChat(readChat(window.location.search));
     setMyUserId(readMyTeam());
     setFadeTabs(!canViewTransition());
     (async () => {
@@ -282,8 +294,9 @@ export default function App() {
   // Keep the address bar in step: a new history entry per change, so back/forward work
   // Tabs crossfade with View Transitions where they work well (and motion is welcome)
   const switchTab = (id: string) => {
-    // A tab button always opens the tab itself (History: the league's history, not a manager page)
+    // A tab button always opens the tab itself (History: the league's history, not a manager page; Ask: the chat list)
     setHistoryManager(null);
+    setAskChat(null);
     const doc = document as Document & { startViewTransition?: (update: () => void) => unknown };
     if (id === activeTab || !doc.startViewTransition || !canViewTransition() || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       setActiveTab(id);
@@ -340,16 +353,18 @@ export default function App() {
   useEffect(() => {
     if (!leagueData || loading) return;
     const current = availableSeasons[0] ?? leagueData.league.season;
-    const search = urlSearchFor(activeTab, selectedSeason || leagueData.league.season, current, historyManager);
+    const search = urlSearchFor(activeTab, selectedSeason || leagueData.league.season, current, historyManager, askChat);
     if (search !== window.location.search) {
       const url = `${window.location.pathname}${search}${window.location.hash}`;
-      // Keeping the entry's state: an open dialog's marker lives there (hooks/useBackToClose.ts)
-      if (fromHistory.current || !urlSynced.current) window.history.replaceState(window.history.state, '', url);
+      // Keeping the entry's state: an open dialog's marker lives there (hooks/useBackToClose.ts). A new
+      // chat getting its id replaces its "new" entry, so back goes to the list, not an empty chat
+      if (fromHistory.current || !urlSynced.current || replaceChatUrl.current) window.history.replaceState(window.history.state, '', url);
       else window.history.pushState(null, '', url);
     }
     fromHistory.current = false;
+    replaceChatUrl.current = false;
     urlSynced.current = true;
-  }, [activeTab, selectedSeason, leagueData, availableSeasons, loading, historyManager]);
+  }, [activeTab, selectedSeason, leagueData, availableSeasons, loading, historyManager, askChat]);
 
   useEffect(() => {
     const onPop = () => {
@@ -361,6 +376,7 @@ export default function App() {
       fromHistory.current = true;
       setActiveTab(tab ?? 'overview');
       setHistoryManager(readManager(window.location.search));
+      setAskChat(readChat(window.location.search));
       const target = season ?? availableSeasons[0];
       if (target) changeSeason(target);
     };
@@ -377,9 +393,11 @@ export default function App() {
     { id: 'rosters', name: 'Rosters', icon: '🧩' },
     { id: 'draft', name: 'Draft', icon: '📋' },
     { id: 'history', name: 'History', icon: '🏛️' },
+    // Questions about any season: last, apart from the stats tabs
+    ...(askEnabled ? [{ id: 'ask', name: 'Ask', icon: '💬' }] : []),
   ]
     .filter((tab) => tab.id !== 'live' || isCurrentSeason)
-    .filter((tab) => !isLegacySeason || tab.id === 'overview' || tab.id === 'history');
+    .filter((tab) => !isLegacySeason || tab.id === 'overview' || tab.id === 'history' || tab.id === 'ask');
   const tabIds = tabs.map((t) => t.id).join();
   // A manager's "@username" anywhere opens their page in History (false if they're not in this season)
   const openManager = useCallback(
@@ -401,8 +419,10 @@ export default function App() {
 
   // A tab that doesn't apply to this season (a link, or a season switch) falls back to Overview
   useEffect(() => {
+    // An Ask link waits until the site knows whether Ask is on
+    if (activeTab === 'ask' && askEnabled === null) return;
     if (leagueData && !loading && !tabIds.split(',').includes(activeTab)) setActiveTab('overview');
-  }, [leagueData, loading, tabIds, activeTab]);
+  }, [leagueData, loading, tabIds, activeTab, askEnabled]);
 
   // "You": the manager picked once on this device, and their roster in the season shown
   const managerOptions = useMemo(() => {
@@ -843,6 +863,20 @@ export default function App() {
         )}
 
         {/* History Tab: every season, whichever one is selected */}
+        {activeTab === 'ask' && askEnabled && (
+          <ErrorBoundary>
+            <section>
+              <AskTab
+                chatId={askChat}
+                onChat={(id, replace) => {
+                  replaceChatUrl.current = !!replace;
+                  setAskChat(id);
+                  if (!replace) window.scrollTo({ top: 0 });
+                }}
+              />
+            </section>
+          </ErrorBoundary>
+        )}
         {activeTab === 'history' && (
           <ErrorBoundary>
             <section>
@@ -854,7 +888,15 @@ export default function App() {
         </div>
         )}
       </main>
-      <AskBot />
+      {askEnabled && activeTab !== 'ask' && (
+        <AskButton
+          onOpen={() => {
+            switchTab('ask');
+            setAskChat('new');
+            window.scrollTo({ top: 0 });
+          }}
+        />
+      )}
       </ManagerLinkContext.Provider>
       </MyTeamContext.Provider>
 

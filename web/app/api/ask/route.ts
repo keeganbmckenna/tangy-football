@@ -4,7 +4,7 @@ import { SLEEPER_CONFIG } from '@/lib/config';
 import { fetchLeague } from '@/lib/sleeper';
 import { buildLeagueDb, runQuery } from '@/lib/chat/leagueDb';
 import { loadLeagueSources } from '@/lib/chat/leagueSources';
-import { admit, answer, cleanMessages, type AskEvent, type PromptContext } from '@/lib/chat/ask';
+import { admit, answer, cleanMessages, titleFor, type AskEvent, type PromptContext } from '@/lib/chat/ask';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -83,14 +83,13 @@ export async function POST(request: Request) {
       const emit = (e: AskEvent) => controller.enqueue(encoder.encode(`${JSON.stringify(e)}\n`));
       try {
         const db = await leagueDb(origin, lastScored);
-        await answer({
-          db,
-          messages,
-          context: promptContext(db, league.season, lastScored, myUserId),
-          apiKey,
-          model: process.env.CHAT_MODEL || DEFAULT_MODEL,
-          emit,
-        });
+        const model = process.env.CHAT_MODEL || DEFAULT_MODEL;
+        const reply = await answer({ db, messages, context: promptContext(db, league.season, lastScored, myUserId), apiKey, model, emit });
+        // A new chat's first answer: name it (a cheaper model can do this: CHAT_TITLE_MODEL)
+        if (messages.length === 1 && reply) {
+          const title = await titleFor({ question: messages[0].content, answer: reply, apiKey, model: process.env.CHAT_TITLE_MODEL || model });
+          if (title) emit({ type: 'title', title });
+        }
       } catch (e) {
         console.error('Ask failed:', e);
         emit({ type: 'error', message: "Couldn't load the league's data. Try again in a minute." });

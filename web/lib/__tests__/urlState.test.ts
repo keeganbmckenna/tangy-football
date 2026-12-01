@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { readManager, readUrlState, urlSearchFor } from '../urlState';
+import { readChat, readManager, readUrlState, urlSearchFor } from '../urlState';
 
 describe('url state', () => {
   it('round-trips a tab and season, leaving out the defaults', () => {
@@ -26,5 +26,16 @@ describe('url state', () => {
     expect(urlSearchFor('stats', '2026', '2026', '123456')).toBe('?tab=stats');
     expect(readManager('?tab=history&manager=123456')).toBe('123456');
     expect(readManager('?manager=abc')).toBeNull();
+  });
+});
+
+describe('the Ask tab in the address bar', () => {
+  it('keeps a chat only on Ask, and no season there', () => {
+    expect(urlSearchFor('ask', '2024', '2026', null, 'abc123xyz')).toBe('?tab=ask&chat=abc123xyz');
+    expect(urlSearchFor('ask', '2026', '2026', null, 'new')).toBe('?tab=ask&chat=new');
+    expect(urlSearchFor('stats', '2026', '2026', null, 'abc123xyz')).toBe('?tab=stats');
+    expect(readChat('?tab=ask&chat=abc123xyz')).toBe('abc123xyz');
+    expect(readChat('?tab=ask&chat=<script>')).toBeNull();
+    expect(readUrlState('?tab=ask').tab).toBe('ask');
   });
 });
