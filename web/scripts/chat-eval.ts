@@ -1,0 +1,140 @@
+/**
+ * The Ask chat's test set: questions about the league, each with the SQL that answers it, run
+ * against a model and checked. The database is the archived seasons (data/sleeper, the same
+ * tables the site builds from Sleeper). An answer passes if it has the right name, or a number
+ * within rounding of the right one.
+ *
+ *   npx tsx scripts/chat-eval.ts --truth                 # the right answers only, no model
+ *   npx tsx scripts/chat-eval.ts --model anthropic/claude-haiku-5.5 [--only 3,7]
+ *
+ * Needs OPENROUTER_API_KEY (read from .env.local when there). Each run costs a few cents at most:
+ * the per-question limits in lib/chat/ask.ts apply.
+ */
+
+import { existsSync } from 'node:fs';
+import { buildLeagueDb, runQuery } from '@/lib/chat/leagueDb';
+import { archivedSeason, hasArchivedSeason } from '@/lib/chat/archiveSource';
+import { answer, type AskEvent, type PromptContext } from '@/lib/chat/ask';
+import { LEGACY_CHAMPIONS, LEGACY_SEASONS, MANAGER_FIRST_NAMES } from '@/lib/data/legacyHistory';
+
+interface Case {
+  q: string;
+  /** Answers it: the first row holds what the answer must contain */
+  truth: string;
+  /** Columns of the first row, any of which in the answer passes (names), or 'number' columns checked within 0.15 */
+  names?: string[];
+  numbers?: string[];
+}
+
+const REG = `JOIN seasons se ON se.season = x.season AND x.week < se.playoff_week_start`;
+
+const CASES: Case[] = [
+  { q: 'What is the highest-scoring defense for one regular season in our league history?', truth: `SELECT t.team_name, x.season, ROUND(SUM(x.points),1) AS pts FROM starters x ${REG} JOIN teams t ON t.season = x.season AND t.roster_id = x.roster_id WHERE x.position = 'DEF' GROUP BY x.season, x.roster_id ORDER BY pts DESC LIMIT 1`, numbers: ['pts'] },
+  { q: 'What is the highest team score in a single week ever?', truth: `SELECT ROUND(MAX(points),1) AS pts FROM games`, numbers: ['pts'] },
+  { q: 'What is the lowest score in a regular-season game?', truth: `SELECT ROUND(MIN(points),1) AS pts FROM games WHERE kind = 'regular'`, numbers: ['pts'] },
+  { q: 'Which team scored the most points in a regular season, and how many?', truth: `SELECT team_name, season, ROUND(points_for,1) AS pts FROM teams ORDER BY points_for DESC LIMIT 1`, names: ['team_name'], numbers: ['pts'] },
+  { q: 'Who won the 2023 championship?', truth: `SELECT t.team_name, m.username, m.first_name FROM teams t JOIN managers m ON m.manager_id = t.manager_id WHERE t.season = '2023' AND t.playoff_finish = 1`, names: ['team_name', 'username', 'first_name'] },
+  { q: 'Which manager has the most regular-season wins on Sleeper?', truth: `SELECT username, first_name, wins FROM manager_careers ORDER BY wins DESC LIMIT 1`, names: ['username', 'first_name'] },
+  { q: 'What is the most points a team left on its bench in one week?', truth: `SELECT ROUND(MAX(max_points - points),1) AS pts FROM games`, numbers: ['pts'] },
+  { q: 'What was the biggest blowout ever (largest margin of victory)?', truth: `SELECT ROUND(MAX(points - opponent_points),1) AS pts FROM games`, numbers: ['pts'] },
+  { q: 'What was the closest game ever (smallest winning margin)?', truth: `SELECT ROUND(MIN(points - opponent_points),2) AS pts FROM games WHERE result = 'W'`, numbers: ['pts'] },
+  { q: 'Which quarterback had the best single week in a starting lineup?', truth: `SELECT name, ROUND(points,1) AS pts FROM starters WHERE position = 'QB' ORDER BY points DESC LIMIT 1`, names: ['name'] },
+  { q: 'Which player scored the most points as a starter for one team in one season?', truth: `SELECT name, season, ROUND(SUM(points),1) AS pts FROM starters GROUP BY season, roster_id, player_id ORDER BY pts DESC LIMIT 1`, names: ['name'] },
+  { q: 'How many trades were made in 2024?', truth: `SELECT COUNT(*) AS n FROM transactions WHERE season = '2024' AND type = 'trade' AND status = 'complete'`, numbers: ['n'] },
+  { q: 'What is the highest winning FAAB bid ever?', truth: `SELECT MAX(faab_bid) AS bid FROM transactions WHERE type = 'waiver' AND status = 'complete'`, numbers: ['bid'] },
+  { q: 'Who was the first pick in the 2025 draft?', truth: `SELECT p.name FROM draft_picks d JOIN players p ON p.player_id = d.player_id WHERE d.season = '2025' ORDER BY d.pick_no LIMIT 1`, names: ['name'] },
+  { q: 'What is the most anyone has paid for a player at auction, and for whom?', truth: `SELECT p.name, d.amount FROM draft_picks d JOIN players p ON p.player_id = d.player_id WHERE d.amount IS NOT NULL ORDER BY d.amount DESC LIMIT 1`, names: ['name'], numbers: ['amount'] },
+  { q: 'Who lost the toilet bowl in 2024?', truth: `SELECT t.team_name, m.username, m.first_name FROM teams t JOIN managers m ON m.manager_id = t.manager_id WHERE t.season = '2024' AND t.last_place = 1`, names: ['team_name', 'username', 'first_name'] },
+  { q: 'Who won the league in 2019?', truth: `SELECT champion FROM legacy_champions WHERE season = '2019'`, names: ['champion'] },
+  { q: 'Which unrostered free agent had the best single week?', truth: `SELECT p.name, ROUND(pw.points,1) AS pts FROM player_weeks pw JOIN players p ON p.player_id = pw.player_id WHERE pw.rostered_by_roster_id IS NULL ORDER BY pw.points DESC LIMIT 1`, names: ['name'] },
+  { q: 'Which team had the best regular-season record in 2022?', truth: `SELECT team_name FROM teams WHERE season = '2022' AND regular_season_rank = 1`, names: ['team_name'] },
+  { q: 'Which NFL player had the most receiving yards in 2024?', truth: `SELECT p.name, SUM(pw.rec_yd) AS yds FROM player_weeks pw JOIN players p ON p.player_id = pw.player_id WHERE pw.season = '2024' GROUP BY pw.player_id ORDER BY yds DESC LIMIT 1`, names: ['name'] },
+  { q: 'Which kicker scored the most fantasy points in 2023 under our scoring?', truth: `SELECT p.name, ROUND(SUM(pw.points),1) AS pts FROM player_weeks pw JOIN players p ON p.player_id = pw.player_id WHERE pw.season = '2023' AND pw.position = 'K' GROUP BY pw.player_id ORDER BY pts DESC LIMIT 1`, names: ['name'] },
+  { q: 'Which bench player scored the most points in a single week?', truth: `SELECT p.name, ROUND(l.points,1) AS pts FROM lineups l JOIN players p ON p.player_id = l.player_id WHERE l.started = 0 ORDER BY l.points DESC LIMIT 1`, names: ['name'] },
+];
+
+const args = process.argv.slice(2);
+const flag = (name: string) => {
+  const i = args.indexOf(`--${name}`);
+  return i >= 0 ? args[i + 1] : undefined;
+};
+if (existsSync('.env.local')) process.loadEnvFile('.env.local');
+
+const seasons = ['2022', '2023', '2024', '2025', '2026'].filter((s) => hasArchivedSeason(s));
+const db = buildLeagueDb({
+  seasons: seasons.map((s) => archivedSeason(s)),
+  legacy: LEGACY_SEASONS.map((s) => ({ season: s.season, playoffTeams: s.playoffTeams, toiletLoser: s.toiletLoser, teams: s.teams })),
+  legacyChampions: LEGACY_CHAMPIONS.map((c) => ({ season: c.season, owner: c.owner, runnerUp: c.runnerUp, teams: c.teams })),
+  odds: [],
+  firstNames: MANAGER_FIRST_NAMES,
+  generatedAt: new Date().toISOString(),
+});
+const last = seasons[seasons.length - 1];
+const managers = runQuery(db, `SELECT m.manager_id, m.username, m.first_name, t.team_name, t.roster_id FROM managers m LEFT JOIN teams t ON t.manager_id = m.manager_id AND t.season = '${last}' LIMIT 50`);
+const context: PromptContext = {
+  season: last,
+  lastScoredWeek: 18,
+  managers: managers.ok ? managers.rows.map(([a, b, c, d, e]) => ({ managerId: String(a), username: String(b), firstName: (c as string) ?? null, teamName: (d as string) ?? null, rosterId: (e as number) ?? null })) : [],
+  myRosterId: null,
+};
+
+function expected(c: Case): { row: Record<string, unknown> | null } {
+  const r = runQuery(db, c.truth);
+  if (!r.ok) throw new Error(`Truth query failed for "${c.q}": ${r.error}`);
+  return { row: r.rows[0] ? Object.fromEntries(r.columns.map((k, i) => [k, r.rows[0][i]])) : null };
+}
+
+function passes(c: Case, text: string, row: Record<string, unknown>): boolean {
+  const lower = text.toLowerCase();
+  const names = (c.names ?? []).map((k) => String(row[k] ?? '')).filter(Boolean);
+  const nameOk = !names.length || names.some((n) => lower.includes(n.toLowerCase()) || (n.includes(' ') && lower.includes(n.split(' ').slice(-1)[0].toLowerCase())));
+  const found = [...text.replace(/,(?=\d{3})/g, '').matchAll(/-?\d+(?:\.\d+)?/g)].map((m) => Number(m[0]));
+  const numOk = (c.numbers ?? []).every((k) => found.some((n) => Math.abs(n - Number(row[k])) <= 0.15));
+  return nameOk && numOk;
+}
+
+async function main() {
+  const only = flag('only')?.split(',').map(Number);
+  const cases = CASES.map((c, i) => ({ c, n: i + 1 })).filter(({ n }) => !only || only.includes(n));
+  if (args.includes('--truth')) {
+    for (const { c, n } of cases) console.log(`${n}. ${c.q}\n   ${JSON.stringify(expected(c).row)}`);
+    return;
+  }
+  const apiKey = process.env.OPENROUTER_API_KEY;
+  if (!apiKey) throw new Error('Set OPENROUTER_API_KEY (in .env.local) to run the models.');
+  const model = flag('model') ?? 'anthropic/claude-haiku-5.5';
+  let passed = 0;
+  let cost = 0;
+  for (const { c, n } of cases) {
+    const { row } = expected(c);
+    let text = '';
+    let queries = 0;
+    let error = '';
+    let qCost = 0;
+    const started = Date.now();
+    await answer({
+      db,
+      messages: [{ role: 'user', content: c.q }],
+      context,
+      apiKey,
+      model,
+      emit: (e: AskEvent) => {
+        if (e.type === 'text') text += e.delta;
+        else if (e.type === 'query') { queries++; text = ''; }
+        else if (e.type === 'error') error = e.message;
+        else if (e.type === 'done') qCost = e.cost ?? 0;
+      },
+    });
+    cost += qCost;
+    const ok = !!row && !error && passes(c, text, row);
+    if (ok) passed++;
+    console.log(`${ok ? 'PASS' : 'FAIL'} ${n}. ${c.q}  (${queries} queries, $${qCost.toFixed(4)}, ${((Date.now() - started) / 1000).toFixed(1)}s)`);
+    if (!ok) console.log(`   expected ${JSON.stringify(row)}\n   got: ${(error || text).replace(/\n+/g, ' ').slice(0, 300)}`);
+  }
+  console.log(`\n${model}: ${passed}/${cases.length} passed, $${cost.toFixed(4)} in all ($${(cost / cases.length).toFixed(5)} a question)`);
+}
+
+main().catch((e) => {
+  console.error(e);
+  process.exit(1);
+});

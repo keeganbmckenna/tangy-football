@@ -1,0 +1,43 @@
+/**
+ * A season as scripts/archive_season.py saved it (data/sleeper/{season}, gzipped), in the form
+ * the Ask database is built from (lib/chat/leagueDb.ts). For tests and the model test set
+ * (scripts/chat-eval.ts): the same tables as the live site, from files instead of Sleeper.
+ */
+
+import { readFileSync, existsSync } from 'node:fs';
+import { gunzipSync } from 'node:zlib';
+import path from 'node:path';
+import type { SeasonSource, StatRow } from '@/lib/chat/leagueDb';
+
+export const ARCHIVE_DIR = path.resolve(process.cwd(), '..', 'data', 'sleeper');
+
+export function hasArchivedSeason(season: string, dir = ARCHIVE_DIR): boolean {
+  return existsSync(path.join(dir, season, 'league.json.gz'));
+}
+
+export function archivedSeason(season: string, dir = ARCHIVE_DIR): SeasonSource {
+  const base = path.join(dir, season);
+  const load = <T,>(file: string): T => JSON.parse(gunzipSync(readFileSync(path.join(base, file))).toString()) as T;
+  const players = load<Record<string, { first_name?: string; last_name?: string; position?: string; team?: string | null }>>('players.json.gz');
+  const weeks = Array.from({ length: 18 }, (_, i) => i + 1).filter((w) => existsSync(path.join(base, 'matchups', `${w}.json.gz`)));
+  const stats: Record<number, StatRow[]> = {};
+  for (const w of weeks) {
+    const raw = load<Record<string, Record<string, number>>>(`stats/${w}.json.gz`);
+    stats[w] = Object.entries(raw)
+      .filter(([id]) => players[id]?.position)
+      .map(([id, s]) => ({ id, name: `${players[id].first_name ?? ''} ${players[id].last_name ?? ''}`.trim(), position: players[id].position!, team: players[id].team ?? null, opponent: null, stats: s }));
+  }
+  const draft = existsSync(path.join(base, 'draft.json.gz')) ? load<{ type?: string }>('draft.json.gz') : null;
+  return {
+    league: load('league.json.gz'),
+    users: load('users.json.gz'),
+    rosters: load('rosters.json.gz'),
+    winners: load('winners_bracket.json.gz'),
+    losers: load('losers_bracket.json.gz'),
+    matchups: weeks.map((w) => load(`matchups/${w}.json.gz`)),
+    transactions: weeks.map((w) => (existsSync(path.join(base, 'transactions', `${w}.json.gz`)) ? load(`transactions/${w}.json.gz`) : [])),
+    draftPicks: existsSync(path.join(base, 'draft_picks.json.gz')) ? load('draft_picks.json.gz') : [],
+    draftType: draft?.type ?? null,
+    stats,
+  };
+}
