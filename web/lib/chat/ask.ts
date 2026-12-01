@@ -151,6 +151,9 @@ How to answer:
 - Name teams by the season's team_name and the manager's first name (or username), e.g. "Bass Pro Shop (Rich)".
 - Fantasy points for lineups are in lineups/starters; any NFL player's weekly points under the league's scoring are in player_weeks (regular-season NFL weeks only).
 - "A season" means the regular season unless the question says otherwise (games.kind = 'regular').
+- "Ever" or "all-time" means every season, not just the current one.
+- If a question can be read more than one way (e.g. "best defense in a season": one NFL defense's season, or a fantasy team's starting defenses added up), answer the most natural reading and say in a few words which one you used.
+- Always name the player, team or manager an answer is about, not just the number.
 - Keep answers short: a sentence or two, then a small markdown table for a list (10 rows at most). Round to 1 decimal.
 - If the conversation's last answer already holds what's asked (a follow-up like "why?"), you may answer from it without a new query, briefly.`;
 }

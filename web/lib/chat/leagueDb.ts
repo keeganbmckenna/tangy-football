@@ -94,9 +94,10 @@ managers(manager_id TEXT, username TEXT /*Sleeper display name*/, first_name TEX
 teams(season TEXT, roster_id INT, manager_id TEXT, team_name TEXT, wins INT, losses INT, ties INT, points_for REAL, points_against REAL, max_points REAL /*best possible lineup every week*/, regular_season_rank INT /*1 = best record*/, made_playoffs INT, playoff_finish INT /*1 champion, 2 runner-up, 3, ... from placement games; NULL if not decided*/, last_place INT /*1 if lost the toilet bowl*/)
 
 -- One row per team per game (each game appears twice, once from each side). kind: 'regular', 'playoff', 'placement' (playoff-bracket games for 3rd/5th...), 'toilet' (toilet bowl), 'consolation'.
+-- "Points left on the bench" for a game is max_points - points (how far short of its best lineup it fell).
 games(season TEXT, week INT, roster_id INT, manager_id TEXT, opponent_roster_id INT, opponent_manager_id TEXT, points REAL, opponent_points REAL, result TEXT /*'W','L','T'*/, kind TEXT, max_points REAL /*that week's best possible lineup*/)
 
--- Every player on every team's roster each week: started = 1 for the lineup, 0 for the bench. slot is the lineup slot ('QB','RB','WR','TE','FLEX','K','DEF', ...) or 'BN'.
+-- Every player on every team's roster each week the team played a game: started = 1 for the lineup, 0 for the bench (bench players' own points: started = 0). slot is the lineup slot ('QB','RB','WR','TE','FLEX','K','DEF', ...) or 'BN'.
 lineups(season TEXT, week INT, roster_id INT, manager_id TEXT, player_id TEXT, position TEXT, slot TEXT, started INT, points REAL)
 
 -- Every NFL player (and team defense: player_id is the team abbreviation, position 'DEF'). name and nfl_team are the latest seen.
@@ -255,6 +256,12 @@ export function buildLeagueDb(src: LeagueSources): DatabaseSync {
       const w = i + 1;
       const byMatchup = new Map<number, SleeperMatchup[]>();
       const maxPoints = new Map<number, number | null>();
+      // Teams with a real game this week (a knocked-out team still has a lineup in Sleeper, with no game)
+      const pairs = new Map<number, SleeperMatchup[]>();
+      for (const m of week) if (m.matchup_id != null) pairs.set(m.matchup_id, [...(pairs.get(m.matchup_id) ?? []), m]);
+      const played = new Set(
+        [...pairs.values()].filter((p) => p.length === 2 && ((p[0].points ?? 0) !== 0 || (p[1].points ?? 0) !== 0)).flatMap((p) => p.map((m) => m.roster_id))
+      );
       for (const m of week) {
         const pp = m.players_points ?? {};
         const lineupPositions = Object.fromEntries((m.players ?? []).map((id) => [id, { position: pos(id) ?? '', points: pp[id] ?? 0 }]));
@@ -263,7 +270,9 @@ export function buildLeagueDb(src: LeagueSources): DatabaseSync {
         (m.players ?? []).forEach((id) => {
           const slotIdx = (m.starters ?? []).indexOf(id);
           const isStarter = slotIdx >= 0;
+          // Whose he was counts every week; his lineup only in a week the team played
           rostered.set(`${w}:${id}`, m.roster_id);
+          if (!played.has(m.roster_id)) return;
           if (isStarter) started.add(`${w}:${id}`);
           ins.lineup.run(season, w, m.roster_id, owner.get(m.roster_id) ?? null, id, pos(id), isStarter ? startSlots[slotIdx] ?? 'FLEX' : 'BN', isStarter ? 1 : 0, pp[id] ?? 0);
         });
