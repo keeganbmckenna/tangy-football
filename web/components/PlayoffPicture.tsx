@@ -11,6 +11,7 @@ import WhatIf from '@/components/WhatIf';
 import LoadingSpinner from '@/components/ui/LoadingSpinner';
 import SortableTh, { SortStatus } from '@/components/ui/SortableTh';
 import { AccuracyLink } from '@/components/OddsAccuracy';
+import { thisWeekLine } from '@/lib/analyze/liveNeeds';
 import TeamName, { PIN_TD, PIN_TH } from '@/components/ui/TeamName';
 import { useTableSort } from '@/hooks/useTableSort';
 import { useColumnPicker, type PickableColumn } from '@/hooks/useColumnPicker';
@@ -144,6 +145,14 @@ export default function PlayoffPicture({ teamStats }: PlayoffPictureProps) {
       lines.push({ tone: 'neutral', text: 'Can no longer win the division: the wild card is the only way in.' });
     }
 
+    // This week, while it's being played: a team's live chance in a game (null if not playing, or decided)
+    const liveChance = (team: number, week: number) => {
+      if (!liveOdds || week !== liveOdds.week) return null;
+      const g = liveOdds.games.find((x) => x.week === week && (x.a === team || x.b === team));
+      if (!g || g.aWins === 0 || g.aWins === 1) return null;
+      return g.a === team ? g.aWins : 1 - g.aWins;
+    };
+    const linesBefore = lines.length;
     if (sc.exact && !sc.clinchedPlayoffs) {
       // How often winning out gets it in, from the simulated seasons where it does ("almost certainly" once
       // it would round to 100%, since only a clinch is certain)
@@ -171,7 +180,11 @@ export default function PlayoffPicture({ teamStats }: PlayoffPictureProps) {
       if (!sc.winOutAndIn && sc.helpNeeded.length) {
         const help = sc.helpNeeded
           .slice(0, 3)
-          .map((h) => `${name(h.winner)} beating ${name(h.loser)} (week ${h.week})`)
+          .map((h) => {
+            // A help result being played now: where it stands
+            const now = liveChance(h.winner, h.week);
+            return `${name(h.winner)} beating ${name(h.loser)} (week ${h.week}${now !== null ? `, ${name(h.winner)} ${pct(now)} to win now` : ''})`;
+          })
           .join(', or ');
         lines.push({
           tone: 'neutral',
@@ -186,6 +199,11 @@ export default function PlayoffPicture({ teamStats }: PlayoffPictureProps) {
     }
     if (sc.exact && data.format.hasDivisions && !sc.clinchedDivision && !sc.eliminatedFromDivision && sc.winOutAndDivision) {
       lines.push({ tone: 'good', text: 'Win out and the division is theirs.' });
+    }
+    // Winning out includes this week's game: how it's going, while it's being played
+    if (lines.length > linesBefore) {
+      const own = thisWeekLine(liveChance(id, liveOdds?.week ?? -1));
+      if (own) lines.push(own);
     }
 
     for (const race of pointsRacesNow[id] ?? []) {
