@@ -1270,6 +1270,201 @@ export function playoffScenarios(teams: OddsTeam[], remaining: RemainingGame[], 
 }
 
 // ---------------------------------------------------------------------------
+// The likeliest way in
+
+export interface PathResult {
+  week: number;
+  winner: number;
+  loser: number;
+  /** The chance of this result (the winner's chance in the game) */
+  chance: number;
+}
+
+export interface PlayoffPath {
+  /** The results that get it in, its own games first, then by week */
+  results: PathResult[];
+  /** The chance of all of them together (the games are independent) */
+  chance: number;
+  /** Teams it could finish level with on record along this path, where points for decides; empty for a sure path */
+  pointsRivals: number[];
+  /** About how likely it is to come out ahead of every one of them on points (1 for a sure path) */
+  pointsChance: number;
+}
+
+export interface TeamPaths {
+  /** The likeliest set of results that puts it in whatever else happens, points included */
+  certain: PlayoffPath | null;
+  /** The likeliest set that puts it in if it wins its ties on points for (only when that's likelier all told) */
+  onPoints: PlayoffPath | null;
+}
+
+/** Candidate outcomes per team that the path search starts from (the likeliest ones it gets in with) */
+const PATH_CANDIDATES = 6;
+
+/**
+ * For each team not yet clinched or eliminated: the likeliest set of results that gets it in.
+ * Every outcome of the remaining games (up to MAX_ENUMERATED_GAMES) is checked; the likeliest few
+ * it gets in with are each cut down to the results that matter (freeing the least likely result
+ * first, kept free only if it gets in however that game goes) and the likeliest of those kept.
+ * Not proven the likeliest of all such sets, but always a sure one (checked against a brute force).
+ * The points version counts ties on record as won; how likely those are comes from each team's
+ * expected points for the weeks left and the spread of a week's margin (independent of the
+ * results, so it's rough). aWins[i] is a's chance in remaining[i].
+ */
+export function likeliestPaths(
+  teams: OddsTeam[],
+  remaining: RemainingGame[],
+  format: PlayoffFormat,
+  aWins: number[],
+  points: { expected: (rosterId: number, week: number) => number; marginSd: (week: number) => number },
+  only?: number[]
+): Record<number, TeamPaths> {
+  const out: Record<number, TeamPaths> = {};
+  const ids = teams.map((t) => t.rosterId);
+  const idx = new Map(ids.map((id, i) => [id, i]));
+  const keep = remaining.map((g, i) => [g, i] as const).filter(([g]) => idx.has(g.a) && idx.has(g.b));
+  const games = keep.map(([g]) => g);
+  const pA = keep.map(([, i]) => Math.min(1, Math.max(0, aWins[i] ?? 0.5)));
+  const G = games.length;
+  if (G === 0 || G > MAX_ENUMERATED_GAMES) return out;
+  const T = ids.length;
+  const baseArr = teams.map((t) => t.wins + t.ties / 2);
+  const divArr = teams.map((t) => (format.hasDivisions ? t.division : 0));
+  const divisions = format.hasDivisions ? new Set(divArr).size : 0;
+  const wildCards = format.playoffTeams - divisions;
+  const ga = games.map((g) => idx.get(g.a)!);
+  const gb = games.map((g) => idx.get(g.b)!);
+  const total = 1 << G;
+  // Each outcome's chance (bit i set: a won game i), built one game at a time
+  const prob = new Float64Array(total);
+  prob[0] = 1;
+  for (let i = 0; i < G; i++) {
+    const bit = 1 << i;
+    for (let m = 0; m < bit; m++) {
+      prob[m | bit] = prob[m] * pA[i];
+      prob[m] *= 1 - pA[i];
+    }
+  }
+  const rec = new Float64Array(T);
+  const aheadCount = new Int32Array(64);
+  const setRecords = (mask: number) => {
+    for (let j = 0; j < T; j++) rec[j] = baseArr[j];
+    for (let i = 0; i < G; i++) rec[mask & (1 << i) ? ga[i] : gb[i]]++;
+  };
+  /** In the playoffs at these records, with ties on record going against it (worst) or its way */
+  const isIn = (x: number, worst: boolean): boolean => {
+    const xr = rec[x];
+    if (format.hasDivisions) {
+      let wonDiv = true;
+      for (let j = 0; j < T; j++) if (j !== x && divArr[j] === divArr[x] && (worst ? rec[j] >= xr : rec[j] > xr)) { wonDiv = false; break; }
+      if (wonDiv) return true;
+    }
+    aheadCount.fill(0);
+    let ahead = 0;
+    for (let j = 0; j < T; j++) {
+      if (j !== x && (worst ? rec[j] >= xr : rec[j] > xr)) {
+        ahead++;
+        if (format.hasDivisions) aheadCount[divArr[j]]++;
+      }
+    }
+    let nonWinners = ahead;
+    if (format.hasDivisions) for (let d = 0; d < 64; d++) if (aheadCount[d] > 0) nonWinners--;
+    return nonWinners < wildCards;
+  };
+  const weeksOf = [...new Set(games.map((g) => g.week))];
+  const sdAll = Math.sqrt(weeksOf.reduce((t, w) => t + points.marginSd(w) ** 2, 0));
+  const expectedTotal = (id: number) => weeksOf.reduce((t, w) => t + points.expected(id, w), 0);
+
+  const search = (x: number, ok: Uint8Array): { fixed: number; values: number } | null => {
+    // The likeliest outcomes it gets in with
+    const top: number[] = [];
+    for (let mask = 0; mask < total; mask++) {
+      if (!ok[mask] || prob[mask] <= 0) continue;
+      if (top.length < PATH_CANDIDATES) top.push(mask);
+      else if (prob[mask] > prob[top[top.length - 1]]) top[top.length - 1] = mask;
+      else continue;
+      top.sort((p, q) => prob[q] - prob[p]);
+    }
+    let best: { fixed: number; values: number; chance: number } | null = null;
+    for (const cand of top) {
+      const chanceOf = (i: number) => (cand & (1 << i) ? pA[i] : 1 - pA[i]);
+      const order = [...Array(G).keys()].sort((i, j) => chanceOf(i) - chanceOf(j));
+      let free = 0;
+      for (const i of order) {
+        const tryFree = free | (1 << i);
+        const fixedPart = cand & ~tryFree;
+        let all = true;
+        // Every way the free games can go
+        for (let sub = tryFree; ; sub = (sub - 1) & tryFree) {
+          if (!ok[fixedPart | sub]) { all = false; break; }
+          if (sub === 0) break;
+        }
+        if (all) free = tryFree;
+      }
+      const fixed = (total - 1) & ~free;
+      let chance = 1;
+      for (let i = 0; i < G; i++) if (fixed & (1 << i)) chance *= chanceOf(i);
+      if (!best || chance > best.chance) best = { fixed, values: cand & fixed, chance };
+    }
+    return best;
+  };
+
+  const toPath = (x: number, found: { fixed: number; values: number }, onPoints: boolean): PlayoffPath => {
+    const results: PathResult[] = [];
+    let chance = 1;
+    for (let i = 0; i < G; i++) {
+      if (!(found.fixed & (1 << i))) continue;
+      const aWon = !!(found.values & (1 << i));
+      const c = aWon ? pA[i] : 1 - pA[i];
+      chance *= c;
+      results.push({ week: games[i].week, winner: aWon ? games[i].a : games[i].b, loser: aWon ? games[i].b : games[i].a, chance: c });
+    }
+    const own = (r: PathResult) => (r.winner === ids[x] || r.loser === ids[x] ? 0 : 1);
+    results.sort((p, q) => own(p) - own(q) || p.week - q.week);
+    // Who it could end level with where it's in only on points: over every way the free games go
+    const rivals = new Set<number>();
+    if (onPoints) {
+      const free = (total - 1) & ~found.fixed;
+      for (let sub = free; ; sub = (sub - 1) & free) {
+        setRecords(found.values | sub);
+        if (!isIn(x, true)) for (let j = 0; j < T; j++) if (j !== x && rec[j] === rec[x]) rivals.add(ids[j]);
+        if (sub === 0) break;
+      }
+    }
+    const pointsRivals = [...rivals];
+    const pf = (id: number) => teams[idx.get(id)!].pointsFor + expectedTotal(id);
+    const pointsChance = pointsRivals.reduce((t, j) => {
+      const gap = pf(ids[x]) - pf(j);
+      return t * (sdAll > 0.01 ? normalCdf(gap / sdAll) : gap > 0 ? 1 : 0);
+    }, 1);
+    return { results, chance, pointsRivals, pointsChance };
+  };
+
+  const want = new Set(only ?? ids);
+  for (let x = 0; x < T; x++) {
+    if (!want.has(ids[x])) continue;
+    const okW = new Uint8Array(total), okB = new Uint8Array(total);
+    let anyIn = false, allIn = true;
+    for (let mask = 0; mask < total; mask++) {
+      setRecords(mask);
+      okW[mask] = isIn(x, true) ? 1 : 0;
+      okB[mask] = okW[mask] || isIn(x, false) ? 1 : 0;
+      if (okB[mask]) anyIn = true;
+      if (!okW[mask]) allIn = false;
+    }
+    // Clinched or eliminated: nothing to say
+    if (allIn || !anyIn) continue;
+    const sure = search(x, okW);
+    const certain = sure ? toPath(x, sure, false) : null;
+    const tie = search(x, okB);
+    let onPoints = tie ? toPath(x, tie, true) : null;
+    if (onPoints && (!onPoints.pointsRivals.length || onPoints.chance * onPoints.pointsChance <= (certain?.chance ?? 0))) onPoints = null;
+    out[ids[x]] = { certain, onPoints };
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------------------
 // Points-for races at the playoff line
 
 export interface PointsRace {
@@ -1354,6 +1549,10 @@ export interface PlayoffOddsResponse {
    * is what's logged and scored.
    */
   gamePoints?: Record<number, Record<number, number>> | null;
+  /** The spread of a week's margin between two teams, by week (the single-game model's) */
+  spreadByWeek?: Record<number, number> | null;
+  /** The likeliest way in for each team still in the race (likeliestPaths); null when not checked */
+  paths?: Record<number, TeamPaths> | null;
   /**
    * Once a game of the week being played has kicked off: its games' live odds (the Live tab's), the
    * season odds and every remaining game's odds with them, as shown. `odds` and `gameOdds` stay
@@ -1367,6 +1566,7 @@ export interface PlayoffOddsResponse {
     /** The exact scenarios and points races with the week's finished games counted (withFinishedLive) */
     scenarios?: Record<number, TeamScenarios>;
     pointsRaces?: Record<number, PointsRace[]>;
+    paths?: Record<number, TeamPaths> | null;
     fetchedAt: string;
   } | null;
   /** Power rankings from the fitted model (strengthRanks); null without projections */

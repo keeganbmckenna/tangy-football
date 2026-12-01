@@ -11,7 +11,7 @@ import WhatIf from '@/components/WhatIf';
 import LoadingSpinner from '@/components/ui/LoadingSpinner';
 import SortableTh, { SortStatus } from '@/components/ui/SortableTh';
 import { AccuracyLink } from '@/components/OddsAccuracy';
-import { clinchText, thisWeekLine } from '@/lib/analyze/liveNeeds';
+import { clinchText, pathLines, thisWeekLine } from '@/lib/analyze/liveNeeds';
 import TeamName, { PIN_TD, PIN_TH } from '@/components/ui/TeamName';
 import { useTableSort } from '@/hooks/useTableSort';
 import { useColumnPicker, type PickableColumn } from '@/hooks/useColumnPicker';
@@ -199,6 +199,10 @@ export default function PlayoffPicture({ teamStats }: PlayoffPictureProps) {
         lines.push({ tone: 'bad', text: `Even winning out, they need help from several other results${often ? ` (${often})` : ''}.` });
       }
     }
+    // The likeliest way in, spelled out (the last few weeks, while every outcome can be checked)
+    const paths = liveOdds ? liveOdds.paths : data.paths;
+    const pf = (rid: number) => data.teams.find((t) => t.rosterId === rid)?.pointsFor ?? 0;
+    for (const text of pathLines(paths?.[id], id, name, pf, !!sc.winOutAndIn)) lines.push({ tone: 'neutral', text });
     if (sc.exact && data.format.hasDivisions && !sc.clinchedDivision && !sc.eliminatedFromDivision && sc.winOutAndDivision) {
       lines.push({ tone: 'good', text: 'Win out and the division is theirs.' });
     }
