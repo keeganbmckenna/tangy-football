@@ -15,6 +15,7 @@ import {
   rankTau,
   liveGameFor,
   withinScenarios,
+  withinBranchScenarios,
   withFinishedLive,
   type PlayoffOddsResponse,
 } from '@/lib/analyze/playoffOdds';
@@ -26,7 +27,7 @@ import type { PlayoffRun } from '@/lib/analyze/playoffRun';
 export const dynamic = 'force-dynamic';
 
 // Bump when the model or response shape changes: cached results outlive deploys
-const CACHE_VERSION = 'v25'; // v25: the playoffs' live brackets (run)
+const CACHE_VERSION = 'v26'; // v26: win/loss splits within the exact scenarios
 
 type Built = PlayoffOddsResponse & { runBase: PlayoffRunBase | null };
 
@@ -56,7 +57,12 @@ async function build(league: SleeperLeague): Promise<Built> {
     toiletBracket: hasToiletBowl ? projectedToiletBracket(toilet, playoffWeekStart) : [],
     // Kept within the exact scenarios: never 0% while there's a way in, never 100% before a clinch
     odds: remaining.length
-      ? withinScenarios(simulatePlayoffOdds(teams, remaining, format, meanByWeek, spread, 20000, 2026, playoffWeekStart, hasToiletBowl, teamSpread), scenarios)
+      ? withinBranchScenarios(
+          withinScenarios(simulatePlayoffOdds(teams, remaining, format, meanByWeek, spread, 20000, 2026, playoffWeekStart, hasToiletBowl, teamSpread), scenarios),
+          teams,
+          remaining,
+          format
+        )
       : null,
     previousModel:
       remaining.length && inputs.fitted
@@ -128,7 +134,8 @@ async function withLive(league: SleeperLeague, base: PlayoffOddsResponse): Promi
   return {
     week: live.week,
     games: live.games,
-    odds: withinScenarios(await run(), scenarios),
+    // The splits for the games still to finish, from the week as it stands
+    odds: withinBranchScenarios(withinScenarios(await run(), scenarios), settled.teams, settled.remaining, base.format),
     scenarios,
     pointsRaces: pointsRaces(settled.teams, base.format),
     gameOdds: base.gameOdds?.map((g) => {
