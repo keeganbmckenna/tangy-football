@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, type MouseEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Area, AreaChart, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { fetchFirst, useSharedFetch } from '@/hooks/useSharedFetch';
@@ -34,6 +34,8 @@ const MIXED_COLOR = '#6b7280';
 
 // The view picked, for every matchup this visit
 let rememberedView: 'odds' | 'score' = 'odds';
+/** Whether the big plays' lines show on the chart (a toggle, remembered the same way) */
+let rememberedLines = true;
 
 const DAY = new Intl.DateTimeFormat('en-US', { weekday: 'short', timeZone: 'America/New_York' });
 const TIME = new Intl.DateTimeFormat('en-US', { weekday: 'short', hour: 'numeric', minute: '2-digit', timeZone: 'America/New_York' });
@@ -48,6 +50,13 @@ export default function WinSwing(props: WinSwingProps) {
   const { season, week, a, b, live = false, refreshKey = '', now, full = false, onClose } = props;
   const [expanded, setExpanded] = useState(false);
   const [view, setViewState] = useState(rememberedView);
+  const [showLines, setShowLinesState] = useState(rememberedLines);
+  const setShowLines = (on: boolean) => {
+    rememberedLines = on;
+    setShowLinesState(on);
+  };
+  // Full screen: each play's row in the list, to scroll to when its line is picked on the chart
+  const rowRefs = useRef(new Map<number, HTMLButtonElement>());
   // The big play whose details show (clicked or tapped: hovering is for reading the odds)
   const [picked, setPicked] = useState<number | null>(null);
   // Over a big play's tap area (for the pointer): the chart keeps the mouse, so its odds still show
@@ -176,6 +185,7 @@ export default function WinSwing(props: WinSwingProps) {
   const markerColor = (helpsLeft: boolean) => (helpsLeft ? A_COLOR : B_COLOR);
   // The big-play group under the pointer: its lines plus 8px either side, the closest if two overlap
   const groupAt = (e: MouseEvent<HTMLDivElement>): number | null => {
+    if (!showLines) return null;
     const rect = e.currentTarget.getBoundingClientRect();
     const x = e.clientX - rect.left;
     const span = Math.max(points.length - 1, 1);
@@ -193,7 +203,14 @@ export default function WinSwing(props: WinSwingProps) {
   const id = `swing-${season}-${week}-${m.matchupId}${full ? '-full' : ''}`;
   // In pixels, for the gradient's 50% split. Full screen: wide rather than tall (about 0.55 of the
   // width, so a phone held upright gets a short, wide chart), within 60% of the window's height
-  const chartHeight = full ? Math.round(Math.max(160, Math.min(viewport.w * 0.55, viewport.h * 0.6, 560))) : 80;
+  // in 45% of the window's height, so the play list below keeps room to scroll
+  const chartHeight = full ? Math.round(Math.max(160, Math.min(viewport.w * 0.55, viewport.h * 0.45, 520))) : 80;
+  // A line picked on the chart; full screen, the list scrolls to its first play (only the list moves)
+  const pickFromChart = (gi: number) => {
+    const next = picked === gi ? null : gi;
+    setPicked(next);
+    if (full && next !== null) rowRefs.current.get(groups[next][0])?.scrollIntoView({ block: 'nearest' });
+  };
   const playRow = (pl: (typeof plays)[number]) => (
     <>
       <div className="flex items-baseline justify-between gap-2">
@@ -216,7 +233,8 @@ export default function WinSwing(props: WinSwingProps) {
   );
 
   return (
-    <div className={full ? '' : 'px-2 pt-3 sm:px-3'}>
+    // Full screen: a column the height of the window, the chart fixed at the top and the plays scrolling under it
+    <div className={full ? 'flex h-full min-h-0 flex-col' : 'px-2 pt-3 sm:px-3'}>
       <div className={`mb-1 text-[var(--muted)] ${full ? 'text-xs sm:text-sm' : 'text-[10px] sm:text-xs'}`}>
         {full && (
           <div className="mb-2 flex items-center justify-between gap-3">
@@ -248,6 +266,20 @@ export default function WinSwing(props: WinSwingProps) {
               </button>
             ))}
           </span>
+          {plays.length > 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                setShowLines(!showLines);
+                if (showLines && !full) setPicked(null);
+              }}
+              aria-pressed={showLines}
+              title={showLines ? "Hide the big plays' lines" : "Show the big plays' lines"}
+              className={`rounded-full border border-[var(--border)] px-2 py-0.5 font-semibold ${showLines ? 'bg-[var(--info-bg)] text-[var(--info-text)]' : 'hover:text-[var(--foreground)]'}`}
+            >
+              Lines
+            </button>
+          )}
           {!full && (
             <button
               type="button"
@@ -278,7 +310,7 @@ export default function WinSwing(props: WinSwingProps) {
         style={{ height: chartHeight, cursor: overPlay ? 'pointer' : undefined }}
         onClick={(e) => {
           const gi = groupAt(e);
-          if (gi !== null) setPicked(picked === gi ? null : gi);
+          if (gi !== null) pickFromChart(gi);
         }}
         onMouseMove={(e) => setOverPlay(groupAt(e) !== null)}
         onMouseLeave={() => setOverPlay(false)}
@@ -325,7 +357,7 @@ export default function WinSwing(props: WinSwingProps) {
           )}
         </ResponsiveContainer>
         {/* Big plays: a thin line each; close ones share one tap area, with their count centered above */}
-        {groups.map((g, gi) => {
+        {showLines && groups.map((g, gi) => {
           const span = Math.max(points.length - 1, 1);
           const xs = g.map((i) => (plays[i].x / span) * 100);
           const from = Math.min(...xs);
@@ -340,7 +372,7 @@ export default function WinSwing(props: WinSwingProps) {
               type="button"
               aria-label={`${g.length > 1 ? `${g.length} big plays` : 'Big play'} at ${TIME.format(plays[g[0]].t * 1000)}`}
               // Keyboard only: the chart under it takes the mouse (its click picks the play) so hovering shows the odds
-              onClick={(e) => e.detail === 0 && setPicked(on ? null : gi)}
+              onClick={(e) => e.detail === 0 && pickFromChart(gi)}
               // From the first line to the last, with 8px either side to tap
               className="pointer-events-none absolute inset-y-0"
               style={{ left: `calc(${from}% - 8px)`, width: `calc(${to - from}% + 16px)` }}
@@ -433,16 +465,20 @@ export default function WinSwing(props: WinSwingProps) {
       )}
       {/* Full screen: every saved big play, in time order; a play's row and its line pick each other */}
       {full && plays.length > 0 && (
-        <div className="mt-3">
+        <div className="mt-3 flex min-h-0 flex-1 flex-col">
           <div className="mb-1 text-xs font-semibold uppercase tracking-wider text-[var(--muted)]">
             {plays.length} big play{plays.length === 1 ? '' : 's'}
           </div>
-          <div className="divide-y divide-[var(--border)] rounded-md border border-[var(--border)] bg-[var(--surface)] text-xs sm:text-sm">
+          <div className="min-h-0 flex-1 divide-y divide-[var(--border)] overflow-y-auto overscroll-contain rounded-md border border-[var(--border)] bg-[var(--surface)] text-xs sm:text-sm">
             {plays.map((pl, i) => {
               const gi = groups.findIndex((g) => g.includes(i));
               return (
                 <button
                   key={pl.t}
+                  ref={(el) => {
+                    if (el) rowRefs.current.set(i, el);
+                    else rowRefs.current.delete(i);
+                  }}
                   type="button"
                   onClick={() => setPicked(picked === gi ? null : gi)}
                   className={`block w-full px-3 py-2 text-left ${picked === gi ? 'bg-[var(--info-bg)]' : 'hover:bg-[var(--solid-elevated)]'}`}
@@ -456,8 +492,8 @@ export default function WinSwing(props: WinSwingProps) {
       )}
       {expanded &&
         createPortal(
-          <div className="fixed inset-0 z-[60] overflow-y-auto bg-[var(--solid-elevated)]" role="dialog" aria-modal="true" aria-label={`${a.name} vs ${b.name}: how it swung`}>
-            <div className="mx-auto max-w-6xl p-4 sm:p-6">
+          <div className="fixed inset-0 z-[60] bg-[var(--solid-elevated)]" role="dialog" aria-modal="true" aria-label={`${a.name} vs ${b.name}: how it swung`}>
+            <div className="mx-auto flex h-full max-w-6xl flex-col p-4 sm:p-6">
               <WinSwing {...props} full onClose={() => setExpanded(false)} />
             </div>
           </div>,
