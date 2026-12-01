@@ -10,6 +10,8 @@ import { useLiveFeed } from '@/hooks/useLiveFeed';
 import { useOddsWorker } from '@/hooks/useOddsSimulator';
 import type { TeamStats } from '@/lib/types';
 import { pointsChange } from '@/lib/format';
+import { scenarioStandings } from '@/lib/analyze/scenarioStandings';
+import WhatIfStandings from '@/components/WhatIfStandings';
 
 const SIMS = 10000;
 
@@ -129,6 +131,9 @@ export default function WhatIf({ data: loaded, teamStats }: WhatIfProps) {
     }
   }
   const pickCount = Object.keys(activePicks).length;
+  // Where everyone lands with these picks (the rest still to play), seeded as the league seeds
+  const decided = { ...activePicks, ...finals };
+  const standings = scenarioStandings({ teams: data.teams, format: data.format, remaining: model.remaining, decided, gamePoints: data.gamePoints });
   const games = model.remaining.map((g, i) => ({ ...g, index: i })).filter((g) => g.week === shownWeek);
   // Ties in the odds as shown (100%, 0%, "<0.1%", the same rounded figure: the simulation's last
   // decimals aren't real) go by the standings: the record after the picked games, then points for
@@ -293,6 +298,14 @@ export default function WhatIf({ data: loaded, teamStats }: WhatIfProps) {
             </tbody>
           </table>
         </div>
+
+        <WhatIfStandings
+          standings={standings}
+          hasDivisions={data.format.hasDivisions}
+          name={name}
+          me={me.rosterId}
+          picks={Object.keys(decided).length}
+        />
       </div>
     </SectionCard>
   );
