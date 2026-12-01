@@ -1,7 +1,7 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from 'recharts';
+import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, ReferenceArea } from 'recharts';
 import LazyMount from '@/components/ui/LazyMount';
 import LoadingSpinner from '@/components/ui/LoadingSpinner';
 import RetryButton from '@/components/ui/RetryButton';
@@ -63,7 +63,9 @@ export default function OddsHistoryChart({ season, teamStats, liveOdds, lastScor
   const chartData = useMemo(() => {
     if (!data) return [];
     const byRoster = new Map(teamStats.map((t) => [t.rosterId, t.username]));
-    return data.checkpoints.map((c) => {
+    // Past the regular season only the title and last place still move: the other outcomes stop there
+    const throughPlayoffs = outcome === 'champion' || outcome === 'lastPlace';
+    return data.checkpoints.filter((c) => throughPlayoffs || c.week <= data.regularSeasonEnd).map((c) => {
       // The latest point is the Playoffs tab's own odds (they also count this week's injuries)
       const live = liveOdds && c.week === lastScoredWeek ? liveOdds.teams : null;
       const row: Record<string, string | number> = { week: c.week === 0 ? 'Draft' : `W${c.week}` };
@@ -88,6 +90,8 @@ export default function OddsHistoryChart({ season, teamStats, liveOdds, lastScor
       </SectionCard>
     );
   }
+  // The playoff weeks on the chart, shaded
+  const playoffLabels = chartData.map((r) => r.week as string).filter((w) => w.startsWith('W') && Number(w.slice(1)) > (data?.regularSeasonEnd ?? 99));
   if (!data) return <LoadingSpinner title={title} gradientType="info" height={636} message="Replaying the season's odds..." />;
   if (data.checkpoints.length < 2) return null;
   const selected = options.some((o) => o.key === outcome) ? outcome : 'playoffs';
@@ -103,7 +107,9 @@ export default function OddsHistoryChart({ season, teamStats, liveOdds, lastScor
           week&apos;s), records and points so far, and the projections published that week, carried forward with bye weeks (a player on bye that week goes by the next week&apos;s).
           The Draft point has no games played, and the model&apos;s weights were fitted from week 3 on, so the first points
           are rougher. Earlier points don&apos;t discount injured players, since past injury reports aren&apos;t kept
-          {liveOdds ? '; the latest point is the live odds above' : ''}.
+          {liveOdds ? '; the latest point is the live odds above' : ''}. Through the playoffs (shaded), the title and
+          last-place odds go on after each playoff week: the brackets as they stood then, played out with the model as the regular
+          season ended.
         </span>
       }
     >
@@ -133,6 +139,15 @@ export default function OddsHistoryChart({ season, teamStats, liveOdds, lastScor
                 axisLine={{ stroke: CHART_THEME.axis }}
                 tickLine={{ stroke: CHART_THEME.axis }}
               />
+              {playoffLabels.length > 0 && (
+                <ReferenceArea
+                  x1={`W${data.regularSeasonEnd}`}
+                  x2={playoffLabels[playoffLabels.length - 1]}
+                  fill={CHART_THEME.grid}
+                  fillOpacity={0.35}
+                  label={{ value: 'Playoffs', position: 'insideTop', fill: CHART_THEME.tick, fontSize: 12 }}
+                />
+              )}
               <Tooltip isAnimationActive={false}
                 active={tap.active}
                 cursor={{ stroke: CHART_THEME.axis, strokeWidth: 1 }}

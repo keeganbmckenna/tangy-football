@@ -77,7 +77,7 @@ export default function WhatIf({ data: loaded, teamStats }: WhatIfProps) {
   // Once the week has kicked off, its games follow the Live tab's feed (every 10 seconds while a
   // game is on) rather than the odds' once-a-minute reload, so the picks work from the same live
   // odds the Live tab shows
-  const feed = useLiveFeed({ season: loaded.season, regularSeasonEnd: loaded.regularSeasonEnd, enabled: !!loaded.live }).live;
+  const feed = useLiveFeed({ season: loaded.season, lastWeek: loaded.regularSeasonEnd, enabled: !!loaded.live }).live;
   const data = useMemo((): PlayoffOddsResponse => {
     const base = loaded.live;
     if (!base || !feed || feed.week !== base.week || !feed.projections || !feed.games) return loaded;

@@ -21,7 +21,7 @@ interface WeeklyMatchupsProps {
   /** For each matchup's lineups (tap a matchup) */
   leagueData?: LeagueData | null;
   /** The week being played, shown live (the Live tab's matchups and lineups) and picked first */
-  live?: { week: number; regularSeasonEnd: number; playoffTeams: number; hasDivisions: boolean } | null;
+  live?: { week: number; regularSeasonEnd: number; lastWeek: number; playoffTeams: number; hasDivisions: boolean } | null;
   /** A share link's week, and the matchup to open in it */
   linkTarget?: { week: number; matchup: number | null } | null;
 }
@@ -162,7 +162,7 @@ export default function WeeklyMatchups({ matchups, lastScoredWeek, leagueData, l
         </div>
       </div>
       {showLive && leagueData && live && (
-        <LiveTab compact initialMatchup={liveLink} leagueData={leagueData} regularSeasonEnd={live.regularSeasonEnd} playoffTeams={live.playoffTeams} hasDivisions={live.hasDivisions} />
+        <LiveTab compact initialMatchup={liveLink} leagueData={leagueData} regularSeasonEnd={live.regularSeasonEnd} lastWeek={live.lastWeek} playoffTeams={live.playoffTeams} hasDivisions={live.hasDivisions} />
       )}
       {future && leagueData && (
         <>

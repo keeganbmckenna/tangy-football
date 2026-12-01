@@ -1315,5 +1315,7 @@ export interface PlayoffOddsResponse {
   remainingWeeks: number;
   /** Remaining weeks that had projections; empty if season form only */
   projectionWeeks: number[];
+  /** Once the regular season is over: the brackets as they're played, with title and last-place odds */
+  run?: import('./playoffRun').PlayoffRun | null;
   generatedAt: string;
 }

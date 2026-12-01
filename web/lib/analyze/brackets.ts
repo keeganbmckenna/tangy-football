@@ -435,8 +435,10 @@ const buildBracketData = (
     const resolved = resolvedMatches.get(match.m);
     const placement = match.p;
     const { weekStart, weeks } = getRoundWeeks(settings.playoffStart, match.r, legsPerRound);
+    // The better place the game decides. In a toilet bowl the lower score advances, so its
+    // placement game p decides places totalTeams - p (the higher score) and the one after
     const displayPlacement = kind === 'losers'
-      ? placement + settings.playoffTeams - 1
+      ? data.rosters.length - placement
       : placement;
     const label = getOrdinalLabel(displayPlacement);
     const derivedWinner = getWinnerFromScores(

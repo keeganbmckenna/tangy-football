@@ -17,6 +17,9 @@ import ScheduleLuckDistribution from '@/components/ScheduleLuckDistribution';
 import LuckBreakdown from '@/components/LuckBreakdown';
 import DraftBoard from '@/components/DraftBoard';
 import LiveTab from '@/components/LiveTab';
+import SectionCard from '@/components/ui/SectionCard';
+import { ChampionBanner, PlayoffOddsCard } from '@/components/PlayoffsNow';
+import { leaguePlayoffWeek } from '@/lib/analyze/playoffGames';
 import TradesTab from '@/components/TradesTab';
 import HistoryTab from '@/components/HistoryTab';
 import RostersTab from '@/components/RostersTab';
@@ -150,12 +153,16 @@ export default function App() {
   // set and until its regular season ends; past trades are under History
   // The trade and waiver tools (at the top of Rosters): this season, while the regular season is on
   const showTradeTools = regularSeasonInProgress && leagueData?.league.status === 'in_season';
-  // The regular-season week being played or up next, if any (shown live on the Overview)
+  // The week being played or up next, regular season or playoffs (shown live on the Overview)
   const liveWeek = leagueData && leagueSettings
-    ? liveWeekNumber(currentWeek(leagueData.league.settings?.leg ?? 0, leagueData.league.settings?.last_scored_leg ?? 0), leagueData.lastScoredWeek, leagueSettings.regularSeasonEnd)
+    ? liveWeekNumber(currentWeek(leagueData.league.settings?.leg ?? 0, leagueData.league.settings?.last_scored_leg ?? 0), leagueData.lastScoredWeek, leagueSettings.lastPlayoffWeek)
+    : null;
+  // A playoff week being played or up next, with its bracket games
+  const playoffWeekNow = isCurrentSeason && leagueData && leagueSettings && liveWeek !== null && liveWeek >= leagueSettings.playoffStart
+    ? leaguePlayoffWeek(leagueData, liveWeek, (id) => getTeamName(id, leagueData).name)
     : null;
   const regularSeasonWeekCap = leagueData && leagueSettings
-    ? Math.min(leagueData.lastScoredWeek, leagueSettings.regularSeasonEnd)
+    ? Math.min(leagueData.lastScoredWeek, leagueSettings.lastPlayoffWeek)
     : undefined;
 
   // `show` is the season to display, when it isn't the one fetched (seasons before Sleeper)
@@ -475,7 +482,7 @@ export default function App() {
           leagueData={leagueData}
           live={
             isCurrentSeason && leagueData && leagueSettings && liveWeek !== null
-              ? { week: liveWeek, regularSeasonEnd: leagueSettings.regularSeasonEnd, playoffTeams: leagueSettings.playoffTeams, hasDivisions: leagueSettings.divisions > 0 }
+              ? { week: liveWeek, regularSeasonEnd: leagueSettings.regularSeasonEnd, lastWeek: leagueSettings.lastPlayoffWeek, playoffTeams: leagueSettings.playoffTeams, hasDivisions: leagueSettings.divisions > 0 }
               : null
           }
         />
@@ -624,6 +631,11 @@ export default function App() {
         )}
         {activeTab === 'overview' && !isLegacySeason && (
           <>
+            {leagueData && (
+              <ErrorBoundary>
+                <ChampionBanner leagueData={leagueData} />
+              </ErrorBoundary>
+            )}
             {!regularSeasonInProgress && leagueData && leagueSettings && leagueData.lastScoredWeek >= leagueSettings.regularSeasonEnd && (
               <ErrorBoundary>
                 <section>
@@ -668,6 +680,7 @@ export default function App() {
               <LiveTab
                 leagueData={leagueData}
                 regularSeasonEnd={leagueSettings.regularSeasonEnd}
+                lastWeek={leagueSettings.lastPlayoffWeek}
                 playoffTeams={leagueSettings.playoffTeams}
                 hasDivisions={leagueSettings.divisions > 0}
               />
@@ -697,11 +710,47 @@ export default function App() {
                 </section>
               </ErrorBoundary>
             ) : (
-              <ErrorBoundary>
-                <section>
-                  <PlayoffBracket brackets={postseasonBrackets} leagueData={leagueData} />
-                </section>
-              </ErrorBoundary>
+              <>
+                {leagueData && (
+                  <ErrorBoundary>
+                    <ChampionBanner leagueData={leagueData} />
+                  </ErrorBoundary>
+                )}
+                {/* The playoffs being played: this week's games live, then who wins it all */}
+                {playoffWeekNow && leagueData && leagueSettings && (
+                  <ErrorBoundary>
+                    <section>
+                      <SectionCard
+                        title={`Week ${playoffWeekNow.week}: ${playoffWeekNow.roundName.winners ?? 'Playoffs'}`}
+                        subtitle="Live scores and win odds, and what each game decides. Tap a game for its lineups."
+                        gradientType="info"
+                        jumpLabel="This week"
+                      >
+                        <LiveTab
+                          compact
+                          leagueData={leagueData}
+                          regularSeasonEnd={leagueSettings.regularSeasonEnd}
+                          lastWeek={leagueSettings.lastPlayoffWeek}
+                          playoffTeams={leagueSettings.playoffTeams}
+                          hasDivisions={leagueSettings.divisions > 0}
+                        />
+                      </SectionCard>
+                    </section>
+                  </ErrorBoundary>
+                )}
+                {isCurrentSeason && leagueData && (
+                  <ErrorBoundary>
+                    <section>
+                      <PlayoffOddsCard leagueData={leagueData} />
+                    </section>
+                  </ErrorBoundary>
+                )}
+                <ErrorBoundary>
+                  <section>
+                    <PlayoffBracket brackets={postseasonBrackets} leagueData={leagueData} />
+                  </section>
+                </ErrorBoundary>
+              </>
             )}
             {!regularSeasonInProgress && leagueSettings?.hasToiletBowl && (
               <ErrorBoundary>

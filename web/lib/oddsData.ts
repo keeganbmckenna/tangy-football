@@ -196,6 +196,8 @@ export interface OddsInputs {
   teams: OddsTeam[];
   remaining: RemainingGame[];
   remainingWeeks: number[];
+  /** After the regular season: the playoff weeks not scored yet (empty before then) */
+  playoffWeeksLeft: number[];
   /** Remaining regular-season weeks plus the playoff weeks */
   strengthWeeks: number[];
   /** The next week to be scored, and each roster's lineup set for it in Sleeper (by slot order) */
@@ -442,7 +444,9 @@ export async function loadOddsInputs(league: SleeperLeague): Promise<OddsInputs>
   // Each remaining week's projections, so byes only count in the week they happen;
   // the three playoff weeks too, for the championship and toilet bowl
   const remainingWeeks = [...new Set(remaining.map((g) => g.week))].sort((a, b) => a - b);
-  const playoffWeeks = remaining.length ? [playoffWeekStart, playoffWeekStart + 1, playoffWeekStart + 2] : [];
+  // Once the regular season is over, the playoff weeks still to be scored (the brackets' odds)
+  const playoffWeeks = [playoffWeekStart, playoffWeekStart + 1, playoffWeekStart + 2].filter((w) => remaining.length || w > lastScoredWeek);
+  const playoffWeeksLeft = remaining.length ? [] : playoffWeeks;
   const strengthWeeks = [...remainingWeeks, ...playoffWeeks];
   const [perWeek, production, schedule] = await Promise.all([
     Promise.all(strengthWeeks.map((w) => weekProjections(league.season, w))),
@@ -466,8 +470,10 @@ export async function loadOddsInputs(league: SleeperLeague): Promise<OddsInputs>
   }
   const projectionWeeks = Object.keys(lineups).map(Number);
   const { meanByWeek, spread } = teamStrength(weeklyScores, strengthWeeks, projectionWeeks.length ? lineups : null);
-  const fitted = fittedStrength(weeklyScores, strengthWeeks, remainingWeeks, lineups, lastScoredWeek + 1);
-  const games = singleGameModel(weeklyScores, remainingWeeks, lineups, lastScoredWeek);
+  // In the playoffs, the lineups are averaged over the playoff weeks left instead
+  const lineupWeeks = remainingWeeks.length ? remainingWeeks : playoffWeeksLeft;
+  const fitted = fittedStrength(weeklyScores, strengthWeeks, lineupWeeks, lineups, lastScoredWeek + 1);
+  const games = singleGameModel(weeklyScores, lineupWeeks, lineups, lastScoredWeek);
 
   // Sleeper only creates this season's losers bracket when the playoffs start,
   // so go by last season's league too
@@ -485,6 +491,7 @@ export async function loadOddsInputs(league: SleeperLeague): Promise<OddsInputs>
     teams,
     remaining,
     remainingWeeks,
+    playoffWeeksLeft,
     strengthWeeks,
     setLineups,
     projectionWeeks,

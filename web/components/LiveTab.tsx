@@ -1,7 +1,7 @@
 'use client';
 
 import { useLiveFeed } from '@/hooks/useLiveFeed';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import SectionCard from '@/components/ui/SectionCard';
 import PlayoffRace, { type StandingAnnotation } from '@/components/PlayoffRace';
 import ResultDot from '@/components/ui/ResultDot';
@@ -41,10 +41,13 @@ import {
 import type { LeagueData, TeamStats } from '@/lib/types';
 import { percent } from '@/lib/format';
 import { MatchupPlaceholders } from '@/components/ui/LoadingSpinner';
+import { leaguePlayoffWeek, type PlayoffGameInfo, type PlayoffWeek } from '@/lib/analyze/playoffGames';
 
 interface LiveTabProps {
   leagueData: LeagueData;
   regularSeasonEnd: number;
+  /** The playoffs' last week: the live view follows the playoffs too */
+  lastWeek: number;
   playoffTeams: number;
   hasDivisions: boolean;
   /** Just the week's matchups (and their lineups), for the Overview */
@@ -85,50 +88,149 @@ const isPregame = (m: { a: LiveSide; b: LiveSide }) => m.a.score === 0 && m.b.sc
 /** Whether a response was made before the one shown */
 
 
-/** Each real matchup with its live win odds */
-function LiveMatchups({
-  odds,
-  names,
-  username,
-  avatar,
-  myRosterId,
-  onOpen,
-}: {
-  odds: LiveMatchupOdds[];
+/** The props every matchup card shares */
+interface CardCommon {
   names: Map<number, string>;
   username: (rosterId: number) => string;
   avatar: (rosterId: number) => string | null;
   myRosterId: number | null;
   onOpen: (matchupId: number) => void;
+}
+
+/** One matchup: live scores, projections and win odds; in the playoffs its game and what's at stake */
+function MatchupCard({ m, info, hero, labelled = true, names, username, avatar, myRosterId, onOpen }: CardCommon & {
+  m: LiveMatchupOdds;
+  info?: PlayoffGameInfo;
+  hero?: boolean;
+  /** Show the game's name (off where its group's heading already says it) */
+  labelled?: boolean;
 }) {
+  const mine = m.a.rosterId === myRosterId || m.b.rosterId === myRosterId;
+  const nameA = names.get(m.a.rosterId) ?? `Team ${m.a.rosterId}`;
+  const nameB = names.get(m.b.rosterId) ?? `Team ${m.b.rosterId}`;
+  const seed = (id: number) => info?.seeds[id];
+  const toilet = info?.bracket === 'losers';
+  // Every starter done: say who got what instead of "win" and "lose"
+  const over = m.aWinOdds === 0 || m.aWinOdds === 1;
+  const [winnerName, loserName] = m.aWinOdds === 1 ? [nameA, nameB] : [nameB, nameA];
+  return (
+    <button
+      type="button"
+      onClick={() => onOpen(m.matchupId)}
+      aria-label={`${info ? `${info.label}: ` : ''}${nameA} vs ${nameB}: see lineups`}
+      className={`w-full rounded-lg border px-3 py-2.5 text-left transition-colors hover:bg-[var(--hover)] ${
+        hero ? (toilet ? 'border-2 border-amber-800/70' : 'border-2 border-amber-400') : mine ? 'border-[var(--accent)]' : 'border-[var(--border)]'
+      }`}
+    >
+      {info && (labelled || hero) && (
+        <div className="mb-1.5 flex items-center justify-between gap-2 text-[11px] font-semibold uppercase tracking-wide text-[var(--muted)]">
+          <span className={hero ? 'text-sm normal-case tracking-normal text-[var(--foreground)]' : ''}>
+            {hero ? (toilet ? '💩 Toilet bowl final' : '🏆 Championship') : info.label}
+          </span>
+          {seed(m.a.rosterId) && seed(m.b.rosterId) && (
+            <span className="font-medium normal-case tracking-normal">
+              seeds {seed(m.a.rosterId)} v {seed(m.b.rosterId)}
+            </span>
+          )}
+        </div>
+      )}
+      <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2">
+        <SideScore name={nameA} avatarUrl={avatar(m.a.rosterId)} align="left" score={m.a.started ? <LiveScore value={m.a.score} align={"right"} /> : <span className="text-[var(--muted)]" title="No starter has played yet">–</span>} sub={`proj ${m.a.projected.toFixed(1)}`} />
+        <span className="text-[10px] font-semibold uppercase text-[var(--muted)]">vs</span>
+        <SideScore name={nameB} avatarUrl={avatar(m.b.rosterId)} align="right" score={m.b.started ? <LiveScore value={m.b.score} align={"left"} /> : <span className="text-[var(--muted)]" title="No starter has played yet">–</span>} sub={`proj ${m.b.projected.toFixed(1)}`} />
+      </div>
+      <OddsBar a={m.aWinOdds} />
+      <div className="mt-1.5 flex gap-3">
+        <SideName name={nameA} username={username(m.a.rosterId)} align="left" />
+        <SideName name={nameB} username={username(m.b.rosterId)} align="right" />
+      </div>
+      {info && (
+        // What's at stake: what the higher score gets, and the lower
+        <dl className="mt-2 grid grid-cols-[auto_minmax(0,1fr)] gap-x-2 gap-y-0.5 border-t border-[var(--border)] pt-2 text-xs">
+          <dt className="max-w-[10rem] truncate font-semibold text-[var(--foreground)]">{over ? winnerName : 'Win'}</dt>
+          <dd className="text-[var(--muted)]">{info.winner}</dd>
+          <dt className="max-w-[10rem] truncate font-semibold text-[var(--foreground)]">{over ? loserName : 'Lose'}</dt>
+          <dd className={toilet && info.isFinal ? 'font-semibold text-[var(--danger-text)]' : 'text-[var(--muted)]'}>{info.loser}{toilet && info.isFinal ? ' 💩' : ''}</dd>
+        </dl>
+      )}
+    </button>
+  );
+}
+
+/** Each real matchup with its live win odds */
+function LiveMatchups({ odds, ...common }: CardCommon & { odds: LiveMatchupOdds[] }) {
   return (
     <div className="grid grid-cols-1 gap-3 p-4 sm:p-6 md:grid-cols-2">
-      {odds.map((m) => {
-        const mine = m.a.rosterId === myRosterId || m.b.rosterId === myRosterId;
-        const a = m.aWinOdds;
-        const nameA = names.get(m.a.rosterId) ?? `Team ${m.a.rosterId}`;
-        const nameB = names.get(m.b.rosterId) ?? `Team ${m.b.rosterId}`;
-        return (
-          <button
-            type="button"
-            key={m.matchupId}
-            onClick={() => onOpen(m.matchupId)}
-            aria-label={`${nameA} vs ${nameB}: see lineups`}
-            className={`rounded-lg border px-3 py-2.5 text-left transition-colors hover:bg-[var(--hover)] ${mine ? 'border-[var(--accent)]' : 'border-[var(--border)]'}`}
-          >
-            <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2">
-              <SideScore name={nameA} avatarUrl={avatar(m.a.rosterId)} align="left" score={m.a.started ? <LiveScore value={m.a.score} align={"right"} /> : <span className="text-[var(--muted)]" title="No starter has played yet">–</span>} sub={`proj ${m.a.projected.toFixed(1)}`} />
-              <span className="text-[10px] font-semibold uppercase text-[var(--muted)]">vs</span>
-              <SideScore name={nameB} avatarUrl={avatar(m.b.rosterId)} align="right" score={m.b.started ? <LiveScore value={m.b.score} align={"left"} /> : <span className="text-[var(--muted)]" title="No starter has played yet">–</span>} sub={`proj ${m.b.projected.toFixed(1)}`} />
-            </div>
-            <OddsBar a={a} />
-            <div className="mt-1.5 flex gap-3">
-              <SideName name={nameA} username={username(m.a.rosterId)} align="left" />
-              <SideName name={nameB} username={username(m.b.rosterId)} align="right" />
-            </div>
-          </button>
-        );
-      })}
+      {odds.map((m) => (
+        <MatchupCard key={m.matchupId} m={m} {...common} />
+      ))}
+    </div>
+  );
+}
+
+/**
+ * A playoff week's matchups by what's at stake: the title and last-place games first, as large
+ * cards with their win-odds swing; then the rest of the championship bracket, then the toilet
+ * bowl's, each card saying what winning and losing mean; placement games (and any game outside
+ * the brackets) folded away at the end, opened when one is yours.
+ */
+function PlayoffMatchups({ odds, playoff, swing, ...common }: CardCommon & { odds: LiveMatchupOdds[]; playoff: PlayoffWeek; swing?: (m: LiveMatchupOdds) => ReactNode }) {
+  const infoFor = (m: LiveMatchupOdds) =>
+    playoff.games.find((g) => (g.t1 === m.a.rosterId && g.t2 === m.b.rosterId) || (g.t1 === m.b.rosterId && g.t2 === m.a.rosterId));
+  const rows = odds
+    .map((m) => ({ m, info: infoFor(m) }))
+    .sort((x, y) => (x.info ? playoff.games.indexOf(x.info) : 99) - (y.info ? playoff.games.indexOf(y.info) : 99));
+  const finals = rows.filter((r) => r.info?.isFinal);
+  const group = (bracket: 'winners' | 'losers') => rows.filter((r) => r.info?.main && !r.info.isFinal && r.info.bracket === bracket);
+  const folded = rows.filter((r) => !r.info || !r.info.main);
+  const isMine = (m: LiveMatchupOdds) => m.a.rosterId === common.myRosterId || m.b.rosterId === common.myRosterId;
+  const byes = (bracket: 'winners' | 'losers') => {
+    const list = playoff.byes.filter((b) => b.bracket === bracket);
+    if (!list.length) return null;
+    const names = list.map((b) => common.names.get(b.rosterId) ?? `Team ${b.rosterId}`);
+    return (
+      <p className="text-xs text-[var(--muted)]">
+        {names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]} have` : `${names[0]} has`} a bye this week.
+      </p>
+    );
+  };
+  const section = (title: string, list: typeof rows, bracket: 'winners' | 'losers') =>
+    (list.length > 0 || playoff.byes.some((b) => b.bracket === bracket)) && (
+      <div className="space-y-2">
+        <h3 className="text-sm font-semibold text-[var(--foreground)]">{title}</h3>
+        {list.length > 0 && (
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+            {list.map(({ m, info }) => (
+              <MatchupCard key={m.matchupId} m={m} info={info} labelled={false} {...common} />
+            ))}
+          </div>
+        )}
+        {byes(bracket)}
+      </div>
+    );
+  const toiletName = playoff.roundName.losers;
+  return (
+    <div className="space-y-6 p-4 sm:p-6">
+      {finals.map(({ m, info }) => (
+        <div key={m.matchupId} className="space-y-2">
+          <MatchupCard m={m} info={info} hero {...common} />
+          {swing?.(m)}
+        </div>
+      ))}
+      {section(`🏆 ${playoff.roundName.winners ?? 'Playoffs'}`, group('winners'), 'winners')}
+      {section(toiletName?.startsWith('Toilet') ? `💩 ${toiletName}` : toiletName ?? 'Toilet bowl', group('losers'), 'losers')}
+      {folded.length > 0 && (
+        <details open={folded.some((r) => isMine(r.m))} className="group">
+          <summary className="cursor-pointer text-sm font-semibold text-[var(--muted)] hover:text-[var(--foreground)]">
+            {folded.every((r) => r.info) ? 'Placement games' : 'Other games'} ({folded.length})
+          </summary>
+          <div className="mt-2 grid grid-cols-1 gap-3 opacity-80 md:grid-cols-2">
+            {folded.map(({ m, info }) => (
+              <MatchupCard key={m.matchupId} m={m} info={info} {...common} />
+            ))}
+          </div>
+        </details>
+      )}
     </div>
   );
 }
@@ -138,8 +240,8 @@ function secondsAgo(iso: string, now: number) {
   return s < 60 ? `${s}s ago` : `${Math.floor(s / 60)}m ago`;
 }
 
-export default function LiveTab({ leagueData, regularSeasonEnd, playoffTeams, hasDivisions, compact = false, initialMatchup = null }: LiveTabProps) {
-  const { live, error, loading, refresh, week, gameOn, isCurrentSeason } = useLiveFeed({ season: leagueData.league.season, regularSeasonEnd });
+export default function LiveTab({ leagueData, regularSeasonEnd, lastWeek, playoffTeams, hasDivisions, compact = false, initialMatchup = null }: LiveTabProps) {
+  const { live, error, loading, refresh, week, gameOn, isCurrentSeason } = useLiveFeed({ season: leagueData.league.season, lastWeek });
   const [now, setNow] = useState(() => Date.now());
   // The matchup whose lineups are open (it stays live through refreshes)
   const [openMatchup, setOpenMatchup] = useState<number | null>(null);
@@ -199,6 +301,16 @@ export default function LiveTab({ leagueData, regularSeasonEnd, playoffTeams, ha
     );
     return {
       odds,
+      // A playoff week: its bracket games and what's at stake in each
+      playoff:
+        week > regularSeasonEnd
+          ? leaguePlayoffWeek(leagueData, week, (id) => names.get(id) ?? `Team ${id}`, (x, y) => {
+              // A game over this week (live odds of exactly 0 or 1): the higher scorer
+              const o = odds?.find((g) => (g.a.rosterId === x && g.b.rosterId === y) || (g.a.rosterId === y && g.b.rosterId === x));
+              if (!o || (o.aWinOdds !== 0 && o.aWinOdds !== 1)) return null;
+              return o.aWinOdds === 1 ? o.a.rosterId : o.b.rosterId;
+            })
+          : null,
       models: new Map((models ?? []).map((m) => [m.matchupId, m])),
       playAll: livePlayAll(teams, week),
       standings,
@@ -209,7 +321,7 @@ export default function LiveTab({ leagueData, regularSeasonEnd, playoffTeams, ha
       names,
       started: live.matchups.some((m) => (m.points ?? 0) > 0),
     };
-  }, [live, week, isCurrentSeason, leagueData, playoffTeams, hasDivisions, me.rosterId, standingsView]);
+  }, [live, week, isCurrentSeason, leagueData, playoffTeams, hasDivisions, me.rosterId, standingsView, regularSeasonEnd]);
 
   const statusBar = (
     <div className="flex flex-wrap items-center gap-3 text-xs text-[var(--muted)]">
@@ -274,7 +386,7 @@ export default function LiveTab({ leagueData, regularSeasonEnd, playoffTeams, ha
       <SectionCard title="Live" subtitle="This week as it happens" gradientType="info">
         <div className="px-6 py-8 space-y-3">
           <p className="text-[var(--muted)]">
-            No regular-season week is in progress. The live view turns on when the next week kicks off.
+            No week is in progress. The live view turns on when the next week kicks off.
           </p>
           {statusBar}
         </div>
@@ -383,16 +495,42 @@ export default function LiveTab({ leagueData, regularSeasonEnd, playoffTeams, ha
       ) : null;
     })();
 
+  const common: CardCommon = {
+    names: view.names,
+    username: (id) => getTeamName(id, leagueData).username,
+    avatar: (id) => teamAvatarUrl(leagueData, id),
+    myRosterId: me.rosterId,
+    onOpen: setOpenMatchup,
+  };
+  // The final's win-odds swing, right under its card
+  const swing = (m: LiveMatchupOdds) => (
+    // Nothing until the week has saved odds to draw (WinSwing draws nothing without them)
+    <div className="empty:hidden">
+      <WinSwing
+        live
+        season={live.season}
+        week={live.week}
+        a={{ rosterId: m.a.rosterId, name: view.names.get(m.a.rosterId) ?? `Team ${m.a.rosterId}` }}
+        b={{ rosterId: m.b.rosterId, name: view.names.get(m.b.rosterId) ?? `Team ${m.b.rosterId}` }}
+        refreshKey={live.fetchedAt}
+        now={{ odds: m.aWinOdds, sa: m.a.score, sb: m.b.score, pa: m.a.projected, pb: m.b.projected }}
+      />
+    </div>
+  );
+  const matchupCards = !view.odds ? (
+    <p className="px-6 py-4 text-sm text-[var(--muted)]">Win odds are unavailable right now (projections or the NFL scoreboard didn&apos;t load).</p>
+  ) : view.playoff ? (
+    <PlayoffMatchups odds={view.odds} playoff={view.playoff} swing={swing} {...common} />
+  ) : (
+    <LiveMatchups odds={view.odds} {...common} />
+  );
+
   // Compact (the Overview's current week): just the matchups, opening the same lineups
   if (compact) {
     return (
       <div>
         <div className="px-4 pt-4 sm:px-6">{statusBar}</div>
-        {view.odds ? (
-          <LiveMatchups odds={view.odds} names={view.names} username={(id) => getTeamName(id, leagueData).username} avatar={(id) => teamAvatarUrl(leagueData, id)} myRosterId={me.rosterId} onOpen={setOpenMatchup} />
-        ) : (
-          <p className="px-6 py-4 text-sm text-[var(--muted)]">Win odds are unavailable right now (projections or the NFL scoreboard didn&apos;t load).</p>
-        )}
+        {matchupCards}
         {dialog}
       </div>
     );
@@ -401,8 +539,8 @@ export default function LiveTab({ leagueData, regularSeasonEnd, playoffTeams, ha
   return (
     <div className="space-y-8">
       <SectionCard
-        title={`Week ${week} Matchups`}
-        subtitle="Live scores and win odds"
+        title={view.playoff ? `Week ${week}: ${view.playoff.roundName.winners ?? 'Playoffs'}` : `Week ${week} Matchups`}
+        subtitle={view.playoff ? 'Live scores, win odds and what each game decides' : 'Live scores and win odds'}
         gradientType="info"
         footer={
           <span>
@@ -416,13 +554,10 @@ export default function LiveTab({ leagueData, regularSeasonEnd, playoffTeams, ha
         }
       >
         <div className="px-6 pt-4">{statusBar}</div>
-        {view.odds ? (
-          <LiveMatchups odds={view.odds} names={view.names} username={(id) => getTeamName(id, leagueData).username} avatar={(id) => teamAvatarUrl(leagueData, id)} myRosterId={me.rosterId} onOpen={setOpenMatchup} />
-        ) : (
-          <p className="px-6 py-4 text-sm text-[var(--muted)]">Win odds are unavailable right now (projections or the NFL scoreboard didn&apos;t load).</p>
-        )}
+        {matchupCards}
       </SectionCard>
 
+      {!view.playoff && (<>
       <div className="space-y-3">
         <div>
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -528,6 +663,7 @@ export default function LiveTab({ leagueData, regularSeasonEnd, playoffTeams, ha
           </table>
         </div>
       </SectionCard>
+      </>)}
       {dialog}
     </div>
   );

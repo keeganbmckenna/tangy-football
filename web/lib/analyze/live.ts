@@ -711,8 +711,9 @@ export function currentWeek(leg: number, lastScoredWeek: number): number {
   return leg > 0 ? Math.max(leg, lastScoredWeek + 1) : leg;
 }
 
-export function liveWeekNumber(week: number, lastScoredWeek: number, regularSeasonEnd: number): number | null {
-  if (week <= 0 || week <= lastScoredWeek || week > regularSeasonEnd) return null;
+/** The week being played or up next, through lastWeek (the regular season's or the playoffs' last), null between seasons */
+export function liveWeekNumber(week: number, lastScoredWeek: number, lastWeek: number): number | null {
+  if (week <= 0 || week <= lastScoredWeek || week > lastWeek) return null;
   return week;
 }
 

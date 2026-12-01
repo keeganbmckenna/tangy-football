@@ -1,0 +1,142 @@
+'use client';
+
+import { useMemo } from 'react';
+import SectionCard from '@/components/ui/SectionCard';
+import TeamAvatar from '@/components/ui/TeamAvatar';
+import { usePlayoffOdds } from '@/hooks/useOddsData';
+import { useMyTeam } from '@/hooks/useMyTeam';
+import { bracketResults } from '@/lib/analyze/history';
+import { formatOdds } from '@/lib/analyze/playoffOdds';
+import { playoffRoundWeeks, type RunTeamOdds } from '@/lib/analyze/playoffRun';
+import { bracketSeeds } from '@/lib/analyze/playoffGames';
+import { getTeamName, teamAvatarUrl } from '@/lib/analyze/teamIdentity';
+import type { LeagueData } from '@/lib/types';
+
+/** A game's points over its weeks, from the season's matchups */
+function finalScores(leagueData: LeagueData, bracket: 'winners' | 'losers', a: number, b: number): [number, number] | null {
+  const list = bracket === 'winners' ? leagueData.winnersBracket : leagueData.losersBracket;
+  const final = list?.find((g) => g.p === 1);
+  if (!final) return null;
+  const settings = leagueData.league.settings ?? {};
+  const weeks = playoffRoundWeeks(settings.playoff_week_start ?? 15, settings.playoff_round_type ?? 0, final.r, Math.max(...list!.map((g) => g.r)));
+  const pts = (id: number) => weeks.reduce((t, w) => t + (leagueData.matchups[w]?.find((m) => m.roster_id === id)?.points ?? 0), 0);
+  return [pts(a), pts(b)];
+}
+
+/**
+ * The season's champion, once the final is settled: their name and photo with the final's
+ * score, and who lost the toilet bowl. Tops the Overview and the Playoffs tab, any season.
+ */
+export function ChampionBanner({ leagueData }: { leagueData: LeagueData }) {
+  const results = useMemo(() => bracketResults(leagueData.winnersBracket ?? null, leagueData.losersBracket ?? null), [leagueData]);
+  const toiletBowl = (leagueData.league.settings?.playoff_type ?? 0) === 0;
+  if (results.champion === null) return null;
+  const name = (id: number) => getTeamName(id, leagueData).name;
+  const champ = results.champion;
+  const final = results.runnerUp !== null ? finalScores(leagueData, 'winners', champ, results.runnerUp) : null;
+  const last = toiletBowl ? results.toiletLoser : null;
+  return (
+    <section
+      aria-label={`${leagueData.league.season} champion`}
+      className="overflow-hidden rounded-lg border-2 border-amber-400 bg-[var(--surface-elevated)] shadow-lg"
+    >
+      <div className="flex items-center gap-4 bg-gradient-to-r from-amber-400/25 via-amber-300/10 to-transparent px-4 py-4 sm:px-6">
+        <div className="relative shrink-0">
+          <TeamAvatar url={teamAvatarUrl(leagueData, champ)} name={name(champ)} size="h-14 w-14 sm:h-16 sm:w-16" />
+          <span aria-hidden className="absolute -bottom-1 -right-2 text-2xl sm:text-3xl">🏆</span>
+        </div>
+        <div className="min-w-0">
+          <p className="text-xs font-semibold uppercase tracking-wider text-[var(--warning-text)]">{leagueData.league.season} champion</p>
+          <h2 className="break-words text-2xl font-bold leading-tight text-[var(--foreground)] sm:text-3xl">{name(champ)}</h2>
+          {final && results.runnerUp !== null && (
+            <p className="text-sm text-[var(--muted)]">
+              Beat {name(results.runnerUp)} {final[0].toFixed(2)}–{final[1].toFixed(2)} in the final
+            </p>
+          )}
+        </div>
+      </div>
+      {last !== null && (
+        <p className="border-t border-[var(--border)] px-4 py-2 text-sm text-[var(--muted)] sm:px-6">
+          <span aria-hidden>💩 </span>
+          <span className="font-semibold text-[var(--foreground)]">{name(last)}</span> lost the toilet bowl and finished last.
+        </p>
+      )}
+    </section>
+  );
+}
+
+/** One team's odds: photo, name and seed, a bar, the chance */
+function OddsRow({ team, seed, name, avatar, mine, tone }: { team: RunTeamOdds; seed?: number; name: string; avatar: string | null; mine: boolean; tone: 'title' | 'last' }) {
+  return (
+    <li className={`grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 rounded-md px-2 py-1.5 ${mine ? 'bg-[var(--info-bg)]' : ''}`}>
+      <TeamAvatar url={avatar} name={name} size="h-7 w-7" />
+      <div className="min-w-0">
+        <div className="flex items-baseline gap-1.5">
+          <span className="truncate text-sm font-medium text-[var(--foreground)]">{name}</span>
+          {seed !== undefined && <span className="shrink-0 text-xs text-[var(--muted)]">({seed})</span>}
+        </div>
+        <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-[var(--neutral-bg)]" aria-hidden>
+          <div className={`h-full rounded-full ${tone === 'title' ? 'bg-amber-400' : 'bg-amber-800/70'}`} style={{ width: `${Math.max(team.first * 100, 1)}%` }} />
+        </div>
+      </div>
+      <span className="text-right text-sm font-semibold tabular-nums text-[var(--foreground)]">{formatOdds(team.first)}</span>
+    </li>
+  );
+}
+
+/**
+ * Who wins it all, and who finishes last: each team still in it, ranked by its chance, with the
+ * week being played at its live odds (lib/analyze/playoffRun.ts). Teams already out of it listed
+ * on one line under each. Shown from the end of the regular season until both are settled.
+ */
+export function PlayoffOddsCard({ leagueData }: { leagueData: LeagueData }) {
+  const { data } = usePlayoffOdds();
+  const me = useMyTeam();
+  const run = data?.run;
+  if (!run || (run.champion !== null && (run.lastPlace !== null || !leagueData.losersBracket?.length))) return null;
+  const name = (id: number) => getTeamName(id, leagueData).name;
+  const list = (bracket: 'winners' | 'losers', title: string, tone: 'title' | 'last', outWord: string) => {
+    const teams = run.teams.filter((t) => t.bracket === bracket);
+    if (!teams.length) return null;
+    const alive = teams.filter((t) => t.alive);
+    const out = teams.filter((t) => !t.alive);
+    const seeds = bracketSeeds((bracket === 'winners' ? leagueData.winnersBracket : leagueData.losersBracket) ?? []);
+    return (
+      <div>
+        <h3 className="mb-1 text-sm font-semibold text-[var(--foreground)]">{title}</h3>
+        <ol className="space-y-0.5">
+          {alive.map((t) => (
+            <OddsRow key={t.rosterId} team={t} seed={seeds[t.rosterId]} name={name(t.rosterId)} avatar={teamAvatarUrl(leagueData, t.rosterId)} mine={t.rosterId === me.rosterId} tone={tone} />
+          ))}
+        </ol>
+        {out.length > 0 && (
+          <p className="mt-2 px-2 text-xs text-[var(--muted)]">
+            <span className="font-semibold">{outWord}:</span> {out.map((t) => name(t.rosterId)).join(', ')}
+          </p>
+        )}
+      </div>
+    );
+  };
+  const live = run.week > (data?.lastScoredWeek ?? 0);
+  return (
+    <SectionCard
+      title="Who Wins It All"
+      subtitle={live ? `Title and last-place odds, with week ${run.week} as it's played` : 'Title and last-place odds'}
+      gradientType="warning"
+      jumpLabel="Odds"
+      footer={
+        <span>
+          Every game still to play, played out 20,000 times. A settled game stands; the week being played counts its live
+          odds (the Live tab&apos;s), so these move with the scores; later rounds come from each team&apos;s expected score
+          (its best lineup&apos;s projections and its season scoring, as the playoff odds were all season). In the toilet bowl the lower
+          score moves on, and the loser of its final finishes last.
+        </span>
+      }
+    >
+      <div className="grid grid-cols-1 gap-6 p-4 sm:p-6 md:grid-cols-2">
+        {list('winners', '🏆 Title odds', 'title', 'Out')}
+        {run.lastPlace === null && list('losers', '💩 Odds of finishing last', 'last', 'Safe')}
+      </div>
+    </SectionCard>
+  );
+}

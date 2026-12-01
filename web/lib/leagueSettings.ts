@@ -4,6 +4,7 @@
  * Calculates league structure information from Sleeper API settings
  */
 
+import { lastPlayoffWeek } from './analyze/playoffRun';
 import type { SleeperLeague, LeagueSettings } from './types';
 
 /**
@@ -44,6 +45,7 @@ export function getLeagueSettings(league: SleeperLeague): LeagueSettings {
     regularSeasonStart: startWeek,
     regularSeasonEnd,
     playoffStart: playoffWeekStart,
+    lastPlayoffWeek: lastPlayoffWeek(playoffWeekStart, settings.playoff_round_type ?? 0, playoffTeams),
     totalTeams,
     playoffTeams,
     divisions,

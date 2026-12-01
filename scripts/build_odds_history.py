@@ -7,7 +7,9 @@ app's own /api/odds-history/{season} route. Start the app first (cd web && npm r
 
     uv run python scripts/build_odds_history.py [season ...] [--url http://localhost:3000]
 
-With no seasons, builds every completed season the app knows about.
+With no seasons, builds every completed season the app knows about. --playoffs-only keeps a
+season's saved file and adds just its playoff weeks' checkpoints (title and last-place odds
+through the playoffs), so the regular season's points stay as they were built.
 """
 
 import argparse
@@ -23,6 +25,7 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("seasons", nargs="*")
     parser.add_argument("--url", default="http://localhost:3000")
+    parser.add_argument("--playoffs-only", action="store_true", help="append playoff checkpoints to existing files")
     args = parser.parse_args()
 
     seasons = args.seasons
@@ -43,6 +46,14 @@ def main() -> None:
             print(f"{season}: season not complete, skipped")
             continue
         path = OUT / f"{season}.json"
+        if args.playoffs_only and path.exists():
+            saved = json.loads(path.read_text())
+            end = saved["regularSeasonEnd"]
+            saved["checkpoints"] = [c for c in saved["checkpoints"] if c["week"] <= end] + [
+                c for c in data["checkpoints"] if c["week"] > end
+            ]
+            saved["lastPlayoffWeek"] = data.get("lastPlayoffWeek")
+            data = saved
         path.write_text(json.dumps(data, separators=(",", ":")))
         print(f"{season}: {len(data['checkpoints'])} checkpoints -> {path.relative_to(OUT.parent.parent.parent.parent)}")
 
