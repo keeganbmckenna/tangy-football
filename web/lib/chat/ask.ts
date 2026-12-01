@@ -478,9 +478,11 @@ export async function titleFor(opts: {
           { role: 'system', content: TITLE_PROMPT },
           { role: 'user', content: `Question: ${opts.question.slice(0, 500)}\n\nAnswer: ${opts.answer.slice(0, 800)}` },
         ],
-        max_tokens: 40,
+        // Room to spare: a model that thinks anyway (not every one honors the switch below) still
+        // has tokens left for the title; it only uses what it needs
+        max_tokens: 300,
         temperature: 0.3,
-        // A title needs no thinking: models that think first would spend the budget on it (and write nothing)
+        // A title needs no thinking: models that think first could spend the budget on it (and write nothing)
         reasoning: { enabled: false },
         usage: { include: true },
       }),
