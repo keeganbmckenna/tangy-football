@@ -3,7 +3,7 @@
  * for ones that help it without hurting the trade partner.
  *
  * Sizes: 1-for-1, 1-for-2 and 2-for-1, 2-for-2, 3-for-1 and 1-for-3, 3-for-2
- * and 2-for-3, from each roster's most valuable players, or every player in a
+ * and 2-for-3, 3-for-3, from each roster's most valuable players, or every player in a
  * deep search (kickers, defenses and players in IR slots aren't traded here; a deep search also
  * keeps at every stage the trades the quick one would, so it finds at least as much). Three
  * stages, each narrowing the field:
@@ -37,7 +37,7 @@ import {
 } from './trade';
 
 export const TRADE_SIZES: Array<[number, number]> = [
-  [1, 1], [1, 2], [2, 1], [2, 2], [3, 1], [1, 3], [3, 2], [2, 3],
+  [1, 1], [1, 2], [2, 1], [2, 2], [3, 1], [1, 3], [3, 2], [2, 3], [3, 3],
 ];
 /** Players per roster the finder trades from */
 export const POOL_SIZE = 10;
@@ -214,9 +214,13 @@ export function findTrades(
   };
   const withQuick = <T extends { partner: number; gives: string[]; gets: string[]; strict: boolean }>(pick0: (list: T[]) => T[], list: T[]): T[] => {
     const pick = (l: T[]) => withStrict(pick0, l);
-    if (!options.deep) return pick(list);
     const key = (c: T) => `${c.partner}|${c.gives.join(',')}|${c.gets.join(',')}`;
-    const chosen = new Set([...pick(list), ...pick(list.filter(isQuick))].map(key));
+    // 3-for-3 trades screen well on lineup gain but rarely survive the odds: each stage also keeps
+    // what it would pick without them, so adding the size never crowds out a smaller trade
+    const smaller = (c: T) => !(c.gives.length === 3 && c.gets.length === 3);
+    const lists = [list, list.filter(smaller)];
+    if (options.deep) lists.push(list.filter(isQuick), list.filter((c) => isQuick(c) && smaller(c)));
+    const chosen = new Set(lists.flatMap((l) => pick(l)).map(key));
     return list.filter((c) => chosen.has(key(c)));
   };
   const packages = (players: string[]) => Object.fromEntries([1, 2, 3].map((k) => [k, combos(players, k)])) as Record<number, string[][]>;

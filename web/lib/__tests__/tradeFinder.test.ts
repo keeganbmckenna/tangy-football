@@ -1,4 +1,7 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
+
+// Each test runs whole searches (a user waits on the button for one): seconds each, more on a busy machine
+vi.setConfig({ testTimeout: 30_000 });
 import { bestLineupPoints, teamStrength } from '../analyze/playoffOdds';
 import { earlierTradeModel, type TradeDataResponse } from '../analyze/trade';
 import { findTrades, marketFair, packageValue, type FoundTrade } from '../analyze/tradeFinder';
@@ -103,7 +106,7 @@ describe('findTrades', () => {
   });
 
   it('only uses the allowed trade sizes', () => {
-    const allowed = new Set(['1-for-1', '1-for-2', '2-for-1', '2-for-2', '3-for-1', '1-for-3', '3-for-2', '2-for-3']);
+    const allowed = new Set(['1-for-1', '1-for-2', '2-for-1', '2-for-2', '3-for-1', '1-for-3', '3-for-2', '2-for-3', '3-for-3']);
     for (const r of findTrades(league(), 1, { marketFilter: false, sims: 2000, finalSims: 2000, deep: true })) {
       expect(allowed.has(r.size)).toBe(true);
     }
