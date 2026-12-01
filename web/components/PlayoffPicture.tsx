@@ -46,13 +46,14 @@ const TONE_COLOR: Record<Tone, string> = {
 const ODDS_COLUMNS: PickableColumn[] = [
   { key: 'record', label: 'Record' },
   { key: 'seed', label: 'Current seed' },
+  { key: 'toiletBye', label: 'Toilet bowl bye' },
 ];
 
-function OddsCell({ p, muted = false }: { p: number; muted?: boolean }) {
+function OddsCell({ p, muted = false, className = '' }: { p: number; muted?: boolean; className?: string }) {
   const { backgroundColor, textColor } = getHeatmapColorByRatio(p);
   return (
     <td
-      className={`heat-cell px-3 py-2 whitespace-nowrap text-center text-sm font-semibold ${muted ? 'opacity-80' : ''}`}
+      className={`heat-cell ${className} px-3 py-2 whitespace-nowrap text-center text-sm font-semibold ${muted ? 'opacity-80' : ''}`}
       style={{ backgroundColor, color: textColor }}
     >
       {pct(p)}
@@ -331,6 +332,7 @@ export default function PlayoffPicture({ teamStats }: PlayoffPictureProps) {
       case 'bye': return o?.bye;
       case 'title': return o?.champion;
       case 'toilet': return o?.lastPlace;
+      case 'toiletBye': return o?.toiletBye;
       default: {
         // How much this week's game swings the selected odds
         const w = o?.ifWin?.[swingOutcome];
@@ -411,6 +413,9 @@ export default function PlayoffPicture({ teamStats }: PlayoffPictureProps) {
                     <SortableTh sort={sort} col="title" best="desc" label="Title odds" className="px-3 py-3 text-center text-xs font-medium text-[var(--muted)] uppercase tracking-wider">Title</SortableTh>
                   )}
                   {hasToilet && (
+                    <SortableTh sort={sort} col="toiletBye" tip="Chance of a first-round bye in the toilet bowl: one of its top two seeds, the two worst teams" best="asc" label="Toilet bowl bye odds" className={`${cols.col('toiletBye')} px-3 py-3 text-center text-xs font-medium text-[var(--muted)] uppercase tracking-wider`}>Toilet bye</SortableTh>
+                  )}
+                  {hasToilet && (
                     <SortableTh sort={sort} col="toilet" tip="Chance of losing the toilet bowl (the losers’ bracket final)" best="asc" label="Toilet bowl odds" className="px-3 py-3 text-center text-xs font-medium text-[var(--muted)] uppercase tracking-wider">Lose toilet bowl</SortableTh>
                   )}
                   <SortableTh
@@ -460,6 +465,7 @@ export default function PlayoffPicture({ teamStats }: PlayoffPictureProps) {
                       {data.format.hasDivisions && <OddsCell p={o?.division ?? 0} />}
                       <OddsCell p={o?.bye ?? 0} muted />
                       {hasTitle && <OddsCell p={o?.champion ?? 0} />}
+                      {hasToilet && <OddsCell p={o?.toiletBye ?? 0} className={cols.col('toiletBye')} />}
                       {hasToilet && <OddsCell p={o?.lastPlace ?? 0} />}
                       <td className="px-3 py-2 whitespace-nowrap text-center text-sm">
                         {o && o.ifWin !== null && o.ifLoss !== null && o.ifWin[swingOutcome] !== null && o.ifLoss[swingOutcome] !== null ? (
