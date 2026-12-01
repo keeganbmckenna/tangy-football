@@ -20,6 +20,8 @@ export interface StoredMessage {
   content: string;
   queries?: StoredQuery[];
   error?: string;
+  /** The answer's links the server found point somewhere real (absent in chats saved before: then any well-formed one) */
+  links?: string[];
 }
 
 export interface Chat {

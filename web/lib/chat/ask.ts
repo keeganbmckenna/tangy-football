@@ -9,7 +9,7 @@
 
 import type { DatabaseSync } from 'node:sqlite';
 import { runQuery, type QueryResult } from '@/lib/chat/leagueDb';
-export { allowedLink, LINKS } from '@/lib/chat/links';
+export { allowedLink } from '@/lib/chat/links';
 import { DAILY, LIMITS, admit, recordSpend, resetDaily } from '@/lib/chat/limits';
 import { REFUSAL, systemMessage, systemPrompt, type PromptContext } from '@/lib/chat/prompt';
 import { TOOL_MARKUP, TOOLS, readDoc, teamOutlook } from '@/lib/chat/tools';
@@ -51,6 +51,8 @@ export type AskEvent =
   | { type: 'reset' }
   /** What's happening before the answer starts (loading the league's history) */
   | { type: 'status'; text: string }
+  /** The answer's links that point somewhere real (checked against the database): only these are clickable */
+  | { type: 'links'; ok: string[] }
   | { type: 'done'; cost: number | null }
   /** A chat's title, after its first answer (titleFor) */
   | { type: 'title'; title: string }

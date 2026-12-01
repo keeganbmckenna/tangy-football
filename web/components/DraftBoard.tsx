@@ -397,7 +397,7 @@ export default function DraftBoard({ season, leagueData }: DraftBoardProps) {
 
   if (notFound || !data || !core) {
     return (
-      <SectionCard title={`${season} Draft`} subtitle="Draft board">
+      <SectionCard id="draft-board" title={`${season} Draft`} subtitle="Draft board">
         <p className="px-6 py-8 text-[var(--muted)]">
           Draft data for the {season} season hasn&apos;t been generated yet.
         </p>
@@ -434,6 +434,7 @@ export default function DraftBoard({ season, leagueData }: DraftBoardProps) {
       </SectionCard>
 
       <SectionCard
+        id="draft-board"
         title={`${data.season} Draft`}
         subtitle={subtitle}
         gradientType="warning"

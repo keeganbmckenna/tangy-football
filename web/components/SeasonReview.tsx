@@ -138,7 +138,7 @@ export default function SeasonReview({ season, leagueData, teamStats, playEveryo
   const weekLabel = (w: number) => (w === 0 ? 'draft' : `wk ${w}`);
 
   return (
-    <SectionCard title={`${season} in Review`} subtitle="Each manager's season in a page" gradientType="primary">
+    <SectionCard id="season-in-review" title={`${season} in Review`} subtitle="Each manager's season in a page" gradientType="primary">
       <div className="space-y-4 p-4 sm:p-6">
         <label className="flex flex-wrap items-center gap-2 text-sm text-[var(--foreground)]">
           Team

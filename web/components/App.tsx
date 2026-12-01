@@ -106,16 +106,31 @@ function OverviewPlayoffRace({ withOdds, leagueData, ...props }: React.Component
   return <PlayoffRace {...props} playoffOdds={odds} clinches={clinches} />;
 }
 
-/** Scroll to the address's #section once it's on the page (a tab may still be loading it) */
+/**
+ * Scroll to the address's #section once it's on the page (a tab, or another season, may still be
+ * loading it), and again over the next moments if cards loading above push it away, until the
+ * reader scrolls themselves
+ */
 function scrollToHash() {
   const id = window.location.hash.slice(1);
-  if (!/^[a-z][a-z-]*$/.test(id)) return;
+  if (!/^[a-z][a-z0-9-]*$/.test(id)) return;
   let tries = 0;
+  let touched = false;
+  const stop = () => (touched = true);
+  for (const ev of ['wheel', 'touchmove', 'keydown'] as const) window.addEventListener(ev, stop, { once: true, passive: true });
+  // At once: the tab has just appeared, so there's nothing to glide past
+  const settle = (el: HTMLElement, left: number) => {
+    if (touched) return;
+    const top = el.getBoundingClientRect().top;
+    if (top < -40 || top > 200) el.scrollIntoView({ block: 'start' });
+    if (left > 0) setTimeout(() => settle(el, left - 1), 500);
+  };
   const tick = () => {
     const el = document.getElementById(id);
-    // At once: the tab has just appeared, so there's nothing to glide past
-    if (el) el.scrollIntoView({ block: 'start' });
-    else if (tries++ < 50) setTimeout(tick, 100);
+    if (el) {
+      el.scrollIntoView({ block: 'start' });
+      setTimeout(() => settle(el, 6), 500);
+    } else if (tries++ < 50) setTimeout(tick, 100);
   };
   setTimeout(tick, 50);
 }
@@ -392,6 +407,11 @@ export default function App() {
       setActiveTab(tab ?? 'overview');
       setHistoryManager(readManager(window.location.search));
       setAskChat(readChat(window.location.search));
+      // A link to one game (an Ask answer's): Weekly Matchups opens it, as a shared link does
+      const game = readLinkTarget(window.location.search);
+      if (game) setLinkTarget(game);
+      // A manager's Decisions mounts only when scrolled to: a link to it opens it, as Season in Review's does
+      if (window.location.hash === '#decisions' && readManager(window.location.search)) setDecisionsFocus((f) => f + 1);
       // A link to a section (an Ask answer's "What each team needs"): there once the tab has drawn it
       scrollToHash();
       const target = season ?? availableSeasons[0];
@@ -771,6 +791,7 @@ export default function App() {
                   <ErrorBoundary>
                     <section>
                       <SectionCard
+                        id="this-week"
                         title={`Week ${playoffWeekNow.week}: ${playoffWeekNow.roundName.winners ?? 'Playoffs'}`}
                         subtitle="Live scores and win odds, and what each game decides. Tap a game for its lineups."
                         gradientType="info"

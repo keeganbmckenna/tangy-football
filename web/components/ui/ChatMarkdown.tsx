@@ -5,14 +5,14 @@ import { allowedLink, navigateTo } from '@/lib/chat/links';
  * **bold** and [links](/?tab=...) within a line, as React nodes (never HTML). Only the site's own
  * links (lib/chat/links.ts) become links, opening in place; any other stays plain text.
  */
-function inline(text: string): ReactNode {
+function inline(text: string, links?: string[]): ReactNode {
   const parts = text.split(/(\*\*[^*]+\*\*|\[[^\]]+\]\([^)\s]+\))/g);
   return parts.map((p, i) => {
     if (p.startsWith('**') && p.endsWith('**') && p.length > 4) return <strong key={i}>{p.slice(2, -2)}</strong>;
     const link = /^\[([^\]]+)\]\(([^)\s]+)\)$/.exec(p);
     if (link) {
       const [, label, href] = link;
-      if (!allowedLink(href)) return <Fragment key={i}>{label}</Fragment>;
+      if (!allowedLink(href) || (links && !links.includes(href))) return <Fragment key={i}>{label}</Fragment>;
       return (
         <a
           key={i}
@@ -44,7 +44,7 @@ const cells = (line: string) =>
  * The little markdown a chat answer uses: paragraphs, **bold**, bulleted and numbered lists, and
  * tables (which scroll sideways on a phone rather than squeeze). Plain text otherwise.
  */
-export default function ChatMarkdown({ text }: { text: string }) {
+export default function ChatMarkdown({ text, links }: { text: string; links?: string[] }) {
   const lines = text.replace(/\r/g, '').split('\n');
   const blocks: ReactNode[] = [];
   let i = 0;
@@ -67,7 +67,7 @@ export default function ChatMarkdown({ text }: { text: string }) {
             <thead>
               <tr className="border-b border-[var(--border)] text-left text-xs text-[var(--muted)]">
                 {head.map((h, c) => (
-                  <th key={c} className={`whitespace-nowrap px-1 py-1 font-medium ${numeric[c] ? 'text-right' : ''}`}>{inline(h)}</th>
+                  <th key={c} className={`whitespace-nowrap px-1 py-1 font-medium ${numeric[c] ? 'text-right' : ''}`}>{inline(h, links)}</th>
                 ))}
               </tr>
             </thead>
@@ -75,7 +75,7 @@ export default function ChatMarkdown({ text }: { text: string }) {
               {body.map((r, k) => (
                 <tr key={k} className="border-b border-[var(--border)] last:border-0">
                   {head.map((_, c) => (
-                    <td key={c} className={`px-1 py-1 align-top ${numeric[c] ? 'whitespace-nowrap text-right tabular-nums' : ''}`}>{inline(r[c] ?? '')}</td>
+                    <td key={c} className={`px-1 py-1 align-top ${numeric[c] ? 'whitespace-nowrap text-right tabular-nums' : ''}`}>{inline(r[c] ?? '', links)}</td>
                   ))}
                 </tr>
               ))}
@@ -94,7 +94,7 @@ export default function ChatMarkdown({ text }: { text: string }) {
       blocks.push(
         <List key={blocks.length} className={`ml-5 space-y-0.5 ${ordered ? 'list-decimal' : 'list-disc'}`}>
           {items.map((t, k) => (
-            <li key={k}>{inline(t)}</li>
+            <li key={k}>{inline(t, links)}</li>
           ))}
         </List>
       );
@@ -104,7 +104,7 @@ export default function ChatMarkdown({ text }: { text: string }) {
     // reads as text), then lines up to a blank line or another block
     const para: string[] = [lines[i++].replace(/^#+\s*/, '')];
     while (i < lines.length && lines[i].trim() && !bullet.test(lines[i]) && !lines[i].trim().startsWith('|')) para.push(lines[i++].replace(/^#+\s*/, ''));
-    blocks.push(<p key={blocks.length}>{inline(para.join(' '))}</p>);
+    blocks.push(<p key={blocks.length}>{inline(para.join(' '), links)}</p>);
   }
   return <div className="space-y-2">{blocks}</div>;
 }

@@ -31,3 +31,25 @@ describe('links in answers', () => {
     expect(container.textContent).toContain('evil');
   });
 });
+
+describe('game links', () => {
+  it('links to one game, nothing like it', () => {
+    const { container } = render(<ChatMarkdown text={'[The comeback](/?season=2026&week=10&matchup=3) and [bad](/?season=2026&week=10&matchup=3&x=1)'} />);
+    expect([...container.querySelectorAll('a')].map((a) => a.getAttribute('href'))).toEqual(['/?season=2026&week=10&matchup=3']);
+  });
+});
+
+describe('links the server checked', () => {
+  it('are clickable only when confirmed, and none while the answer is coming', () => {
+    const text = '[Game A](/?season=2026&week=10&matchup=3) and [Game B](/?season=2026&week=10&matchup=9)';
+    const checked = render(<ChatMarkdown text={text} links={['/?season=2026&week=10&matchup=3']} />).container;
+    expect([...checked.querySelectorAll('a')].map((a) => a.textContent)).toEqual(['Game A']);
+    const pending = render(<ChatMarkdown text={text} links={[]} />).container;
+    expect(pending.querySelectorAll('a')).toHaveLength(0);
+  });
+
+  it('works inside a table, one link per row', () => {
+    const { container } = render(<ChatMarkdown text={'| Game | Score |\n|---|---|\n| [W10](/?season=2026&week=10&matchup=3) | 146.8 |\n| [W1](/?season=2023&week=1&matchup=2) | 76.9 |'} />);
+    expect([...container.querySelectorAll('td a')].map((a) => a.getAttribute('href'))).toEqual(['/?season=2026&week=10&matchup=3', '/?season=2023&week=1&matchup=2']);
+  });
+});
