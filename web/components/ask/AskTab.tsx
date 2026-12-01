@@ -2,9 +2,11 @@
 
 import { useEffect, useRef, useState } from 'react';
 import ChatMarkdown from '@/components/ui/ChatMarkdown';
+import Football from '@/components/ui/Football';
 import { useMyTeam } from '@/hooks/useMyTeam';
 import { usePlayoffOdds } from '@/hooks/useOddsData';
 import type { AskEvent } from '@/lib/chat/ask';
+import { activityFor } from '@/lib/chat/activity';
 import { fitHistory, type HistoryMessage } from '@/lib/chat/history';
 import {
   deleteChat,
@@ -240,15 +242,40 @@ function CopyButton({ question, answer }: { question: string; answer: string }) 
   );
 }
 
+/**
+ * Waiting for an answer: a football tumbling beside what Ask is doing (from its latest search), the
+ * words shimmering, each new step sliding in, and the searches so far as dots.
+ */
+function Working({ queries, status }: { queries: StoredQuery[]; status: string | null }) {
+  const doing = queries.length ? activityFor(queries[queries.length - 1].sql) : (status ?? 'Thinking');
+  return (
+    <div className="flex items-center gap-2.5 py-1" role="status">
+      <span className="football-hop-small shrink-0">
+        <Football className="football-tumble h-5 w-5" />
+      </span>
+      <span key={doing} className="ask-step min-w-0">
+        <span className="ask-shimmer font-medium">{doing.replace(/…$/, '')}</span>
+      </span>
+      {queries.length > 0 && (
+        <span className="flex shrink-0 gap-1" aria-label={`${queries.length} ${queries.length === 1 ? 'search' : 'searches'}`}>
+          {queries.map((q, i) => (
+            <span key={i} className={`ask-pip h-1.5 w-1.5 rounded-full ${q.error ? 'bg-amber-500' : 'bg-[var(--accent)]'}`} />
+          ))}
+        </span>
+      )}
+    </div>
+  );
+}
+
 function Answer({ m, pending, question, status }: { m: StoredMessage; pending?: boolean; question?: string; status?: string | null }) {
   const queries = m.queries ?? [];
   return (
     <div className="text-sm leading-relaxed text-[var(--foreground)]">
       {/* Links are clickable once checked: none while the answer is still coming */}
       {m.content ? <ChatMarkdown text={m.content} links={pending ? [] : m.links} /> : null}
-      {pending && !m.content && (
-        <p className="text-[var(--muted)]">{queries.length ? `Looking through the records (${queries.length} ${queries.length === 1 ? 'search' : 'searches'})…` : (status ?? 'Thinking…')}</p>
-      )}
+      {pending && !m.content && <Working queries={queries} status={status ?? null} />}
+      {/* Still writing: a dot pulsing where the next words come */}
+      {pending && m.content && <span className="ask-writing mt-1 inline-block h-2 w-2 rounded-full bg-[var(--foreground)]" aria-hidden />}
       {m.error && <p className="text-red-500">{m.error}</p>}
       {!pending && (queries.length > 0 || (m.content && question)) && (
         <div className="mt-1 flex items-start gap-2">

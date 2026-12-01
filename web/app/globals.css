@@ -269,6 +269,30 @@ tr.mine > td:first-child, tr.mine > th:first-child {
   .football-tumble, .football-hop, .football-shadow { animation: none; }
 }
 
+/* Ask, waiting for an answer (components/ask/AskTab.tsx): the words shimmer, each new step slides
+   in, each search lands as a dot, a smaller football hops, and a dot pulses while the answer writes */
+.ask-shimmer {
+  background: linear-gradient(90deg, var(--muted) 0%, var(--muted) 35%, var(--foreground) 50%, var(--muted) 65%, var(--muted) 100%);
+  background-size: 250% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: ask-shimmer 1.8s linear infinite;
+}
+@keyframes ask-shimmer { from { background-position: 100% 0; } to { background-position: 0% 0; } }
+.ask-step { display: inline-block; animation: ask-step 0.35s ease-out; }
+@keyframes ask-step { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.ask-pip { animation: ask-pip 0.4s cubic-bezier(0.34, 1.56, 0.64, 1); }
+@keyframes ask-pip { from { transform: scale(0); } to { transform: scale(1); } }
+.football-hop-small { display: inline-block; animation: football-hop-small 0.45s ease-in-out infinite alternate; }
+@keyframes football-hop-small { from { transform: translateY(1px); } to { transform: translateY(-4px); } }
+.ask-writing { animation: ask-writing 1s ease-in-out infinite; }
+@keyframes ask-writing { 0%, 100% { opacity: 0.25; transform: scale(0.8); } 50% { opacity: 1; transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) {
+  .ask-shimmer, .ask-step, .ask-pip, .football-hop-small, .ask-writing { animation: none; }
+  .ask-shimmer { color: var(--muted); }
+}
+
 /* Field goal easter egg (components/ui/HomeLink.tsx): fades in, holds, fades out */
 @keyframes field-goal-fade { 0% { opacity: 0; } 8% { opacity: 1; } 82% { opacity: 1; } 100% { opacity: 0; } }
 .field-goal { animation: field-goal-fade 2.6s ease forwards; }
