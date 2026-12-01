@@ -9,6 +9,7 @@
 
 import type { DatabaseSync } from 'node:sqlite';
 import { runQuery, SCHEMA } from '@/lib/chat/leagueDb';
+import { fitHistory, withQueries } from '@/lib/chat/history';
 
 /** OpenRouter's chat endpoint (CHAT_API_URL points elsewhere: a local stand-in for testing) */
 export const OPENROUTER_URL = process.env.CHAT_API_URL || 'https://openrouter.ai/api/v1/chat/completions';
@@ -17,9 +18,7 @@ export const OPENROUTER_URL = process.env.CHAT_API_URL || 'https://openrouter.ai
 export const LIMITS = {
   /** Characters in a question */
   questionChars: 500,
-  /** Earlier messages sent along (the conversation so far), and characters in each */
-  history: 6,
-  historyChars: 2000,
+  // The conversation so far: lib/chat/history.ts (a size budget, with each answer's queries)
   /** Model calls: each one may run queries; the last must answer */
   rounds: 5,
   /** Queries the model may run in one call */
@@ -47,6 +46,8 @@ export const DAILY = {
 export interface ChatMessage {
   role: 'user' | 'assistant';
   content: string;
+  /** An earlier answer's queries (SQL only), sent so a follow-up can rerun or change them */
+  queries?: string[];
 }
 
 /** What the browser hears as the answer is worked out (one JSON object per line) */
@@ -100,14 +101,17 @@ export function resetDaily() {
 /** The question and the conversation so far, trimmed to the limits (null if there's no question) */
 export function cleanMessages(input: unknown): ChatMessage[] | null {
   if (!Array.isArray(input)) return null;
-  const msgs = input
+  const msgs: ChatMessage[] = input
     .filter((m): m is ChatMessage => !!m && (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string')
-    .map((m) => ({ role: m.role, content: m.content.trim() }))
-    .filter((m) => m.content);
+    .map((m) => ({
+      role: m.role,
+      content: m.content.trim(),
+      ...(m.role === 'assistant' && Array.isArray(m.queries) ? { queries: m.queries.filter((q): q is string => typeof q === 'string') } : {}),
+    }))
+    .filter((m) => m.content || m.queries?.length);
   const last = msgs[msgs.length - 1];
   if (!last || last.role !== 'user' || last.content.length > LIMITS.questionChars) return null;
-  const earlier = msgs.slice(0, -1).slice(-LIMITS.history).map((m) => ({ ...m, content: m.content.slice(0, LIMITS.historyChars) }));
-  return [...earlier, last];
+  return [...fitHistory(msgs.slice(0, -1)).kept, { role: 'user', content: last.content }];
 }
 
 export interface PromptContext {
@@ -236,7 +240,10 @@ export async function answer(opts: {
 }): Promise<string> {
   const { db, apiKey, model, emit } = opts;
   const doFetch = opts.fetchImpl ?? fetch;
-  const messages: ApiMessage[] = [{ role: 'system', content: systemPrompt(opts.context) }, ...opts.messages];
+  const messages: ApiMessage[] = [
+    { role: 'system', content: systemPrompt(opts.context) },
+    ...opts.messages.map((m) => ({ role: m.role, content: withQueries(m) }) as ApiMessage),
+  ];
   let spent = 0;
   let known = false;
   let final = '';

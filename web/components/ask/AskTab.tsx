@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import ChatMarkdown from '@/components/ui/ChatMarkdown';
 import { useMyTeam } from '@/hooks/useMyTeam';
 import type { AskEvent } from '@/lib/chat/ask';
+import { fitHistory, type HistoryMessage } from '@/lib/chat/history';
 import {
   deleteChat,
   getChat,
@@ -26,6 +27,20 @@ const SUGGESTIONS: Array<{ topic: string; questions: string[] }> = [
   { topic: 'Moves', questions: ['Highest winning FAAB bid?', 'Who has made the most trades?'] },
   { topic: 'Seasons', questions: ['Every champion, year by year', 'All-time records, best to worst'] },
 ];
+
+/** A chat's messages as they go to the model: answers with their queries (failed ones and errors left out) */
+function asHistory(messages: StoredMessage[]): { history: HistoryMessage[]; from: number } {
+  const eligible = messages.map((m, i) => ({ m, i })).filter(({ m }) => !m.error && m.content);
+  const history = eligible.map(({ m }) => ({
+    role: m.role,
+    content: m.content,
+    ...(m.role === 'assistant' ? { queries: (m.queries ?? []).filter((q) => !q.error).map((q) => q.sql) } : {}),
+  }));
+  // Where what the model still sees begins, in the chat's own messages
+  const { kept } = fitHistory(history);
+  const first = eligible[eligible.length - kept.length];
+  return { history, from: kept.length ? first.i : messages.length };
+}
 
 const when = (t: number) => {
   const mins = (Date.now() - t) / 60000;
@@ -211,7 +226,8 @@ function Conversation({ chat, onCreated, onBack, onDelete }: { chat: Chat | unde
     const q = question.trim();
     if (!q || busy) return;
     setDraft('');
-    const history = (chat?.messages ?? []).filter((m) => !m.error && m.content).map(({ role, content }) => ({ role, content }));
+    // Only what the model will see (the server keeps to the same budget whatever it's sent)
+    const history = fitHistory(asHistory(chat?.messages ?? []).history).kept;
     // A new chat is saved with its first question, named after it until the model's title comes
     let id = chat?.id;
     if (!id) {
@@ -271,6 +287,8 @@ function Conversation({ chat, onCreated, onBack, onDelete }: { chat: Chat | unde
 
   const messages = chat?.messages ?? [];
   const empty = !messages.length && !pending;
+  // Messages before this one aren't sent with the next question any more
+  const remembersFrom = asHistory(messages).from;
   return (
     <div className="flex min-h-[60dvh] flex-col">
       {/* The chat's name, with the way back on a phone */}
@@ -288,13 +306,22 @@ function Conversation({ chat, onCreated, onBack, onDelete }: { chat: Chat | unde
 
       <div className="flex-1 space-y-4" aria-live="polite">
         {empty && <Suggestions onAsk={ask} />}
-        {messages.map((m, i) =>
-          m.role === 'user' ? (
-            <div key={i} className="ml-auto w-fit max-w-[85%] rounded-2xl rounded-br-sm bg-[var(--info-bg)] px-3 py-2 text-sm text-[var(--foreground)]">{m.content}</div>
-          ) : (
-            <Answer key={i} m={m} />
-          )
-        )}
+        {messages.map((m, i) => (
+          <div key={i} className="space-y-4">
+            {i === remembersFrom && i > 0 && (
+              <p role="note" className="flex items-center gap-2 text-xs text-[var(--muted)]">
+                <span className="h-px flex-1 bg-[var(--border)]" aria-hidden />
+                <span className="max-w-[18rem] text-center">Ask only remembers your questions from here on. For something new, start a new chat.</span>
+                <span className="h-px flex-1 bg-[var(--border)]" aria-hidden />
+              </p>
+            )}
+            {m.role === 'user' ? (
+              <div className="ml-auto w-fit max-w-[85%] rounded-2xl rounded-br-sm bg-[var(--info-bg)] px-3 py-2 text-sm text-[var(--foreground)]">{m.content}</div>
+            ) : (
+              <Answer m={m} />
+            )}
+          </div>
+        ))}
         {pending && (
           <>
             <div className="ml-auto w-fit max-w-[85%] rounded-2xl rounded-br-sm bg-[var(--info-bg)] px-3 py-2 text-sm text-[var(--foreground)]">{pending.question}</div>
