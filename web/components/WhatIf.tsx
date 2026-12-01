@@ -95,6 +95,8 @@ export default function WhatIf({ data: loaded, teamStats }: WhatIfProps) {
   const weeks = useMemo(() => [...new Set(model?.remaining.map((g) => g.week) ?? [])].sort((a, b) => a - b), [model]);
   const [week, setWeek] = useState<number | null>(null);
   const [picks, setPicks] = useState<Record<number, number>>({});
+  // Below the picks: everyone's odds, or the standings the picks give (one at a time, to keep the card short)
+  const [view, setView] = useState<'odds' | 'standings'>('odds');
   const stats = new Map(teamStats.map((t) => [t.rosterId, t]));
   const name = (id: number) => stats.get(id)?.teamName ?? `Team ${id}`;
 
@@ -246,6 +248,21 @@ export default function WhatIf({ data: loaded, teamStats }: WhatIfProps) {
           })}
         </ul>
 
+        <span className="flex w-fit gap-0.5 rounded-full border border-[var(--border)] p-0.5 text-xs" role="group" aria-label="Show">
+          {(['odds', 'standings'] as const).map((v) => (
+            <button
+              key={v}
+              type="button"
+              onClick={() => setView(v)}
+              aria-pressed={view === v}
+              className={`rounded-full px-3 py-1 font-semibold ${view === v ? 'bg-[var(--info-bg)] text-[var(--info-text)]' : 'text-[var(--muted)] hover:text-[var(--foreground)]'}`}
+            >
+              {v === 'odds' ? 'Odds' : 'Standings'}
+            </button>
+          ))}
+        </span>
+
+        {view === 'odds' ? (
         <div className="overflow-x-auto">
           <table className="min-w-full text-sm">
             <thead>
@@ -298,14 +315,15 @@ export default function WhatIf({ data: loaded, teamStats }: WhatIfProps) {
             </tbody>
           </table>
         </div>
-
-        <WhatIfStandings
-          standings={standings}
-          hasDivisions={data.format.hasDivisions}
-          name={name}
-          me={me.rosterId}
-          picks={Object.keys(decided).length}
-        />
+        ) : (
+          <WhatIfStandings
+            standings={standings}
+            hasDivisions={data.format.hasDivisions}
+            name={name}
+            me={me.rosterId}
+            picks={Object.keys(decided).length}
+          />
+        )}
       </div>
     </SectionCard>
   );

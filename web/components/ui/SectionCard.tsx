@@ -12,6 +12,8 @@ interface SectionCardProps {
   /** An explanation, folded under "How this works" (footerOpen: always shown, for a legend) */
   footer?: ReactNode;
   footerOpen?: boolean;
+  /** An anchor for jump links (scrolls clear of a sticky bar above it) */
+  id?: string;
 }
 
 /**
@@ -36,11 +38,12 @@ export default function SectionCard({
   gradientType = 'primary',
   footer,
   footerOpen = false,
+  id,
 }: SectionCardProps) {
   const gradientClass = GRADIENT_STYLES[gradientType];
 
   return (
-    <div className="section-card bg-[var(--surface-elevated)] rounded-lg shadow-lg overflow-hidden border border-[var(--border)]">
+    <div id={id} className="section-card scroll-mt-16 bg-[var(--surface-elevated)] rounded-lg shadow-lg overflow-hidden border border-[var(--border)]">
       {/* Header */}
       <div className={`section-header bg-gradient-to-r ${gradientClass} px-4 py-3 sm:px-6 sm:py-4`} data-tone={gradientType}>
         <h2 className="text-xl font-bold text-white sm:text-2xl">{title}</h2>

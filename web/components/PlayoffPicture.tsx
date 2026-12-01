@@ -64,6 +64,8 @@ function OddsCell({ p, muted = false, className = '' }: { p: number; muted?: boo
 export default function PlayoffPicture({ teamStats }: PlayoffPictureProps) {
   // Which outcome the "this week: win / loss" column shows
   const [swingOutcome, setSwingOutcome] = useState<keyof OutcomeOdds>('playoffs');
+  // If the season ended now: the playoff bracket, or the toilet bowl (consolation) bracket
+  const [bracketView, setBracketView] = useState<'playoffs' | 'toilet'>('playoffs');
   const sort = useTableSort('playoffOdds');
   const cols = useColumnPicker('playoff-odds', ODDS_COLUMNS, sortKeys(sort.state));
   const me = useMyTeam();
@@ -347,8 +349,35 @@ export default function PlayoffPicture({ teamStats }: PlayoffPictureProps) {
 
   return (
     <div className="space-y-8">
+      {/* Jump to a section: on phones it stays at the top of the screen, since the tab is long */}
+      <nav
+        aria-label="Sections"
+        className="sticky top-0 z-30 -mx-4 -mb-4 flex gap-1.5 overflow-x-auto bg-[var(--background)]/90 px-4 py-2 backdrop-blur md:static md:mx-0 md:mb-0 md:bg-transparent md:px-0 md:py-0 md:backdrop-blur-none"
+      >
+        {[
+          ['playoffs-odds', 'Odds'],
+          ['playoffs-needs', 'Needs'],
+          ...(gameOdds ? [['playoffs-games', 'Games']] : []),
+          ['playoffs-whatif', 'What if'],
+          ['playoffs-bracket', 'Brackets'],
+          ['playoffs-history', 'Week by week'],
+        ].map(([id, label]) => (
+          <a
+            key={id}
+            href={`#${id}`}
+            onClick={(e) => {
+              e.preventDefault();
+              document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }}
+            className="shrink-0 whitespace-nowrap rounded-full border border-[var(--border)] bg-[var(--surface)] px-3 py-1 text-xs font-semibold text-[var(--muted)] hover:text-[var(--foreground)]"
+          >
+            {label}
+          </a>
+        ))}
+      </nav>
       {shownOdds && (
         <SectionCard
+          id="playoffs-odds"
           title="Playoff Odds"
           subtitle={`${shownOdds.sims.toLocaleString()} simulations of the remaining ${weeksLeft} week${weeksLeft === 1 ? '' : 's'} on the real schedule${
             liveOdds ? ` · week ${liveOdds.week} at live odds, as of ${new Date(liveOdds.fetchedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : ''
@@ -492,6 +521,7 @@ export default function PlayoffPicture({ teamStats }: PlayoffPictureProps) {
       )}
 
       <SectionCard
+        id="playoffs-needs"
         title="What Each Team Needs"
         subtitle={
           Object.values(scenarios).some((s) => s.exact)
@@ -578,49 +608,72 @@ export default function PlayoffPicture({ teamStats }: PlayoffPictureProps) {
         })()}
       </SectionCard>
 
-      {gameOdds && <GamesAhead gameOdds={gameOdds} liveWeek={liveOdds?.week ?? null} teams={data.teams} teamStats={teamStats} />}
-
-      <WhatIf data={data} teamStats={teamStats} />
-
-      <SectionCard
-        title="If the Season Ended Now"
-        subtitle={`Seeds after week ${data.lastScoredWeek}: division winners first, then wild cards; ties go to points for`}
-        gradientType="primary"
-      >
-        <div className="p-6 space-y-6">
-          <BracketBoard
-            columns={projectedColumns(data.bracket, ['Round 1', 'Semifinal', 'Final'], data.seeds.slice(0, 2), (id) =>
-              odds[id]
-                ? `${pct(odds[id].playoffs)} to make it${odds[id].champion != null ? ` · ${pct(odds[id].champion!)} title` : ''}`
-                : null
-            )}
-          />
-          {firstOut.length > 0 && (
-            <div className="text-sm text-[var(--muted)]">
-              <span className="font-medium text-[var(--foreground)]">First out:</span>{' '}
-              {firstOut.map((t) => `${name(t.rosterId)} (${record(t)}, ${t.pointsFor.toFixed(1)} pts)`).join(' · ')}
-            </div>
-          )}
+      {gameOdds && (
+        <div id="playoffs-games" className="scroll-mt-16">
+          <GamesAhead gameOdds={gameOdds} liveWeek={liveOdds?.week ?? null} teams={data.teams} teamStats={teamStats} />
         </div>
-      </SectionCard>
+      )}
 
-      {hasToilet && (
-        <SectionCard
-          title="Toilet Bowl If the Season Ended Now"
-          subtitle="The six teams out of the playoffs, worst record first (ties go to fewer points for). The lower score advances, and the final's loser loses the toilet bowl."
-          gradientType="warning"
-        >
-          <div className="p-6">
+      <div id="playoffs-whatif" className="scroll-mt-16">
+        <WhatIf data={data} teamStats={teamStats} />
+      </div>
+
+      {/* One card for both brackets: a switch between them saves a phone a screen of scrolling */}
+      <SectionCard
+        id="playoffs-bracket"
+        title="If the Season Ended Now"
+        subtitle={
+          bracketView === 'toilet' && hasToilet
+            ? 'The six teams out of the playoffs, worst record first (ties go to fewer points for). The lower score advances, and the final’s loser loses the toilet bowl.'
+            : `Seeds after week ${data.lastScoredWeek}: division winners first, then wild cards; ties go to points for`
+        }
+        gradientType={bracketView === 'toilet' && hasToilet ? 'warning' : 'primary'}
+      >
+        <div className="space-y-6 p-4 sm:p-6">
+          {hasToilet && (
+            <span className="flex w-fit gap-0.5 rounded-full border border-[var(--border)] p-0.5 text-xs" role="group" aria-label="Bracket">
+              {(['playoffs', 'toilet'] as const).map((v) => (
+                <button
+                  key={v}
+                  type="button"
+                  onClick={() => setBracketView(v)}
+                  aria-pressed={bracketView === v}
+                  className={`rounded-full px-3 py-1 font-semibold ${bracketView === v ? 'bg-[var(--info-bg)] text-[var(--info-text)]' : 'text-[var(--muted)] hover:text-[var(--foreground)]'}`}
+                >
+                  {v === 'playoffs' ? 'Playoffs' : 'Toilet bowl'}
+                </button>
+              ))}
+            </span>
+          )}
+          {bracketView === 'toilet' && hasToilet ? (
             <BracketBoard
               columns={projectedColumns(data.toiletBracket, ['Round 1', 'Semifinal', 'Last-place game'], data.toiletSeeds.slice(0, 2), (id) =>
                 odds[id]?.lastPlace != null ? `${pct(odds[id].lastPlace!)} to lose it` : null
               )}
             />
-          </div>
-        </SectionCard>
-      )}
+          ) : (
+            <>
+              <BracketBoard
+                columns={projectedColumns(data.bracket, ['Round 1', 'Semifinal', 'Final'], data.seeds.slice(0, 2), (id) =>
+                  odds[id]
+                    ? `${pct(odds[id].playoffs)} to make it${odds[id].champion != null ? ` · ${pct(odds[id].champion!)} title` : ''}`
+                    : null
+                )}
+              />
+              {firstOut.length > 0 && (
+                <div className="text-sm text-[var(--muted)]">
+                  <span className="font-medium text-[var(--foreground)]">First out:</span>{' '}
+                  {firstOut.map((t) => `${name(t.rosterId)} (${record(t)}, ${t.pointsFor.toFixed(1)} pts)`).join(' · ')}
+                </div>
+              )}
+            </>
+          )}
+        </div>
+      </SectionCard>
 
-      <OddsHistoryChart season={data.season} teamStats={teamStats} liveOdds={data.odds} lastScoredWeek={data.lastScoredWeek} />
+      <div id="playoffs-history" className="scroll-mt-16">
+        <OddsHistoryChart season={data.season} teamStats={teamStats} liveOdds={data.odds} lastScoredWeek={data.lastScoredWeek} />
+      </div>
     </div>
   );
 }
