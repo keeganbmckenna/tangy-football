@@ -552,7 +552,7 @@ export default function App() {
   );
 
   return (
-    <div className="min-h-screen bg-[var(--background)] text-[var(--foreground)]">
+    <div className={`${activeTab === 'ask' ? '' : 'min-h-screen'} bg-[var(--background)] text-[var(--foreground)]`}>
       <Chalkboard />
       {/* Header */}
       <header className="site-header relative bg-[var(--surface-elevated)] shadow-md border-b border-[var(--border)] md:sticky md:top-0 z-40">
@@ -581,19 +581,24 @@ export default function App() {
             </HomeLink>
             {/* On phones one row: the year speaks for itself, so its label is for screen readers only there */}
             <div className="mt-1 flex items-center justify-center gap-x-2 gap-y-2 text-sm text-[var(--muted)] sm:flex-wrap sm:gap-x-4 sm:text-base">
-              <span className="sr-only sm:not-sr-only">Season</span>
-              <select
-                aria-label="Season"
-                value={selectedSeason || leagueData?.league?.season || ''}
-                onChange={handleSeasonChange}
-                className="rounded-md border border-[var(--border)] bg-[var(--surface)] px-3 py-1 text-sm text-[var(--foreground)] shadow-sm focus:border-[var(--accent)] focus:outline-none focus:ring-1 focus:ring-[var(--accent)]"
-              >
-                {seasonOptions.map((season) => (
-                  <option key={season} value={season}>
-                    {season}
-                  </option>
-                ))}
-              </select>
+              {/* Ask covers every season: no season to pick there */}
+              {activeTab !== 'ask' && (
+                <>
+                  <span className="sr-only sm:not-sr-only">Season</span>
+                  <select
+                    aria-label="Season"
+                    value={selectedSeason || leagueData?.league?.season || ''}
+                    onChange={handleSeasonChange}
+                    className="rounded-md border border-[var(--border)] bg-[var(--surface)] px-3 py-1 text-sm text-[var(--foreground)] shadow-sm focus:border-[var(--accent)] focus:outline-none focus:ring-1 focus:ring-[var(--accent)]"
+                  >
+                    {seasonOptions.map((season) => (
+                      <option key={season} value={season}>
+                        {season}
+                      </option>
+                    ))}
+                  </select>
+                </>
+              )}
               <label className="flex items-center gap-2">
                 <span>You</span>
                 <select
@@ -661,7 +666,7 @@ export default function App() {
       {/* Main Content */}
       <MyTeamContext.Provider value={myTeam}>
       <ManagerLinkContext.Provider value={openManager}>
-      <main className="relative z-[1] max-w-7xl mx-auto px-2 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6 sm:space-y-8">
+      <main className={`relative z-[1] max-w-7xl mx-auto px-2 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6 sm:space-y-8 ${activeTab === 'ask' ? 'pb-0 sm:pb-0' : ''}`}>
         {loading ? (
           <div className="flex flex-col items-center py-24 text-[var(--muted)]">
             <FootballSpinner size="sm" />
@@ -681,7 +686,7 @@ export default function App() {
         ) : (
         <div key={activeTab} className={fadeTabs ? 'tab-fade space-y-8' : 'space-y-8'}>
         {/* Links to the tab's sections (it finds them itself, and shows on tabs with three or more) */}
-        <JumpBar />
+        {activeTab !== 'ask' && <JumpBar />}
         {/* Overview Tab */}
         {activeTab === 'overview' && askEnabled && (
           <AskIntro
@@ -947,8 +952,8 @@ export default function App() {
       </ManagerLinkContext.Provider>
       </MyTeamContext.Provider>
 
-      {/* Footer */}
-      <footer className="relative z-[1] bg-[var(--surface-elevated)] border-t border-[var(--border)] mt-12">
+      {/* Footer (not on Ask, which fills the screen) */}
+      <footer className={`relative z-[1] bg-[var(--surface-elevated)] border-t border-[var(--border)] mt-12 ${activeTab === 'ask' ? 'hidden' : ''}`}>
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 text-center text-[var(--muted)] text-sm">
           <p>
             Data from{' '}
