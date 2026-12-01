@@ -107,6 +107,9 @@ export default function PlayoffPicture({ teamStats }: PlayoffPictureProps) {
   const liveOdds = data.live ?? null;
   const shownOdds = liveOdds?.odds ?? data.odds;
   const gameOdds = liveOdds?.gameOdds ?? data.gameOdds;
+  // The scenarios as the week is played: its finished games count (the odds above update the same way)
+  const scenarios = liveOdds?.scenarios ?? data.scenarios;
+  const pointsRacesNow = liveOdds?.pointsRaces ?? data.pointsRaces;
   const odds = shownOdds?.teams ?? {};
   const ranked = [...data.teams].sort(
     (a, b) => (odds[b.rosterId]?.playoffs ?? 0) - (odds[a.rosterId]?.playoffs ?? 0) || (seedOf.get(a.rosterId) ?? 99) - (seedOf.get(b.rosterId) ?? 99)
@@ -119,7 +122,7 @@ export default function PlayoffPicture({ teamStats }: PlayoffPictureProps) {
   const nextWeek = data.lastScoredWeek + 1;
 
   const linesFor = (id: number): Line[] => {
-    const sc: TeamScenarios | undefined = data.scenarios[id];
+    const sc: TeamScenarios | undefined = scenarios[id];
     const o = odds[id];
     const lines: Line[] = [];
     if (!sc) return lines;
@@ -183,7 +186,7 @@ export default function PlayoffPicture({ teamStats }: PlayoffPictureProps) {
       lines.push({ tone: 'good', text: 'Win out and the division is theirs.' });
     }
 
-    for (const race of data.pointsRaces[id] ?? []) {
+    for (const race of pointsRacesNow[id] ?? []) {
       const gap = Math.abs(race.margin).toFixed(1);
       const what = race.kind === 'division' ? 'the division lead' : 'the last playoff spot';
       if (race.margin >= 0) {
@@ -265,7 +268,7 @@ export default function PlayoffPicture({ teamStats }: PlayoffPictureProps) {
   };
 
   const status = (id: number) => {
-    const sc = data.scenarios[id];
+    const sc = scenarios[id];
     if (sc?.clinchedDivision) return { label: 'Clinched division', tone: 'good' as Tone };
     if (sc?.clinchedPlayoffs) return { label: 'Clinched', tone: 'good' as Tone };
     if (sc?.eliminated) return { label: 'Eliminated', tone: 'bad' as Tone };
@@ -491,7 +494,7 @@ export default function PlayoffPicture({ teamStats }: PlayoffPictureProps) {
       <SectionCard
         title="What Each Team Needs"
         subtitle={
-          Object.values(data.scenarios).some((s) => s.exact)
+          Object.values(scenarios).some((s) => s.exact)
             ? `Every remaining result checked (${weeksLeft} week${weeksLeft === 1 ? '' : 's'} left)`
             : `Exact scenarios start with 3 weeks left; until then clinches and eliminations are only called when certain`
         }

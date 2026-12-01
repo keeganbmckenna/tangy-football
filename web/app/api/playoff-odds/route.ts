@@ -15,6 +15,7 @@ import {
   rankTau,
   liveGameFor,
   withinScenarios,
+  withFinishedLive,
   type PlayoffOddsResponse,
 } from '@/lib/analyze/playoffOdds';
 import { liveWeekOdds } from '@/lib/liveWeek';
@@ -23,7 +24,7 @@ import { weeklyWinProbability } from '@/lib/analyze/trade';
 export const dynamic = 'force-dynamic';
 
 // Bump when the model or response shape changes: cached results outlive deploys
-const CACHE_VERSION = 'v23'; // v23: odds never 0% / 100% against the exact scenarios
+const CACHE_VERSION = 'v24'; // v24: live scenarios count the week's finished games
 
 async function build(league: SleeperLeague): Promise<PlayoffOddsResponse> {
   const inputs = await loadOddsInputs(league);
@@ -101,10 +102,15 @@ async function withLive(league: SleeperLeague, base: PlayoffOddsResponse): Promi
       simulatePlayoffOdds(base.teams, model.remaining, base.format, model.meanByWeek, model.spread, 20000, 2026, base.playoffWeekStart, base.toiletBracket.length > 0, model.teamSpread, undefined, live.games),
     ['playoff-odds-live', CACHE_VERSION, league.league_id, String(live.week), live.fetchedAt]
   );
+  // The exact scenarios as the week is played: its finished games counted as results
+  const settled = withFinishedLive(base.teams, model.remaining, live.games, live.week);
+  const scenarios = playoffScenarios(settled.teams, settled.remaining, base.format);
   return {
     week: live.week,
     games: live.games,
-    odds: withinScenarios(await run(), base.scenarios),
+    odds: withinScenarios(await run(), scenarios),
+    scenarios,
+    pointsRaces: pointsRaces(settled.teams, base.format),
     gameOdds: base.gameOdds?.map((g) => {
       const l = g.week === live.week ? liveGameFor(live.games, g.week, g.a, g.b) : null;
       return l ? { ...g, aWins: l.aWins } : g;

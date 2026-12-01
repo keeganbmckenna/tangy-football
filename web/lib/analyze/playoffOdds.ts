@@ -987,6 +987,31 @@ export interface TeamScenarios {
   winOutTies: number[];
 }
 
+/**
+ * The standings and remaining schedule with the week being played's finished games counted (a live
+ * game whose odds are exactly 0 or 1 is over; its projected finals are the final scores), so the
+ * exact scenarios can follow the week as it's played. Games still going stay to play.
+ */
+export function withFinishedLive(teams: OddsTeam[], remaining: RemainingGame[], live: LiveGameOdds[], week: number): { teams: OddsTeam[]; remaining: RemainingGame[] } {
+  const after = new Map(teams.map((t) => [t.rosterId, { ...t }]));
+  const left: RemainingGame[] = [];
+  for (const g of remaining) {
+    const l = g.week === week ? liveGameFor(live, g.week, g.a, g.b) : null;
+    const a = after.get(g.a);
+    const b = after.get(g.b);
+    if (!l || !a || !b || (l.aWins !== 0 && l.aWins !== 1)) {
+      left.push(g);
+      continue;
+    }
+    const [w, lo] = l.aWins === 1 ? [a, b] : [b, a];
+    w.wins++;
+    lo.losses++;
+    a.pointsFor += l.aMean;
+    b.pointsFor += l.bMean;
+  }
+  return { teams: teams.map((t) => after.get(t.rosterId)!), remaining: left };
+}
+
 /** The smallest share odds are shown at while a team still has a way in (or out): reads "<0.1%" */
 export const STILL_POSSIBLE = 0.0001;
 
@@ -1232,6 +1257,9 @@ export interface PlayoffOddsResponse {
     games: LiveGameOdds[];
     odds: OddsResult;
     gameOdds: NonNullable<PlayoffOddsResponse['gameOdds']> | null;
+    /** The exact scenarios and points races with the week's finished games counted (withFinishedLive) */
+    scenarios?: Record<number, TeamScenarios>;
+    pointsRaces?: Record<number, PointsRace[]>;
     fetchedAt: string;
   } | null;
   /** Power rankings from the fitted model (strengthRanks); null without projections */
