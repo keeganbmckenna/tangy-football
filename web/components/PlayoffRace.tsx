@@ -12,6 +12,47 @@ import { ManagerLink } from '@/hooks/useManagerLink';
 import { useColumnPicker, type ColumnPicker, type PickableColumn } from '@/hooks/useColumnPicker';
 import ColumnChips from './ui/ColumnChips';
 import { formatOdds } from '@/lib/analyze/playoffOdds';
+import type { Clinch, Clinches } from '@/hooks/useClinches';
+
+/** The standings' marks, in the order they show: a bye and the division each also mean a playoff spot */
+const MARKS = [
+  { key: 'bye', icon: '⏭️', now: 'Clinched a first-round bye', final: 'First-round bye' },
+  { key: 'division', icon: '👑', now: 'Clinched the division', final: 'Won the division' },
+  { key: 'playoffs', icon: '🎟️', now: 'Clinched a playoff spot', final: 'Made the playoffs' },
+] as const;
+
+/** A team's marks: its bye and division, or its playoff spot when it has neither (that one says the rest) */
+function marksFor(c: Clinch | undefined) {
+  if (!c) return [];
+  const shown = MARKS.filter((m) => m.key !== 'playoffs' && c[m.key]);
+  return shown.length ? shown : c.playoffs ? MARKS.filter((m) => m.key === 'playoffs') : [];
+}
+
+function ClinchMarks({ clinch, final }: { clinch?: Clinch; final: boolean }) {
+  const marks = marksFor(clinch);
+  if (!marks.length) return null;
+  return (
+    <span className="ml-1.5 inline-flex gap-0.5 whitespace-nowrap align-[-0.05em] text-[0.8rem] leading-none">
+      {marks.map((m) => (
+        <span key={m.key} title={final ? m.final : m.now} role="img" aria-label={final ? m.final : m.now}>{m.icon}</span>
+      ))}
+    </span>
+  );
+}
+
+/** What the marks mean, listing only those shown */
+function ClinchKey({ clinches }: { clinches: Clinches }) {
+  const shown = new Set([...clinches.byTeam.values()].flatMap((c) => marksFor(c).map((m) => m.key)));
+  if (!shown.size) return null;
+  return (
+    <p className="flex flex-wrap gap-x-4 gap-y-1 px-1 text-xs text-[var(--muted)]">
+      {MARKS.filter((m) => shown.has(m.key)).map((m) => (
+        <span key={m.key} className="whitespace-nowrap"><span aria-hidden>{m.icon}</span> {clinches.final ? m.final : m.now}</span>
+      ))}
+      {!clinches.final && <span>Clinched: certain however the remaining games and points go</span>}
+    </p>
+  );
+}
 
 /** Columns a phone can add to the division cards (wider screens show them from their own width) */
 const ODDS_COLUMN: PickableColumn = { key: 'odds', label: 'Odds' };
@@ -48,6 +89,8 @@ interface PlayoffRaceProps {
   divisionAvatars?: Record<number, string>;
   /** Playoff odds by roster ID for the division cards' odds column (null while loading); omit for none */
   playoffOdds?: Record<number, number> | null;
+  /** Playoff spots, divisions and byes clinched (or, after the season, got) */
+  clinches?: Clinches | null;
 }
 
 interface TeamRowProps {
@@ -64,6 +107,7 @@ interface TeamRowProps {
   isInPlayoffs?: boolean;
   showCutoffLine?: boolean;
   annotation?: StandingAnnotation;
+  clinches?: Clinches | null;
 }
 
 /** A header that's shorter on phones */
@@ -103,6 +147,7 @@ function TeamRow({
   isInPlayoffs = false,
   showCutoffLine = false,
   annotation,
+  clinches,
 }: TeamRowProps) {
   const me = useMyTeam();
   /** Whether this table offers a column (the overall standings have no division record) */
@@ -119,7 +164,6 @@ function TeamRow({
       >
         <td className="whitespace-nowrap px-3 py-3 text-sm text-[var(--foreground)] sm:px-4">
           {rank}
-          {isLeader && <span className="ml-1">🥇</span>}
         </td>
         <td className="px-3 py-3 sm:px-4">
           <div className="flex items-center gap-3">
@@ -130,6 +174,7 @@ function TeamRow({
             <div>
               <div className="text-sm font-medium text-[var(--foreground)]">
                 {team.teamName}
+                {clinches && <ClinchMarks clinch={clinches.byTeam.get(team.rosterId)} final={clinches.final} />}
               </div>
               <div className="max-w-[7rem] truncate text-xs text-[var(--muted)] sm:max-w-none" title={team.username}><ManagerLink username={team.username} /></div>
               {/* The division column is hidden on phones */}
@@ -230,8 +275,10 @@ function DivisionCard({
   avatar,
   cols,
   odds,
+  clinches,
 }: {
   division: DivisionStanding;
+  clinches?: Clinches | null;
   annotations?: Map<number, StandingAnnotation>;
   avatar?: string;
   cols: ColumnPicker;
@@ -278,6 +325,7 @@ function DivisionCard({
                 cols={cols}
                 odds={odds === undefined ? undefined : odds === null ? null : (odds[team.rosterId] ?? 0)}
                 annotation={annotations?.get(team.rosterId)}
+                clinches={clinches}
               />
             ))}
           </tbody>
@@ -292,9 +340,11 @@ function OverallStandingsCard({
   playoffTeams,
   annotations,
   odds,
+  clinches,
 }: {
   standings: TeamStats[];
   playoffTeams: number;
+  clinches?: Clinches | null;
   annotations?: Map<number, StandingAnnotation>;
   /** Each team's playoff odds by roster ID (null while loading); undefined: no odds column */
   odds?: Record<number, number> | null;
@@ -348,12 +398,12 @@ function OverallStandingsCard({
                 rank={team.standing}
                 gamesBack={getGamesBack(team)}
                 pointsBack={cutoffTeam ? team.totalPoints - cutoffTeam.totalPoints : 0}
-                isLeader={team.standing === 1}
                 isInPlayoffs={hasCutoff && team.standing <= playoffTeams}
                 showCutoffLine={hasCutoff && index === cutoffIndex}
                 cols={cols}
                 odds={odds === undefined ? undefined : odds === null ? null : (odds[team.rosterId] ?? 0)}
                 annotation={annotations?.get(team.rosterId)}
+                clinches={clinches}
               />
             ))}
           </tbody>
@@ -366,9 +416,11 @@ function OverallStandingsCard({
 function WildCardCard({
   wildCard,
   annotations,
+  clinches,
 }: {
   wildCard: WildCardStanding[];
   annotations?: Map<number, StandingAnnotation>;
+  clinches?: Clinches | null;
 }) {
   const lastInPoints = wildCard.filter(wc => wc.isIn).slice(-1)[0]?.team.totalPoints || 0;
   return (
@@ -412,6 +464,7 @@ function WildCardCard({
                   isInPlayoffs={standing.isIn}
                   showCutoffLine={isLastIn}
                   annotation={annotations?.get(standing.team.rosterId)}
+                  clinches={clinches}
                 />
               );
             })}
@@ -422,7 +475,7 @@ function WildCardCard({
   );
 }
 
-export default function PlayoffRace({ divisions, wildCard, standings, playoffTeams, annotations, divisionAvatars, playoffOdds }: PlayoffRaceProps) {
+export default function PlayoffRace({ divisions, wildCard, standings, playoffTeams, annotations, divisionAvatars, playoffOdds, clinches }: PlayoffRaceProps) {
   // One picker for every division card, so adding a column on a phone adds it to all of them
   const divisionCols = useColumnPicker(
     'division-standings',
@@ -438,17 +491,18 @@ export default function PlayoffRace({ divisions, wildCard, standings, playoffTea
             <ColumnChips picker={divisionCols} />
           </div>
           {divisions.map((division) => (
-            <DivisionCard key={division.division} division={division} annotations={annotations} avatar={divisionAvatars?.[division.division]} cols={divisionCols} odds={playoffOdds} />
+            <DivisionCard key={division.division} division={division} annotations={annotations} avatar={divisionAvatars?.[division.division]} cols={divisionCols} odds={playoffOdds} clinches={clinches} />
           ))}
         </div>
       ) : (
-        <OverallStandingsCard standings={standings} playoffTeams={playoffTeams} annotations={annotations} odds={playoffOdds} />
+        <OverallStandingsCard standings={standings} playoffTeams={playoffTeams} annotations={annotations} odds={playoffOdds} clinches={clinches} />
       )}
 
       {/* Wild Card Race */}
       {wildCard.length > 0 && (
-        <WildCardCard wildCard={wildCard} annotations={annotations} />
+        <WildCardCard wildCard={wildCard} annotations={annotations} clinches={clinches} />
       )}
+      {clinches && <ClinchKey clinches={clinches} />}
     </div>
   );
 }

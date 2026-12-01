@@ -27,7 +27,7 @@ import type { PlayoffRun } from '@/lib/analyze/playoffRun';
 export const dynamic = 'force-dynamic';
 
 // Bump when the model or response shape changes: cached results outlive deploys
-const CACHE_VERSION = 'v26'; // v26: win/loss splits within the exact scenarios
+const CACHE_VERSION = 'v27'; // v27: exact bye clinches
 
 type Built = PlayoffOddsResponse & { runBase: PlayoffRunBase | null };
 

@@ -976,6 +976,8 @@ export interface TeamScenarios {
   eliminated: boolean;
   clinchedDivision: boolean;
   eliminatedFromDivision: boolean;
+  /** A first-round bye whatever else happens (a top seed: format.byes); false when not checked exactly */
+  clinchedBye?: boolean;
   /** Winning every remaining game guarantees a spot (exact mode only) */
   winOutAndIn: boolean | null;
   /** Winning out leaves it to points for at worst (exact mode only) */
@@ -1100,6 +1102,8 @@ export function playoffScenarios(teams: OddsTeam[], remaining: RemainingGame[], 
     // Status bit flags: 1 = in, 2 = out, 4 = depends on points
     const IN = 1, OUT = 2, PTS = 4;
     const pFlags = new Uint8Array(T), dFlags = new Uint8Array(T);
+    // Out of a bye in some outcome (ties on record going against it)
+    const byeMissed = new Uint8Array(T);
     const winOutP = new Uint8Array(T), winOutD = new Uint8Array(T);
     const help = new Uint8Array(T * G * 2); // [x][game][a won? 0 : 1]
     const ties = new Uint8Array(T * T); // [x][j]: level on record in a win-out outcome decided by points
@@ -1141,6 +1145,28 @@ export function playoffScenarios(teams: OddsTeam[], remaining: RemainingGame[], 
       if (format.hasDivisions) for (let d = 0; d < 64; d++) if (aheadCount[d] > 0) nonWinners--;
       return [nonWinners < wildCards, false];
     };
+    /**
+     * Its seed with every tie on record going against it: division winners are seeded first
+     * (by record), the wild cards after them
+     */
+    const worstSeed = (x: number): number => {
+      const xr = rec[x];
+      aheadCount.fill(0);
+      let ahead = 0;
+      let wonDiv = format.hasDivisions;
+      for (let j = 0; j < T; j++) {
+        if (j === x || rec[j] < xr) continue;
+        ahead++;
+        if (format.hasDivisions) {
+          aheadCount[divArr[j]]++;
+          if (divArr[j] === divArr[x]) wonDiv = false;
+        }
+      }
+      if (!format.hasDivisions) return 1 + ahead;
+      let winnersAhead = 0;
+      for (let d = 0; d < 64; d++) if (d !== divArr[x] && aheadCount[d] > 0) winnersAhead++;
+      return wonDiv ? 1 + winnersAhead : divisions + 1 + ahead - winnersAhead - 1;
+    };
     const total = 1 << G;
     for (let mask = 0; mask < total; mask++) {
       for (let j = 0; j < T; j++) rec[j] = baseArr[j];
@@ -1151,6 +1177,7 @@ export function playoffScenarios(teams: OddsTeam[], remaining: RemainingGame[], 
         const p = wIn ? IN : bIn ? PTS : OUT;
         const d = !format.hasDivisions ? OUT : wDiv ? IN : bDiv ? PTS : OUT;
         pFlags[x] |= p; dFlags[x] |= d;
+        if (format.byes > 0 && !byeMissed[x] && worstSeed(x) > format.byes) byeMissed[x] = 1;
         // How many of its games x won (its side's bit), and whether it won its next one
         let k = 0;
         for (const i of gamesOf[x]) if (!!(mask & (1 << i)) === !!(sideAMask[x] & (1 << i))) k++;
@@ -1189,6 +1216,7 @@ export function playoffScenarios(teams: OddsTeam[], remaining: RemainingGame[], 
         eliminated: pFlags[x] === OUT,
         clinchedDivision: format.hasDivisions && dFlags[x] === IN,
         eliminatedFromDivision: format.hasDivisions && dFlags[x] === OUT,
+        clinchedBye: format.byes > 0 && !byeMissed[x],
         winOutAndIn,
         winOutPointsAtWorst: !winOutAndIn && (winOutP[x] & OUT) === 0,
         winOutAndDivision: format.hasDivisions ? winOutD[x] === IN : null,

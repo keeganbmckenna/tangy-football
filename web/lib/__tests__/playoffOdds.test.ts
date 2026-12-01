@@ -663,3 +663,33 @@ describe('withinBranchScenarios', () => {
     expect(out.teams[1].ifWin!.playoffs).toBe(1);
   });
 });
+
+describe('playoffScenarios: a clinched bye', () => {
+  // Checked against a brute force: in a bye in every outcome even with x losing every tie on points
+  const rng = (seed: number) => () => ((seed = (seed * 1103515245 + 12345) % 2 ** 31) / 2 ** 31);
+  it('matches a brute force on random leagues, with and without divisions', () => {
+    const rand = rng(11);
+    let clinches = 0;
+    for (let trial = 0; trial < 60; trial++) {
+      const hasDivisions = trial % 2 === 0;
+      const teams = Array.from({ length: 6 }, (_, i) => team(i + 1, hasDivisions ? (i % 2) + 1 : 0, Math.floor(rand() * 8), 0, 1000 + i));
+      const remaining: RemainingGame[] = [
+        { week: 13, a: 1, b: 2 }, { week: 13, a: 3, b: 4 }, { week: 13, a: 5, b: 6 },
+        { week: 14, a: 1, b: 4 }, { week: 14, a: 3, b: 6 }, { week: 14, a: 5, b: 2 },
+      ];
+      const format: PlayoffFormat = { playoffTeams: 4, hasDivisions, byes: 2 };
+      const sc = playoffScenarios(teams, remaining, format);
+      for (const x of teams) {
+        let always = true;
+        for (let mask = 0; mask < 1 << remaining.length && always; mask++) {
+          const after = teams.map((t) => ({ ...t, pointsFor: t.rosterId === x.rosterId ? 0 : t.pointsFor }));
+          remaining.forEach((g, i) => after.find((t) => t.rosterId === (mask & (1 << i) ? g.a : g.b))!.wins++);
+          if (seedTeams(after, format).seeds.indexOf(x.rosterId) >= format.byes || !seedTeams(after, format).seeds.includes(x.rosterId)) always = false;
+        }
+        expect(sc[x.rosterId].clinchedBye).toBe(always);
+        if (always) clinches++;
+      }
+    }
+    expect(clinches).toBeGreaterThan(5);
+  });
+});
