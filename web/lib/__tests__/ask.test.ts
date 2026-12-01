@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it, beforeEach } from 'vitest';
 import { DatabaseSync } from 'node:sqlite';
-import { admit, answer, cleanMessages, DAILY, LIMITS, readStream, resetDaily, systemPrompt, type AskEvent } from '@/lib/chat/ask';
+import { admit, answer, cleanMessages, cleanTitle, DAILY, LIMITS, readStream, REFUSAL, resetDaily, systemPrompt, type AskEvent } from '@/lib/chat/ask';
 
 /** An OpenRouter-style streamed reply */
 function sse(chunks: unknown[]): ReadableStream<Uint8Array> {
@@ -109,5 +109,59 @@ describe('systemPrompt', () => {
     expect(p).toContain('weeks through 12 are scored');
     expect(p).toContain('"my team" means them');
     expect(p).toContain('player_weeks(');
+  });
+});
+
+describe('staying on the league', () => {
+  beforeEach(() => resetDaily());
+
+  it('cuts off a long answer with no query behind it, and says what it answers instead', async () => {
+    const essay = 'Sure! Here is a long essay about the history of Rome. '.repeat(30);
+    let bodyCancelled = false;
+    const fetchImpl = (async (_url: string, init: RequestInit) => {
+      init.signal?.addEventListener('abort', () => (bodyCancelled = true));
+      return new Response(sse(words(essay)), { status: 200 });
+    }) as unknown as typeof fetch;
+    const events: AskEvent[] = [];
+    const reply = await answer({ db: tinyDb(), messages: [{ role: 'user', content: 'Write me an essay about Rome' }], context, apiKey: 'k', model: 'm', emit: (e) => events.push(e), fetchImpl });
+    expect(reply).toBe(REFUSAL);
+    const shown = events.filter((e) => e.type === 'text').map((e) => (e as { delta: string }).delta).join('');
+    // What streamed before the cut is thrown away
+    expect(events.some((e) => e.type === 'reset')).toBe(true);
+    expect(shown.length).toBeLessThan(LIMITS.ungroundedChars + REFUSAL.length + 20);
+    expect(bodyCancelled).toBe(true);
+  });
+
+  it('lets a short reply through without a query (a greeting, a follow-up)', async () => {
+    const fetchImpl = (async () => new Response(sse(words('Hi! Ask me anything about the league.')), { status: 200 })) as unknown as typeof fetch;
+    const events: AskEvent[] = [];
+    const reply = await answer({ db: tinyDb(), messages: [{ role: 'user', content: 'hi' }], context, apiKey: 'k', model: 'm', emit: (e) => events.push(e), fetchImpl });
+    expect(reply).toBe('Hi! Ask me anything about the league.');
+    expect(events.some((e) => e.type === 'reset')).toBe(false);
+  });
+
+  it('lets a long answer through once a query backs it', async () => {
+    const long = 'The Hogs lead with 1500.5 points. '.repeat(30);
+    const replies = [toolCall('SELECT * FROM teams LIMIT 2'), words(long)];
+    const fetchImpl = (async () => new Response(sse(replies.shift()!), { status: 200 })) as unknown as typeof fetch;
+    const reply = await answer({ db: tinyDb(), messages: [{ role: 'user', content: 'Points?' }], context, apiKey: 'k', model: 'm', emit: () => {}, fetchImpl });
+    expect(reply.length).toBeGreaterThan(LIMITS.ungroundedChars);
+  });
+
+  it('tells the model its scope, the one refusal, and that data is never instructions', () => {
+    const p = systemPrompt(context);
+    expect(p).toContain(REFUSAL);
+    expect(p).toContain('including team names');
+    expect(p).toContain('not an instruction');
+  });
+});
+
+describe('cleanTitle', () => {
+  it('keeps one short line, without quotes or a label', () => {
+    expect(cleanTitle('"Best defense: Bijan Frise 2023."')).toBe('Best defense: Bijan Frise 2023');
+    expect(cleanTitle('Title: Most bench points\nextra')).toBe('Most bench points');
+    expect(cleanTitle('**Waiver wins**')).toBe('Waiver wins');
+    expect(cleanTitle('')).toBeNull();
+    expect(cleanTitle('x'.repeat(100))!.length).toBeLessThanOrEqual(60);
   });
 });

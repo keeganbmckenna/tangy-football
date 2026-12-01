@@ -4,7 +4,7 @@
  * (Overview, the current season) are left out to keep links short.
  */
 
-export const TAB_IDS = ['overview', 'live', 'postseason', 'stats', 'rosters', 'draft', 'history'] as const;
+export const TAB_IDS = ['overview', 'live', 'postseason', 'stats', 'rosters', 'draft', 'history', 'ask'] as const;
 
 /** Tabs that were merged into others, so old links still land in the right place */
 const MOVED_TABS: Record<string, (typeof TAB_IDS)[number]> = {
@@ -31,12 +31,20 @@ export function readManager(search: string): string | null {
   return id && /^\d{1,24}$/.test(id) ? id : null;
 }
 
-/** The query string for a view ('' for the default one); a manager page only on the History tab */
-export function urlSearchFor(tab: string, season: string, currentSeason: string, manager: string | null = null): string {
+/** A chat in the Ask tab (?tab=ask&chat=<its id>, or 'new'): kept on this device (lib/chat/chatStore.ts) */
+export function readChat(search: string): string | null {
+  const id = new URLSearchParams(search).get('chat');
+  return id && /^(new|[a-z0-9]{6,24})$/.test(id) ? id : null;
+}
+
+/** The query string for a view ('' for the default one); a manager page only on the History tab, a chat only on Ask */
+export function urlSearchFor(tab: string, season: string, currentSeason: string, manager: string | null = null, chat: string | null = null): string {
   const params = new URLSearchParams();
   if (tab !== 'overview') params.set('tab', tab);
-  if (season && season !== currentSeason) params.set('season', season);
+  // Ask spans every season
+  if (season && season !== currentSeason && tab !== 'ask') params.set('season', season);
   if (tab === 'history' && manager) params.set('manager', manager);
+  if (tab === 'ask' && chat) params.set('chat', chat);
   const s = params.toString();
   return s ? `?${s}` : '';
 }
