@@ -19,29 +19,18 @@ const MARKS = [
   { key: 'bye', icon: '⏭️', now: 'Clinched a first-round bye', final: 'First-round bye' },
   { key: 'division', icon: '👑', now: 'Clinched the division', final: 'Won the division' },
   { key: 'playoffs', icon: '🎟️', now: 'Clinched a playoff spot', final: 'Made the playoffs' },
+  { key: 'eliminated', icon: '❌', now: 'Eliminated from the playoffs', final: 'Eliminated from the playoffs' },
 ] as const;
 
 /** A team's marks: its bye and division, or its playoff spot when it has neither (that one says the rest) */
 function marksFor(c: Clinch | undefined) {
   if (!c) return [];
-  const shown = MARKS.filter((m) => m.key !== 'playoffs' && c[m.key]);
+  if (c.eliminated) return MARKS.filter((m) => m.key === 'eliminated');
+  const shown = MARKS.filter((m) => (m.key === 'bye' || m.key === 'division') && c[m.key]);
   return shown.length ? shown : c.playoffs ? MARKS.filter((m) => m.key === 'playoffs') : [];
 }
 
-/** Out of the playoff race: a quiet tag, not an icon, so it doesn't compete with the clinches */
-function OutTag() {
-  return (
-    <span
-      title="Eliminated from the playoffs"
-      className="ml-1.5 inline-block rounded border border-[var(--border)] px-1 align-[0.1em] text-[10px] font-semibold uppercase leading-[1.1rem] tracking-wide text-[var(--muted)]"
-    >
-      out<span className="sr-only"> of the playoffs</span>
-    </span>
-  );
-}
-
 function ClinchMarks({ clinch, final }: { clinch?: Clinch; final: boolean }) {
-  if (clinch?.eliminated) return <OutTag />;
   const marks = marksFor(clinch);
   if (!marks.length) return null;
   return (
@@ -56,19 +45,13 @@ function ClinchMarks({ clinch, final }: { clinch?: Clinch; final: boolean }) {
 /** What the marks mean, listing only those shown */
 function ClinchKey({ clinches }: { clinches: Clinches }) {
   const shown = new Set([...clinches.byTeam.values()].flatMap((c) => marksFor(c).map((m) => m.key)));
-  const anyOut = [...clinches.byTeam.values()].some((c) => c.eliminated);
-  if (!shown.size && !anyOut) return null;
+  if (!shown.size) return null;
   return (
     <p className="flex flex-wrap gap-x-4 gap-y-1 px-1 text-xs text-[var(--muted)]">
       {MARKS.filter((m) => shown.has(m.key)).map((m) => (
         <span key={m.key} className="whitespace-nowrap"><span aria-hidden>{m.icon}</span> {clinches.final ? m.final : m.now}</span>
       ))}
-      {anyOut && (
-        <span className="whitespace-nowrap">
-          <span aria-hidden className="rounded border border-[var(--border)] px-1 text-[10px] font-semibold uppercase tracking-wide">out</span> Eliminated from the playoffs
-        </span>
-      )}
-      {!clinches.final && <span>Clinched and out are certain, however the remaining games and points go</span>}
+      {!clinches.final && <span>Clinched and eliminated are certain, however the remaining games and points go</span>}
     </p>
   );
 }
