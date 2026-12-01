@@ -34,7 +34,7 @@ export function readManager(search: string): string | null {
 /** A chat in the Ask tab (?tab=ask&chat=<its id>, or 'new'): kept on this device (lib/chat/chatStore.ts) */
 export function readChat(search: string): string | null {
   const id = new URLSearchParams(search).get('chat');
-  return id && /^(new|[a-z0-9]{6,24})$/.test(id) ? id : null;
+  return id && /^(new|list|[a-z0-9]{6,24})$/.test(id) ? id : null;
 }
 
 /** The query string for a view ('' for the default one); a manager page only on the History tab, a chat only on Ask */

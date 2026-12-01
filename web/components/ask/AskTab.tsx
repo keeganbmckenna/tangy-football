@@ -194,12 +194,13 @@ function Suggestions({ onAsk }: { onAsk: (q: string) => void }) {
         <p className="text-sm text-[var(--muted)]">Every Sleeper season week by week (2022 on), every NFL player under our scoring, trades, waivers, drafts, and the years before.</p>
       </div>
       <div className="grid gap-3 sm:grid-cols-2">
-        {groups.map((g) => (
+        {groups.map((g, gi) => (
           <div key={g.topic}>
             <h3 className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-[var(--muted)]">{g.topic}</h3>
             <div className="flex flex-col gap-1.5">
-              {g.questions.map((q) => (
-                <button key={q} type="button" onClick={() => onAsk(q)} className="rounded-lg border border-[var(--border)] px-3 py-2 text-left text-sm text-[var(--foreground)] hover:bg-[var(--hover)]">
+              {g.questions.map((q, qi) => (
+                // On a phone: both of the first group's, one of each other's (they fit above the question box)
+                <button key={q} type="button" onClick={() => onAsk(q)} className={`${gi > 0 && qi > 0 ? 'hidden md:block' : ''} rounded-lg border border-[var(--border)] px-3 py-2 text-left text-sm text-[var(--foreground)] hover:bg-[var(--hover)]`}>
                   {q}
                 </button>
               ))}
@@ -272,7 +273,7 @@ function Answer({ m, pending, question, status }: { m: StoredMessage; pending?: 
 }
 
 /** One chat: its messages, the answer being written, and the question box (kept at the bottom of the screen) */
-function Conversation({ chat, onCreated, onBack, onDelete }: { chat: Chat | undefined; onCreated: (id: string) => void; onBack: () => void; onDelete: (id: string) => void }) {
+function Conversation({ chat, chatCount, onCreated, onChats, onNew, onDelete }: { chat: Chat | undefined; chatCount: number; onCreated: (id: string) => void; onChats: () => void; onNew: () => void; onDelete: (id: string) => void }) {
   const me = useMyTeam();
   const [draft, setDraft] = useState('');
   const [pending, setPending] = useState<{ question: string; answer: StoredMessage } | null>(null);
@@ -363,22 +364,33 @@ function Conversation({ chat, onCreated, onBack, onDelete }: { chat: Chat | unde
   // Messages before this one aren't sent with the next question any more
   const remembersFrom = asHistory(messages).from;
   return (
-    <div className="flex min-h-[60dvh] flex-col">
-      {/* The chat's name, with the way back on a phone */}
-      <div className="mb-3 flex items-center gap-2 border-b border-[var(--border)] pb-2">
-        <button type="button" onClick={onBack} className="-ml-1 rounded-md px-2 py-1 text-sm text-[var(--muted)] hover:bg-[var(--hover)] md:hidden" aria-label="Back to chats">
-          ‹ Chats
+    <div className="flex h-full min-h-0 flex-col">
+      {/* On a phone: your chats and a new one either side of the chat's name (wider, the list is beside it) */}
+      <div className="mb-3 flex shrink-0 items-center gap-2 border-b border-[var(--border)] pb-2">
+        <button type="button" onClick={onChats} className="-ml-1 shrink-0 rounded-md px-2 py-1.5 text-sm font-medium text-[var(--foreground)] hover:bg-[var(--hover)] md:hidden" aria-label={`Your chats (${chatCount})`}>
+          <span aria-hidden>☰ </span>Chats{chatCount ? ` (${chatCount})` : ''}
         </button>
         {chat && renaming ? (
           <RenameField chat={chat} onDone={() => setRenaming(false)} />
         ) : (
-          <h2 className="min-w-0 flex-1 truncate text-base font-semibold text-[var(--foreground)]">{chat?.title ?? 'New chat'}</h2>
+          <h2 className={`min-w-0 flex-1 truncate text-base font-semibold text-[var(--foreground)] ${chat ? '' : 'invisible md:visible'}`}>{chat?.title ?? 'New chat'}</h2>
         )}
         {chat && !renaming && <ChatMenu label={chat.title} onRename={() => setRenaming(true)} onDelete={() => onDelete(chat.id)} />}
+        {(chat || pending) && (
+          <button type="button" onClick={onNew} className="-mr-1 shrink-0 rounded-md px-2 py-1.5 text-sm font-medium text-[var(--foreground)] hover:bg-[var(--hover)] md:hidden" aria-label="New chat">
+            <span aria-hidden>＋ </span>New
+          </button>
+        )}
       </div>
 
-      <div className="flex-1 space-y-4" aria-live="polite">
-        {empty && <Suggestions onAsk={ask} />}
+      {/* Only the messages scroll; the chat's name and the question box stay put */}
+      <div className="-mx-2 flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain px-2" aria-live="polite">
+        {/* A new chat: its suggestions just above the question box */}
+        {empty && (
+          <div className="mt-auto">
+            <Suggestions onAsk={ask} />
+          </div>
+        )}
         {messages.map((m, i) => (
           <div key={i} className="space-y-4">
             {i === remembersFrom && i > 0 && (
@@ -405,7 +417,7 @@ function Conversation({ chat, onCreated, onBack, onDelete }: { chat: Chat | unde
       </div>
 
       <form
-        className="sticky bottom-0 -mx-2 mt-4 flex items-end gap-2 border-t border-[var(--border)] bg-[var(--background)] px-2 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:mx-0 sm:px-0"
+        className="-mx-2 mt-3 flex shrink-0 items-end gap-2 border-t border-[var(--border)] px-2 pt-3 sm:mx-0 sm:px-0"
         onSubmit={(e) => {
           e.preventDefault();
           ask(draft);
@@ -430,17 +442,36 @@ function Conversation({ chat, onCreated, onBack, onDelete }: { chat: Chat | unde
           Ask
         </button>
       </form>
-      <p className="mt-1 text-[10px] text-[var(--muted)]">Answers come from an AI reading the league&apos;s data and can be wrong. Check the searches under each answer.</p>
+      <p className="mt-1 shrink-0 pb-[env(safe-area-inset-bottom)] text-[10px] text-[var(--muted)]">Answers come from an AI reading the league&apos;s data and can be wrong. Check the searches under each answer.</p>
     </div>
   );
 }
 
 /**
- * The Ask tab: your chats about the league, saved on this device. On a phone the list or one chat
- * at a time (chat 'new' for a new one); wider, the list beside the open chat.
+ * The Ask tab: your chats about the league, saved on this device. On a phone it opens on a new chat,
+ * ready to type, with your chats behind a button (chat=list, so back returns to the chat); wider,
+ * the list beside the open chat.
  */
 export default function AskTab({ chatId, onChat }: { chatId: string | null; onChat: (id: string | null, replace?: boolean) => void }) {
   const chats = useChats();
+  // The tab fills the screen below the site's header and only the chat scrolls, not the page
+  const rootRef = useRef<HTMLDivElement>(null);
+  const [height, setHeight] = useState<number | null>(null);
+  useEffect(() => {
+    window.scrollTo(0, 0);
+    const fit = () => {
+      const el = rootRef.current;
+      if (!el) return;
+      const box = el.getBoundingClientRect();
+      const top = box.top + window.scrollY;
+      // Whatever sits below the tab (the credits line) stays on screen too
+      const below = document.querySelector('body > footer')?.getBoundingClientRect().height ?? 0;
+      setHeight(Math.max(360, Math.floor(window.innerHeight - top - below)));
+    };
+    fit();
+    window.addEventListener('resize', fit);
+    return () => window.removeEventListener('resize', fit);
+  }, []);
   // Start the league's database building now, so it's ready by the time a question is typed
   useEffect(() => {
     fetch('/api/ask?warm=1').catch(() => {});
@@ -451,47 +482,54 @@ export default function AskTab({ chatId, onChat }: { chatId: string | null; onCh
     const t = setTimeout(() => setUndo(null), 6000);
     return () => clearTimeout(t);
   }, [undo]);
-  const open = chatId && chatId !== 'new' ? getChat(chatId) : undefined;
+  // chat=list: the chats, full screen on a phone (wider, they're always beside the chat)
+  const listing = chatId === 'list';
+  const open = chatId && chatId !== 'new' && !listing ? getChat(chatId) : undefined;
   // Which chat view is showing: each new chat gets a fresh one, and keeps it once its first question
   // saves it (a fresh view then would lose the answer streaming in)
   const [newView, setNewView] = useState(0);
   const [savedFromNew, setSavedFromNew] = useState<{ id: string; view: number } | null>(null);
   const viewKey = open ? (savedFromNew?.id === open.id ? `new-${savedFromNew.view}` : open.id) : `new-${newView}`;
-  // A link to a chat this device doesn't have: start a new one
-  const showing = chatId === 'new' || !!open;
+  const startNew = () => {
+    setNewView((v) => v + 1);
+    onChat('new');
+  };
   const remove = (id: string) => {
     const gone = deleteChat(id);
     if (gone) setUndo(gone);
     if (id === chatId) onChat(null);
   };
   return (
-    <div className="relative grid gap-6 md:grid-cols-[17rem_minmax(0,1fr)]">
-      <aside className={`${showing ? 'hidden md:block' : ''} md:sticky md:top-4 md:self-start`}>
-        <ChatList
-          chats={chats}
-          current={open?.id ?? null}
-          onOpen={(id) => onChat(id)}
-          onNew={() => {
-            setNewView((v) => v + 1);
-            onChat('new');
-          }}
-          onDelete={remove}
-        />
+    <div ref={rootRef} className="relative grid gap-6 md:grid-cols-[17rem_minmax(0,1fr)]" style={height ? { height } : undefined}>
+      <aside className={`${listing ? 'flex' : 'hidden'} min-h-0 flex-col md:flex`}>
+        {/* On a phone the list has its own screen: the way back to the chat */}
+        <div className="mb-3 flex items-center gap-2 border-b border-[var(--border)] pb-2 md:hidden">
+          <button type="button" onClick={() => window.history.back()} className="-ml-1 rounded-md px-2 py-1.5 text-sm font-medium text-[var(--foreground)] hover:bg-[var(--hover)]" aria-label="Back to the chat">
+            ‹ Back
+          </button>
+          <h2 className="text-base font-semibold text-[var(--foreground)]">Your chats</h2>
+        </div>
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-24">
+          <ChatList chats={chats} current={open?.id ?? null} onOpen={(id) => onChat(id)} onNew={startNew} onDelete={remove} />
+        </div>
       </aside>
-      <section className={`${showing ? '' : 'hidden md:block'} min-w-0`}>
+      <section className={`${listing ? 'hidden md:block' : ''} min-h-0 min-w-0`}>
         <Conversation
           key={viewKey}
           chat={open}
+          chatCount={chats.length}
           onCreated={(id) => {
             setSavedFromNew({ id, view: newView });
             onChat(id, true);
           }}
-          onBack={() => onChat(null)}
+          onChats={() => onChat('list')}
+          onNew={startNew}
           onDelete={remove}
         />
       </section>
       {undo && (
-        <div role="status" className="fixed bottom-[max(1rem,env(safe-area-inset-bottom))] left-1/2 z-40 flex -translate-x-1/2 items-center gap-3 rounded-full bg-[var(--foreground)] px-4 py-2 text-sm text-[var(--background)] shadow-lg">
+        // Above the question box, which sits at the bottom of the screen
+        <div role="status" className="fixed bottom-[calc(5.5rem+env(safe-area-inset-bottom))] left-1/2 z-40 flex -translate-x-1/2 items-center gap-3 rounded-full bg-[var(--foreground)] px-4 py-2 text-sm text-[var(--background)] shadow-lg">
           <span className="max-w-[12rem] truncate">Deleted “{undo.title}”</span>
           <button
             type="button"
