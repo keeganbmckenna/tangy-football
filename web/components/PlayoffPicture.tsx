@@ -35,6 +35,9 @@ type Tone = 'good' | 'bad' | 'neutral';
 interface Line {
   tone: Tone;
   text: string;
+  /** A long path's results, listed by week under the text, and what comes after them */
+  steps?: { week: number; results: string[] }[];
+  after?: string;
 }
 
 const TONE_COLOR: Record<Tone, string> = {
@@ -202,7 +205,7 @@ export default function PlayoffPicture({ teamStats }: PlayoffPictureProps) {
     // The likeliest way in, spelled out (the last few weeks, while every outcome can be checked)
     const paths = liveOdds ? liveOdds.paths : data.paths;
     const pf = (rid: number) => data.teams.find((t) => t.rosterId === rid)?.pointsFor ?? 0;
-    for (const text of pathLines(paths?.[id], id, name, pf, !!sc.winOutAndIn)) lines.push({ tone: 'neutral', text });
+    for (const p of pathLines(paths?.[id], id, name, pf, !!sc.winOutAndIn)) lines.push({ tone: 'neutral', ...p });
     if (sc.exact && data.format.hasDivisions && !sc.clinchedDivision && !sc.eliminatedFromDivision && sc.winOutAndDivision) {
       lines.push({ tone: 'good', text: 'Win out and the division is theirs.' });
     }
@@ -600,7 +603,22 @@ export default function PlayoffPicture({ teamStats }: PlayoffPictureProps) {
                     lines.map((l, i) => (
                       <li key={i} className="flex gap-2 text-sm text-[var(--foreground)]">
                         <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: TONE_COLOR[l.tone] }} />
-                        <span>{l.text}</span>
+                        <div className="min-w-0">
+                          <span>{l.text}</span>
+                          {l.steps && (
+                            <dl className="mt-1 space-y-1 text-[0.8125rem]">
+                              {l.steps.map((s) => (
+                                <div key={s.week}>
+                                  <dt className="text-xs font-semibold uppercase tracking-wide text-[var(--muted)]">Week {s.week}</dt>
+                                  {s.results.map((r) => (
+                                    <dd key={r} className="ml-0 text-[var(--foreground)]">{r}</dd>
+                                  ))}
+                                </div>
+                              ))}
+                            </dl>
+                          )}
+                          {l.after && <p className="mt-1">{l.after}</p>}
+                        </div>
                       </li>
                     ))
                   ) : (

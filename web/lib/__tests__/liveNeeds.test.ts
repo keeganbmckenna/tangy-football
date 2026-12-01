@@ -33,14 +33,14 @@ describe('pathLines', () => {
   const sure = { results: [{ week: 13, winner: 1, loser: 4, chance: 0.48 }, { week: 14, winner: 3, loser: 2, chance: 0.55 }], chance: 0.264, pointsRivals: [], pointsChance: 1 };
 
   it('spells out a sure path', () => {
-    expect(pathLines({ certain: sure, onPoints: null }, 1, name, pf, false)).toEqual([
+    expect(pathLines({ certain: sure, onPoints: null }, 1, name, pf, false).map((l) => l.text)).toEqual([
       'Likeliest way in, 26%: beat Casa (week 13, 48%) and The Gibbys beat Hogs (week 14, 55%).',
     ]);
   });
 
   it('puts a likelier points path first, with where the points race stands', () => {
     const onPoints = { results: [{ week: 13, winner: 1, loser: 4, chance: 0.48 }], chance: 0.48, pointsRivals: [2], pointsChance: 0.7 };
-    expect(pathLines({ certain: sure, onPoints }, 1, name, pf, false)).toEqual([
+    expect(pathLines({ certain: sure, onPoints }, 1, name, pf, false).map((l) => l.text)).toEqual([
       'Likeliest way in, about 34%: beat Casa (48%), then finish ahead of Hogs (up 12.4 now) on points.',
       'Without needing points, 26%: beat Casa (week 13, 48%) and The Gibbys beat Hogs (week 14, 55%).',
     ]);
@@ -49,5 +49,33 @@ describe('pathLines', () => {
   it('says nothing new when winning out is the likeliest way and already gets it in', () => {
     const own = { results: [{ week: 13, winner: 1, loser: 4, chance: 0.6 }], chance: 0.6, pointsRivals: [], pointsChance: 1 };
     expect(pathLines({ certain: own, onPoints: null }, 1, name, pf, true)).toEqual([]);
+  });
+});
+
+describe('pathLines for a long shot', () => {
+  const name = (id: number) => ({ 1: 'Us', 2: 'Hogs', 3: 'The Gibbys', 4: 'Casa', 5: 'Naber' })[id] ?? `Team ${id}`;
+  const pf = (id: number) => ({ 1: 1300 })[id] ?? 1350;
+  it('spells out the likeliest way when every way in runs through points', () => {
+    const onPoints = { results: [{ week: 13, winner: 1, loser: 4, chance: 0.4 }], chance: 0.4, pointsRivals: [2, 3], pointsChance: 0.002 };
+    expect(pathLines({ certain: null, onPoints }, 1, name, pf, false).map((l) => l.text)).toEqual([
+      'Only ways in go through points; the likeliest, under 0.1%: beat Casa (40%), then finish ahead of Hogs (down 50.0 now) and The Gibbys (down 50.0 now) on points.',
+    ]);
+    const many = { ...onPoints, pointsRivals: [2, 3, 4, 5] };
+    expect(pathLines({ certain: null, onPoints: many }, 1, name, pf, false)[0].text).toContain('ahead of the 4 teams they could end level with (behind all of them now) on points');
+  });
+});
+
+describe('pathLines for a long path', () => {
+  it('lists more than three results by week', () => {
+    const name = (id: number) => `T${id}`;
+    const r = (week: number, winner: number, loser: number) => ({ week, winner, loser, chance: 0.5 });
+    const onPoints = { results: [r(13, 1, 2), r(14, 1, 3), r(13, 4, 5), r(14, 6, 7)], chance: 0.0625, pointsRivals: [8], pointsChance: 0.5 };
+    const [line] = pathLines({ certain: null, onPoints }, 1, name, () => 0, false);
+    expect(line.text).toBe('Only ways in go through points; the likeliest, about 3.1%, all of:');
+    expect(line.steps).toEqual([
+      { week: 13, results: ['beat T2 (50%)', 'T4 beats T5 (50%)'] },
+      { week: 14, results: ['beat T3 (50%)', 'T6 beats T7 (50%)'] },
+    ]);
+    expect(line.after).toBe('Then finish ahead of T8 (up 0.0 now) on points.');
   });
 });
