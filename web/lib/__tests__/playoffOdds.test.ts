@@ -734,7 +734,21 @@ describe('likeliestPaths', () => {
             remaining.forEach((g, i) => after.find((t) => t.rosterId === (m & (1 << i) ? g.a : g.b))!.wins++);
             return seedTeams(after, format).seeds.includes(x);
           });
-          if (alive) expect(paths[x]?.onPoints?.pointsRivals.length).toBeGreaterThan(0);
+          if (alive) {
+            const pts = paths[x]!.onPoints!;
+            expect(pts.pointsRivals.length).toBeGreaterThan(0);
+            // Only what's needed even winning every tie: without any one result, it can end up out
+            const fixed = pts.results.map((r) => [remaining.findIndex((g) => (g.a === r.winner && g.b === r.loser) || (g.b === r.winner && g.a === r.loser)), r.winner] as const);
+            const inWinningTies = (m: number) => {
+              const after = teams.map((t) => ({ ...t, pointsFor: t.rosterId === x ? 1e6 : t.pointsFor }));
+              remaining.forEach((g, k) => after.find((t) => t.rosterId === (m & (1 << k) ? g.a : g.b))!.wins++);
+              return seedTeams(after, format).seeds.includes(x);
+            };
+            for (const [i] of fixed) {
+              const rest = fixed.filter(([k]) => k !== i);
+              expect([...Array(64).keys()].some((m) => rest.every(([k, w]) => (m & (1 << k) ? remaining[k].a : remaining[k].b) === w) && !inWinningTies(m))).toBe(true);
+            }
+          }
           else expect(paths[x]).toBeUndefined();
           continue;
         }
@@ -747,6 +761,14 @@ describe('likeliestPaths', () => {
           if (consistent) expect(inFor(teams, remaining, m, x, format)).toBe(true);
         }
         expect(path!.chance).toBeCloseTo(path!.results.reduce((p, r) => p * r.chance, 1), 10);
+        // Only what's needed: without any one of its results, some way the other games go leaves it out
+        for (const [i] of fixed) {
+          const rest = [...fixed].filter(([k]) => k !== i);
+          const someOut = [...Array(64).keys()].some(
+            (m) => rest.every(([k, w]) => (m & (1 << k) ? remaining[k].a : remaining[k].b) === w) && !inFor(teams, remaining, m, x, format)
+          );
+          expect(someOut).toBe(true);
+        }
         // The likeliest sure set of results of all, by brute force over every partial set (3^6)
         let opt = 0;
         for (let code = 0; code < 729; code++) {
