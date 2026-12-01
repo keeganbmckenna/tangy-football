@@ -987,6 +987,27 @@ export interface TeamScenarios {
   winOutTies: number[];
 }
 
+/** The smallest share odds are shown at while a team still has a way in (or out): reads "<0.1%" */
+export const STILL_POSSIBLE = 0.0001;
+
+/**
+ * Simulated odds kept within what the exact scenarios allow: a team that isn't eliminated never
+ * shows 0% (the simulation can miss a path that needs a long shot, while the page lists that path),
+ * and one that hasn't clinched never shows 100%; the same for the division
+ */
+export function withinScenarios(odds: OddsResult, scenarios: Record<number, TeamScenarios>): OddsResult {
+  const bound = (p: number, out: boolean, sure: boolean) =>
+    out ? 0 : sure ? 1 : Math.min(1 - STILL_POSSIBLE, Math.max(STILL_POSSIBLE, p));
+  const teams = Object.fromEntries(
+    Object.entries(odds.teams).map(([id, o]) => {
+      const sc = scenarios[Number(id)];
+      if (!sc?.exact) return [id, o];
+      return [id, { ...o, playoffs: bound(o.playoffs, sc.eliminated, sc.clinchedPlayoffs), division: bound(o.division, sc.eliminatedFromDivision, sc.clinchedDivision) }];
+    })
+  );
+  return { ...odds, teams };
+}
+
 export function playoffScenarios(teams: OddsTeam[], remaining: RemainingGame[], format: PlayoffFormat): Record<number, TeamScenarios> {
   const ids = teams.map((t) => t.rosterId);
   const base = new Map(teams.map((t) => [t.rosterId, recordValue(t)]));
