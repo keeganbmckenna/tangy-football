@@ -17,6 +17,22 @@ export { DAILY, LIMITS, admit, recordSpend, resetDaily, REFUSAL, systemPrompt, T
 export type { PromptContext };
 import { fitHistory, withQueries } from '@/lib/chat/history';
 
+/**
+ * Which providers serve a model, in order: a prompt's cached start only helps when the next call
+ * goes to the same provider, and OpenRouter otherwise spreads calls across dozens (some running a
+ * heavily compressed copy). CHAT_PROVIDERS (comma-separated) overrides; models not listed get
+ * OpenRouter's own routing (their few providers cache on their own).
+ */
+const PROVIDERS: Record<string, string[]> = {
+  // fp8 copies, cheap, caching (checked 2026-12-01: the cached prompt cost ~7x less per call)
+  'deepseek/deepseek-v4.1-flash-1017': ['DeepInfra', 'Tenstorrent', 'Pareto Inference'],
+};
+
+export function providerRouting(model: string): { provider: { order: string[]; allow_fallbacks: boolean } } | Record<string, never> {
+  const order = process.env.CHAT_PROVIDERS?.split(',').map((p) => p.trim()).filter(Boolean) ?? PROVIDERS[model];
+  return order?.length ? { provider: { order, allow_fallbacks: true } } : {};
+}
+
 /** OpenRouter's chat endpoint (CHAT_API_URL points elsewhere: a local stand-in for testing) */
 export const OPENROUTER_URL = process.env.CHAT_API_URL || 'https://openrouter.ai/api/v1/chat/completions';
 
@@ -163,6 +179,7 @@ export async function answer(opts: {
           temperature: 0.2,
           stream: true,
           usage: { include: true },
+          ...providerRouting(model),
         }),
         signal: AbortSignal.any([stop.signal, AbortSignal.timeout(60_000)]),
       });
@@ -306,6 +323,7 @@ export async function titleFor(opts: {
         // A title needs no thinking: models that think first could spend the budget on it (and write nothing)
         reasoning: { enabled: false },
         usage: { include: true },
+        ...providerRouting(opts.model),
       }),
       signal: AbortSignal.timeout(15_000),
     });
