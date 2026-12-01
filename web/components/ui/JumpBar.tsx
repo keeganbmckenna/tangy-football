@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 /**
  * A row of links to the tab's sections, for long tabs: it finds the tab's section cards itself
@@ -16,24 +16,26 @@ export default function JumpBar() {
   const [pinTop, setPinTop] = useState(0);
   const [active, setActive] = useState(-1);
 
-  // Find the sections as the tab fills in
-  useEffect(() => {
+  // Find the sections: first before the tab is painted (so the bar is in place on the first frame
+  // and nothing below it shifts), then again as sections load
+  useLayoutEffect(() => {
     const tab = ref.current?.parentElement;
     if (!tab) return;
-    // A short timer rather than an animation frame, which browsers pause while the page is hidden
+    const read = () => {
+      const cards = [...tab.querySelectorAll<HTMLElement>('.section-card')]
+        // Top-level cards only (not one inside another, or inside a dialog)
+        .filter((el) => !el.parentElement?.closest('.section-card') && !el.closest('[role="dialog"]'))
+        .map((el) => ({ el, label: el.dataset.jump || el.querySelector('h2')?.textContent?.trim() || '' }))
+        .filter((s) => s.label);
+      setSections((prev) => (prev.length === cards.length && prev.every((p, i) => p.el === cards[i].el && p.label === cards[i].label) ? prev : cards));
+    };
+    read();
+    // Later changes: a short timer rather than an animation frame, which browsers pause while hidden
     let timer = 0;
     const scan = () => {
       window.clearTimeout(timer);
-      timer = window.setTimeout(() => {
-        const cards = [...tab.querySelectorAll<HTMLElement>('.section-card')]
-          // Top-level cards only (not one inside another, or inside a dialog)
-          .filter((el) => !el.parentElement?.closest('.section-card') && !el.closest('[role="dialog"]'))
-          .map((el) => ({ el, label: el.dataset.jump || el.querySelector('h2')?.textContent?.trim() || '' }))
-          .filter((s) => s.label);
-        setSections((prev) => (prev.length === cards.length && prev.every((p, i) => p.el === cards[i].el && p.label === cards[i].label) ? prev : cards));
-      }, 50);
+      timer = window.setTimeout(read, 50);
     };
-    scan();
     const observer = new MutationObserver(scan);
     observer.observe(tab, { childList: true, subtree: true });
     return () => {
