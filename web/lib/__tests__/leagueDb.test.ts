@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it, beforeAll } from 'vitest';
 import type { DatabaseSync } from 'node:sqlite';
-import { buildLeagueDb, runQuery, scoredPoints, MAX_ROWS, type SeasonSource } from '@/lib/chat/leagueDb';
+import { addSeason, buildLeagueDb, createLeagueDb, dbSeasons, runQuery, scoredPoints, MAX_ROWS, type SeasonSource } from '@/lib/chat/leagueDb';
 import { archivedSeason, hasArchivedSeason } from '@/lib/chat/archiveSource';
 
 const rows = (db: DatabaseSync, sql: string) => {
@@ -93,5 +93,22 @@ describe.runIf(hasArchivedSeason('2025'))('the league database, from the archive
 describe('scoredPoints', () => {
   it('sums each stat times its setting', () => {
     expect(scoredPoints({ pass_yd: 250, pass_td: 2, rec: 3, gp: 1 }, { pass_yd: 0.04, pass_td: 4, rec: 0.5 })).toBe(19.5);
+  });
+});
+
+describe.runIf(hasArchivedSeason('2024') && hasArchivedSeason('2025'))('building the database a season at a time', () => {
+  it('adds a season again in place, and matches building it all at once', () => {
+    const s24 = archivedSeason('2024');
+    const s25 = archivedSeason('2025');
+    const whole = buildLeagueDb({ seasons: [s24, s25], legacy: [], legacyChampions: [], odds: [], firstNames: {}, generatedAt: '' });
+    const parts = createLeagueDb();
+    addSeason(parts, s24, {});
+    addSeason(parts, s25, {});
+    // The current season is added again as it's played: no duplicates
+    addSeason(parts, s25, {});
+    const counts = (db: DatabaseSync) =>
+      ['games', 'lineups', 'player_weeks', 'transactions', 'draft_picks', 'teams', 'managers', 'players'].map((t) => (db.prepare(`SELECT COUNT(*) AS n FROM ${t}`).get() as { n: number }).n);
+    expect(counts(parts)).toEqual(counts(whole));
+    expect(dbSeasons(parts)).toEqual(['2024', '2025']);
   });
 });

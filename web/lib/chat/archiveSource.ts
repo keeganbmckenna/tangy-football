@@ -8,6 +8,7 @@ import { readFileSync, existsSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import path from 'node:path';
 import type { SeasonSource, StatRow } from '@/lib/chat/leagueDb';
+import { POSITIONS } from '@/lib/chat/seasonLoader';
 
 export const ARCHIVE_DIR = path.resolve(process.cwd(), '..', 'data', 'sleeper');
 
@@ -24,7 +25,8 @@ export function archivedSeason(season: string, dir = ARCHIVE_DIR): SeasonSource 
   for (const w of weeks) {
     const raw = load<Record<string, Record<string, number>>>(`stats/${w}.json.gz`);
     stats[w] = Object.entries(raw)
-      .filter(([id]) => players[id]?.position)
+      // The positions the league plays, as the live loader fetches them
+      .filter(([id]) => POSITIONS.includes(players[id]?.position ?? ''))
       .map(([id, s]) => ({ id, name: `${players[id].first_name ?? ''} ${players[id].last_name ?? ''}`.trim(), position: players[id].position!, team: players[id].team ?? null, opponent: null, stats: s }));
   }
   const draft = existsSync(path.join(base, 'draft.json.gz')) ? load<{ type?: string }>('draft.json.gz') : null;

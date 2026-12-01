@@ -9,7 +9,7 @@
 import { DatabaseSync } from 'node:sqlite';
 import { bestLineupPoints } from '@/lib/analyze/playoffOdds';
 import { bracketResults, postseasonKind } from '@/lib/analyze/history';
-import { addSiteTables, type SiteSources } from '@/lib/chat/siteTables';
+import { addSiteRows, createSiteTables, type SiteSources } from '@/lib/chat/siteTables';
 import type { SleeperBracketMatchup, SleeperDraftPick, SleeperLeague, SleeperMatchup, SleeperRoster, SleeperTransaction, SleeperUser } from '@/lib/types';
 
 /** One NFL player's week, as the stats endpoint gives it (only the fields kept) */
@@ -138,11 +138,11 @@ odds_by_week(season TEXT, week INT, roster_id INT, playoffs REAL, bye REAL, cham
 
 const DDL = `
 CREATE TABLE seasons(season TEXT, teams INT, playoff_week_start INT, playoff_teams INT, last_scored_week INT, complete INT, champion_manager_id TEXT, runner_up_manager_id TEXT, last_place_manager_id TEXT, scoring TEXT);
-CREATE TABLE managers(manager_id TEXT, username TEXT, first_name TEXT);
+CREATE TABLE managers(manager_id TEXT PRIMARY KEY, username TEXT, first_name TEXT);
 CREATE TABLE teams(season TEXT, roster_id INT, manager_id TEXT, team_name TEXT, wins INT, losses INT, ties INT, points_for REAL, points_against REAL, max_points REAL, regular_season_rank INT, made_playoffs INT, playoff_finish INT, last_place INT);
 CREATE TABLE games(season TEXT, week INT, roster_id INT, manager_id TEXT, opponent_roster_id INT, opponent_manager_id TEXT, points REAL, opponent_points REAL, result TEXT, kind TEXT, max_points REAL);
 CREATE TABLE lineups(season TEXT, week INT, roster_id INT, manager_id TEXT, player_id TEXT, position TEXT, slot TEXT, started INT, points REAL);
-CREATE TABLE players(player_id TEXT, name TEXT, position TEXT, nfl_team TEXT);
+CREATE TABLE players(player_id TEXT PRIMARY KEY, name TEXT, position TEXT, nfl_team TEXT);
 CREATE TABLE player_weeks(season TEXT, week INT, player_id TEXT, position TEXT, nfl_team TEXT, opponent TEXT, points REAL, ${STAT_COLUMNS.map(([c]) => `${c} REAL`).join(', ')}, rostered_by_roster_id INT, started INT);
 CREATE TABLE transactions(season TEXT, week INT, transaction_id TEXT, type TEXT, status TEXT, created_at TEXT, faab_bid INT);
 CREATE TABLE transaction_players(transaction_id TEXT, season TEXT, roster_id INT, manager_id TEXT, player_id TEXT, action TEXT);
@@ -196,39 +196,67 @@ export function scoredPoints(stats: Record<string, number>, scoring: Record<stri
   return Math.round(total * 100) / 100;
 }
 
-export function buildLeagueDb(src: LeagueSources): DatabaseSync {
-  const db = new DatabaseSync(':memory:');
-  db.exec(DDL);
-  const insert = (table: string, cols: number) => db.prepare(`INSERT INTO ${table} VALUES (${Array(cols).fill('?').join(',')})`);
-  const ins = {
-    season: insert('seasons', 10),
-    manager: insert('managers', 3),
-    team: insert('teams', 14),
-    game: insert('games', 11),
-    lineup: insert('lineups', 9),
-    player: insert('players', 4),
-    playerWeek: insert('player_weeks', 9 + STAT_COLUMNS.length),
-    txn: insert('transactions', 7),
-    txnPlayer: insert('transaction_players', 6),
-    txnPick: insert('transaction_picks', 7),
-    pick: insert('draft_picks', 9),
-    legacyTeam: insert('legacy_teams', 7),
-    legacyChamp: insert('legacy_champions', 4),
-    odds: insert('odds_by_week', 7),
-  };
+/** The season-keyed tables a season's rows go in (cleared before a season is added again) */
+const SEASON_TABLES = ['seasons', 'teams', 'games', 'lineups', 'player_weeks', 'transactions', 'transaction_players', 'transaction_picks', 'draft_picks'];
+
+const insert = (db: DatabaseSync, table: string, cols: number) => db.prepare(`INSERT INTO ${table} VALUES (${Array(cols).fill('?').join(',')})`);
+
+/** In one transaction: all of it or none */
+function inTransaction(db: DatabaseSync, f: () => void) {
   db.exec('BEGIN');
-  const managers = new Map<string, string>();
-  const players = new Map<string, [string, string, string | null]>();
-  // Oldest first, so a player's latest name and team win
-  const seasons = [...src.seasons].sort((a, b) => a.league.season.localeCompare(b.league.season));
-  for (const s of seasons) {
-    const season = s.league.season;
+  try {
+    f();
+    db.exec('COMMIT');
+  } catch (e) {
+    db.exec('ROLLBACK');
+    throw e;
+  }
+}
+
+/** A new league database (in memory, or a file to build ahead of time): its tables and views, empty */
+export function createLeagueDb(path = ':memory:'): DatabaseSync {
+  const db = new DatabaseSync(path);
+  db.exec(DDL);
+  createSiteTables(db);
+  db.exec('CREATE TABLE ask_meta(key TEXT PRIMARY KEY, value TEXT)');
+  return db;
+}
+
+/** The Sleeper seasons a database holds, and when it was built (ask_meta) */
+export function dbSeasons(db: DatabaseSync): string[] {
+  return (db.prepare('SELECT season FROM seasons ORDER BY season').all() as Array<{ season: string }>).map((r) => r.season);
+}
+
+/**
+ * One Sleeper season into the database, replacing it if it's there (the current season is added
+ * again as it's played). Managers and players are kept up to date: a later season's names win.
+ */
+export function addSeason(db: DatabaseSync, s: SeasonSource, firstNames: Record<string, string>) {
+  const season = s.league.season;
+  const ins = {
+    season: insert(db, 'seasons', 10),
+    team: insert(db, 'teams', 14),
+    game: insert(db, 'games', 11),
+    lineup: insert(db, 'lineups', 9),
+    playerWeek: insert(db, 'player_weeks', 9 + STAT_COLUMNS.length),
+    txn: insert(db, 'transactions', 7),
+    txnPlayer: insert(db, 'transaction_players', 6),
+    txnPick: insert(db, 'transaction_picks', 7),
+    pick: insert(db, 'draft_picks', 9),
+    manager: db.prepare('INSERT OR REPLACE INTO managers VALUES (?, ?, ?)'),
+    player: db.prepare('INSERT OR REPLACE INTO players VALUES (?, ?, ?, ?)'),
+    playerIfNew: db.prepare('INSERT OR IGNORE INTO players VALUES (?, ?, ?, ?)'),
+  };
+  const knownPosition = db.prepare('SELECT position FROM players WHERE player_id = ?');
+  const firstName = (name: string) => firstNames[name] ?? Object.entries(firstNames).find(([k]) => k.toLowerCase() === name.toLowerCase())?.[1] ?? null;
+  inTransaction(db, () => {
+    for (const t of SEASON_TABLES) db.prepare(`DELETE FROM ${t} WHERE season = ?`).run(season);
     const settings = s.league.settings ?? {};
     const scoring = (s.league.scoring_settings ?? {}) as Record<string, number>;
     const positions = s.league.roster_positions ?? [];
     const playoffStart = settings.playoff_week_start ?? 15;
     const owner = new Map(s.rosters.map((r) => [r.roster_id, r.owner_id ?? null]));
-    for (const u of s.users) managers.set(u.user_id, u.display_name);
+    for (const u of s.users) ins.manager.run(u.user_id, u.display_name, firstName(u.display_name));
     const results = bracketResults(s.winners, s.losers);
     const lastPlaceRoster = results.toiletLoser;
     const user = (id: string | null) => (id ? s.users.find((u) => u.user_id === id) : undefined);
@@ -272,10 +300,10 @@ export function buildLeagueDb(src: LeagueSources): DatabaseSync {
     // Who had each player each week, and who started him
     const rostered = new Map<string, number>();
     const started = new Set<string>();
-    // Every player's position: from that week's stats, else any week's, else a team abbreviation is a defense
+    // Every player's position: from this season's stats, else what's known, else a team abbreviation is a defense
     const positionOf = new Map<string, string>();
     for (const rows of Object.values(s.stats)) for (const r of rows) positionOf.set(r.id, r.position);
-    const pos = (id: string) => positionOf.get(id) ?? players.get(id)?.[1] ?? (/^[A-Z]{2,3}$/.test(id) ? 'DEF' : null);
+    const pos = (id: string) => positionOf.get(id) ?? (knownPosition.get(id) as { position?: string } | undefined)?.position ?? (/^[A-Z]{2,3}$/.test(id) ? 'DEF' : null);
     s.matchups.forEach((week, i) => {
       const w = i + 1;
       const byMatchup = new Map<number, SleeperMatchup[]>();
@@ -315,7 +343,7 @@ export function buildLeagueDb(src: LeagueSources): DatabaseSync {
     for (const [weekKey, rows] of Object.entries(s.stats)) {
       const w = Number(weekKey);
       for (const r of rows) {
-        players.set(r.id, [r.name, r.position, r.team]);
+        ins.player.run(r.id, r.name, r.position, r.team);
         const key = `${w}:${r.id}`;
         ins.playerWeek.run(
           season,
@@ -345,27 +373,51 @@ export function buildLeagueDb(src: LeagueSources): DatabaseSync {
       const amount = Number(meta?.amount);
       const rid = p.roster_id ?? null;
       ins.pick.run(season, p.round, p.pick_no, p.draft_slot, rid, (rid !== null ? owner.get(rid) : null) ?? p.picked_by ?? null, p.player_id, p.is_keeper ? 1 : 0, s.draftType === 'auction' && Number.isFinite(amount) ? amount : null);
-      if (meta && !players.has(p.player_id)) players.set(p.player_id, [`${meta.first_name ?? ''} ${meta.last_name ?? ''}`.trim(), meta.position ?? '', meta.team || null]);
+      if (meta) ins.playerIfNew.run(p.player_id, `${meta.first_name ?? ''} ${meta.last_name ?? ''}`.trim(), meta.position ?? '', meta.team || null);
     }
-  }
-  for (const [id, name] of managers) {
-    ins.manager.run(id, name, src.firstNames[name] ?? Object.entries(src.firstNames).find(([k]) => k.toLowerCase() === name.toLowerCase())?.[1] ?? null);
-  }
-  for (const [id, [name, position, team]] of players) ins.player.run(id, name, position, team);
-  for (const l of src.legacy) {
-    for (const t of l.teams) ins.legacyTeam.run(l.season, t.owner, t.teamName, t.wins, t.losses, t.rank, t.finish ?? null);
-    const champ = l.teams.find((t) => t.finish === 1)?.owner ?? null;
-    const runner = l.teams.find((t) => t.finish === 2)?.owner ?? null;
-    ins.legacyChamp.run(l.season, champ, runner, l.toiletLoser ?? null);
-  }
-  for (const c of src.legacyChampions) ins.legacyChamp.run(c.season, c.owner, c.runnerUp ?? null, null);
-  for (const o of src.odds) {
-    for (const cp of o.checkpoints) {
-      for (const [rid, v] of Object.entries(cp.odds)) ins.odds.run(o.season, cp.week, Number(rid), v.playoffs ?? null, v.bye ?? null, v.champion ?? null, v.lastPlace ?? null);
+  });
+}
+
+/** The seasons before Sleeper (they don't change: replaced whole) */
+export function addLegacy(db: DatabaseSync, legacy: LeagueSources['legacy'], champions: LeagueSources['legacyChampions']) {
+  const team = insert(db, 'legacy_teams', 7);
+  const champ = insert(db, 'legacy_champions', 4);
+  inTransaction(db, () => {
+    db.exec('DELETE FROM legacy_teams; DELETE FROM legacy_champions;');
+    for (const l of legacy) {
+      for (const t of l.teams) team.run(l.season, t.owner, t.teamName, t.wins, t.losses, t.rank, t.finish ?? null);
+      champ.run(l.season, l.teams.find((t) => t.finish === 1)?.owner ?? null, l.teams.find((t) => t.finish === 2)?.owner ?? null, l.toiletLoser ?? null);
     }
-  }
-  if (src.site) addSiteTables(db, src.site);
-  db.exec('COMMIT');
+    for (const c of champions) champ.run(c.season, c.owner, c.runnerUp ?? null, null);
+  });
+}
+
+/** The site's playoff odds week by week, for these seasons (replacing what's there for them) */
+export function addOdds(db: DatabaseSync, odds: OddsSource[]) {
+  const row = insert(db, 'odds_by_week', 7);
+  inTransaction(db, () => {
+    for (const o of odds) {
+      db.prepare('DELETE FROM odds_by_week WHERE season = ?').run(o.season);
+      for (const cp of o.checkpoints) {
+        for (const [rid, v] of Object.entries(cp.odds)) row.run(o.season, cp.week, Number(rid), v.playoffs ?? null, v.bye ?? null, v.champion ?? null, v.lastPlace ?? null);
+      }
+    }
+  });
+}
+
+/** The site's analyses for the seasons given (replacing what's there for them) */
+export function addSite(db: DatabaseSync, site: SiteSources) {
+  inTransaction(db, () => addSiteRows(db, site));
+}
+
+/** Everything at once, in memory, ready for queries (tests and the fallback when nothing was built ahead) */
+export function buildLeagueDb(src: LeagueSources): DatabaseSync {
+  const db = createLeagueDb();
+  // Oldest first, so a player's latest name and team win
+  for (const s of [...src.seasons].sort((a, b) => a.league.season.localeCompare(b.league.season))) addSeason(db, s, src.firstNames);
+  addLegacy(db, src.legacy, src.legacyChampions);
+  addOdds(db, src.odds);
+  if (src.site) addSite(db, src.site);
   // Queries only from here on
   db.exec('PRAGMA query_only = ON');
   return db;
@@ -387,13 +439,21 @@ export type QueryResult = { ok: true; columns: string[]; rows: unknown[][]; trun
  * MAX_RESULT_CHARS of output. Anything else is refused before it reaches SQLite, which is also
  * opened query-only.
  */
-export function runQuery(db: DatabaseSync, sql: string): QueryResult {
+/** A query the model may run: one SELECT (or WITH ... SELECT), reading only; its text, trimmed */
+export function checkQuery(sql: string): { ok: true; sql: string } | { ok: false; error: string } {
   const text = sql.trim().replace(/;\s*$/, '');
   if (!/^(select|with)\b/i.test(text)) return { ok: false, error: 'Only SELECT queries are allowed.' };
   if (text.includes(';')) return { ok: false, error: 'One statement at a time.' };
   if (/\b(attach|detach|pragma|vacuum|load_extension|insert|update|delete|drop|create|alter|replace)\b/i.test(text.replace(/'[^']*'/g, ''))) {
     return { ok: false, error: 'Only reading is allowed.' };
   }
+  return { ok: true, sql: text };
+}
+
+export function runQuery(db: DatabaseSync, sql: string): QueryResult {
+  const checked = checkQuery(sql);
+  if (!checked.ok) return checked;
+  const text = checked.sql;
   try {
     const stmt = db.prepare(text);
     const rows: unknown[][] = [];
