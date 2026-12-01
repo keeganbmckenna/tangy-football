@@ -243,7 +243,8 @@ function Answer({ m, pending, question, status }: { m: StoredMessage; pending?: 
   const queries = m.queries ?? [];
   return (
     <div className="text-sm leading-relaxed text-[var(--foreground)]">
-      {m.content ? <ChatMarkdown text={m.content} /> : null}
+      {/* Links are clickable once checked: none while the answer is still coming */}
+      {m.content ? <ChatMarkdown text={m.content} links={pending ? [] : m.links} /> : null}
       {pending && !m.content && (
         <p className="text-[var(--muted)]">{queries.length ? `Looking through the records (${queries.length} ${queries.length === 1 ? 'search' : 'searches'})…` : (status ?? 'Thinking…')}</p>
       )}
@@ -342,6 +343,7 @@ function Conversation({ chat, onCreated, onBack, onDelete }: { chat: Chat | unde
               track((a) => ({ ...a, error: e.message }));
             } else if (e.type === 'done') finished = true;
             else if (e.type === 'status') setStatus(e.text);
+            else if (e.type === 'links') track((a) => ({ ...a, links: e.ok }));
             else if (e.type === 'title') titleChat(chatId, e.title);
           }
         }

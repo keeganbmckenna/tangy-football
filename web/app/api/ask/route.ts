@@ -1,6 +1,7 @@
 import { NextResponse, after } from 'next/server';
 import type { DatabaseSync } from 'node:sqlite';
 import { runQuery } from '@/lib/chat/leagueDb';
+import { checkLinks } from '@/lib/chat/links';
 import { askDatabase, isWarm } from '@/lib/chat/server';
 import { admit, answer, cleanMessages, titleFor, type AskEvent, type PromptContext } from '@/lib/chat/ask';
 
@@ -31,6 +32,16 @@ function promptContext(db: DatabaseSync, season: string, lastScoredWeek: number,
     : [];
   const mine = managers.find((m) => m.managerId === myUserId);
   return { season, lastScoredWeek, managers, myRosterId: mine?.rosterId ?? null };
+}
+
+/** The database's checks for an answer's links: the game, manager and season exist */
+function linkChecks(db: DatabaseSync) {
+  const one = (sql: string, ...args: Array<string | number>) => !!db.prepare(sql).get(...args);
+  return {
+    game: (season: string, week: number, matchup: number) => one('SELECT 1 FROM games WHERE season = ? AND week = ? AND matchup_id = ?', season, week, matchup),
+    manager: (id: string) => one('SELECT 1 FROM managers WHERE manager_id = ?', id),
+    season: (season: string) => one('SELECT 1 FROM seasons WHERE season = ? UNION SELECT 1 FROM legacy_champions WHERE season = ?', season, season),
+  };
 }
 
 /**
@@ -110,6 +121,8 @@ export async function POST(request: Request) {
           emit,
           query: (sql) => queries.run(sql),
         });
+        // Which links point somewhere real: only those become clickable
+        emit({ type: 'links', ok: checkLinks(reply, linkChecks(db)) });
         // A new chat's first answer: name it (a cheaper model can do this: CHAT_TITLE_MODEL)
         if (messages.length === 1 && reply) {
           const title = await titleFor({ question: messages[0].content, answer: reply, apiKey, model: process.env.CHAT_TITLE_MODEL || model });

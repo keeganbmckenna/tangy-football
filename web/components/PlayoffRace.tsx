@@ -487,7 +487,7 @@ export default function PlayoffRace({ divisions, wildCard, standings, playoffTea
     <div className="space-y-6">
       {/* Division Standings or Overall Standings */}
       {divisions.length > 0 ? (
-        <div className="space-y-6">
+        <div id="standings" className="space-y-6 scroll-mt-16">
           {/* One row of chips for every division card (phones only) */}
           <div className="-mx-4 mb-2 sm:hidden">
             <ColumnChips picker={divisionCols} />

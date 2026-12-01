@@ -71,7 +71,8 @@ export default function WeeklyMatchups({ matchups, lastScoredWeek, leagueData, l
 
   // A share link: its week, with its matchup open (the live lineups for the week being played)
   const [liveLink, setLiveLink] = useState<number | null>(null);
-  const linked = useRef(false);
+  // The link last opened (each new one opens once; later renders that change the deps don't reopen it)
+  const linked = useRef<WeeklyMatchupsProps['linkTarget']>(null);
   const sectionRef = useRef<HTMLDivElement | null>(null);
   // Phones: the week buttons are one row that scrolls sideways, kept centered on the week shown
   const weekRow = useRef<HTMLDivElement | null>(null);
@@ -83,25 +84,28 @@ export default function WeeklyMatchups({ matchups, lastScoredWeek, leagueData, l
     row.scrollLeft = on.offsetLeft - (row.clientWidth - on.offsetWidth) / 2;
   }, [selectedWeek]);
   useEffect(() => {
-    if (linked.current || !linkTarget || !leagueData) return;
+    // Each link once (a new one, from an Ask answer, opens its game too)
+    if (linked.current === linkTarget || !linkTarget || !leagueData) return;
     const isLive = live?.week === linkTarget.week;
     if (!isLive && !weeks.includes(linkTarget.week)) return;
-    linked.current = true;
+    // A finished week's game: wait until its week's games have loaded (they can come after the weeks)
+    const m = !isLive && linkTarget.matchup !== null ? (matchups[linkTarget.week] ?? []).find((x) => x.matchupId === linkTarget.matchup) : undefined;
+    if (!isLive && linkTarget.matchup !== null && !m) return;
+    linked.current = linkTarget;
     setSelectedWeek(linkTarget.week);
     // Bring the section into view once the cards above it have drawn (they'd push it down after)
     window.setTimeout(() => sectionRef.current?.scrollIntoView({ block: 'start' }), 400);
     if (linkTarget.matchup === null) return;
     if (isLive) setLiveLink(linkTarget.matchup);
-    else {
-      const m = (matchups[linkTarget.week] ?? []).find((x) => x.matchupId === linkTarget.matchup);
-      if (m) lineups.openLineups(game(m));
-    }
+    // A moment after the link's navigation has settled (the app is still updating the address bar
+    // in this pass; a dialog opened now would have its history entry replaced and close at once)
+    else if (m) window.setTimeout(() => lineups.openLineups(game(m)), 300);
     // Once (linked): later renders that change these don't reopen it
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [linkTarget, leagueData, live?.week, weeks.length, matchups]);
 
   return (
-    <div ref={sectionRef} className="section-card scroll-mt-4 bg-[var(--surface-elevated)] rounded-lg shadow-lg overflow-hidden border border-[var(--border)]">
+    <div ref={sectionRef} id="weekly-matchups" className="section-card scroll-mt-4 bg-[var(--surface-elevated)] rounded-lg shadow-lg overflow-hidden border border-[var(--border)]">
       <div className="section-header bg-gradient-to-r from-green-600 to-green-800 px-4 py-3 sm:px-6 sm:py-4" data-tone="green">
         <div className="mb-3 flex items-center justify-between gap-3">
           <h2 className="text-xl font-bold text-white sm:text-2xl">Weekly Matchups</h2>
