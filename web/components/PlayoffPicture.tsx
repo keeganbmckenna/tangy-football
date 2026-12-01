@@ -11,7 +11,7 @@ import WhatIf from '@/components/WhatIf';
 import LoadingSpinner from '@/components/ui/LoadingSpinner';
 import SortableTh, { SortStatus } from '@/components/ui/SortableTh';
 import { AccuracyLink } from '@/components/OddsAccuracy';
-import { thisWeekLine } from '@/lib/analyze/liveNeeds';
+import { clinchText, thisWeekLine } from '@/lib/analyze/liveNeeds';
 import TeamName, { PIN_TD, PIN_TH } from '@/components/ui/TeamName';
 import { useTableSort } from '@/hooks/useTableSort';
 import { useColumnPicker, type PickableColumn } from '@/hooks/useColumnPicker';
@@ -158,7 +158,8 @@ export default function PlayoffPicture({ teamStats }: PlayoffPictureProps) {
       // it would round to 100%, since only a clinch is certain)
       const winOut = o?.ifWinOut ?? null;
       const often = winOut === null ? null : winOut >= 0.995 ? 'they’re almost certainly in' : `they get in ${pct(winOut)} of the time`;
-      if (sc.winOutAndIn) lines.push({ tone: 'good', text: 'Win out and they’re in.' });
+      // The fewest wins that do it: "win this week", "win 2 of their last 3", or (only when it takes them all) "win out"
+      if (sc.winOutAndIn) lines.push({ tone: 'good', text: clinchText(sc, liveOdds?.week ?? nextWeek) });
       else if (sc.winOutPointsAtWorst) {
         // Only a tie on record can keep it out, and ties go to points for: where it stands on points
         const ties = sc.winOutTies;
