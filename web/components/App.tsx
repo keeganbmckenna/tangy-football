@@ -143,7 +143,8 @@ export default function App() {
   const [askEnabled, setAskEnabled] = useState<boolean | null>(null);
   const replaceChatUrl = useRef(false);
   useEffect(() => {
-    fetch('/api/ask')
+    // Also starts the league's database building on the server, so it's ready by the time anyone asks
+    fetch('/api/ask?warm=1')
       .then((r) => (r.ok ? r.json() : null))
       .then((d: { enabled?: boolean } | null) => setAskEnabled(!!d?.enabled))
       .catch(() => setAskEnabled(false));

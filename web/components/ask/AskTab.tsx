@@ -11,6 +11,7 @@ import {
   getChat,
   newChatId,
   putChat,
+  updateChat,
   questionTitle,
   renameChat,
   restoreChat,
@@ -108,7 +109,7 @@ function ChatMenu({ onRename, onDelete, label }: { onRename: () => void; onDelet
         ⋯
       </button>
       {open && (
-        <div role="menu" className="absolute right-0 top-full z-20 mt-1 w-36 overflow-hidden rounded-md border border-[var(--border)] bg-[var(--solid-elevated)] py-1 shadow-lg">
+        <div role="menu" className="absolute right-0 top-full z-30 mt-1 w-36 overflow-hidden rounded-md border border-[var(--border)] bg-[var(--solid-elevated)] py-1 shadow-lg">
           <button type="button" role="menuitem" className={`${item} text-[var(--foreground)]`} onClick={(e) => { e.stopPropagation(); setOpen(false); onRename(); }}>
             Rename
           </button>
@@ -156,15 +157,16 @@ function ChatList({ chats, current, onOpen, onNew, onDelete }: { chats: Chat[]; 
         <span aria-hidden>＋</span> New chat
       </button>
       {chats.length > 0 && (
-        <ul className="divide-y divide-[var(--border)] overflow-hidden rounded-lg border border-[var(--border)] bg-[var(--surface-elevated)]">
+        // No overflow clipping here: a chat's menu opens over the rows below and past the list's edge
+        <ul className="divide-y divide-[var(--border)] rounded-lg border border-[var(--border)] bg-[var(--surface-elevated)]">
           {chats.map((c) => (
-            <li key={c.id} className={`flex items-center gap-1 pr-1 ${c.id === current ? 'bg-[var(--info-bg)]' : ''}`}>
+            <li key={c.id} className={`flex items-center gap-1 pr-1 first:rounded-t-lg last:rounded-b-lg ${c.id === current ? 'bg-[var(--info-bg)]' : ''}`}>
               {renaming === c.id ? (
                 <div className="flex flex-1 px-2 py-2">
                   <RenameField chat={c} onDone={() => setRenaming(null)} />
                 </div>
               ) : (
-                <button type="button" onClick={() => onOpen(c.id)} aria-current={c.id === current ? 'page' : undefined} className="min-w-0 flex-1 px-3 py-2.5 text-left hover:bg-[var(--hover)]">
+                <button type="button" onClick={() => onOpen(c.id)} aria-current={c.id === current ? 'page' : undefined} className="min-w-0 flex-1 rounded-lg px-3 py-2.5 text-left hover:bg-[var(--hover)]">
                   <span className="block truncate text-sm font-medium text-[var(--foreground)]">{c.title}</span>
                   <span className="block text-xs text-[var(--muted)]">
                     {when(c.updatedAt)} · {Math.ceil(c.messages.length / 2)} {c.messages.length > 2 ? 'questions' : 'question'}
@@ -237,13 +239,13 @@ function CopyButton({ question, answer }: { question: string; answer: string }) 
   );
 }
 
-function Answer({ m, pending, question }: { m: StoredMessage; pending?: boolean; question?: string }) {
+function Answer({ m, pending, question, status }: { m: StoredMessage; pending?: boolean; question?: string; status?: string | null }) {
   const queries = m.queries ?? [];
   return (
     <div className="text-sm leading-relaxed text-[var(--foreground)]">
       {m.content ? <ChatMarkdown text={m.content} /> : null}
       {pending && !m.content && (
-        <p className="text-[var(--muted)]">{queries.length ? `Looking through the records (${queries.length} ${queries.length === 1 ? 'search' : 'searches'})…` : 'Thinking…'}</p>
+        <p className="text-[var(--muted)]">{queries.length ? `Looking through the records (${queries.length} ${queries.length === 1 ? 'search' : 'searches'})…` : (status ?? 'Thinking…')}</p>
       )}
       {m.error && <p className="text-red-500">{m.error}</p>}
       {!pending && (queries.length > 0 || (m.content && question)) && (
@@ -273,6 +275,7 @@ function Conversation({ chat, onCreated, onBack, onDelete }: { chat: Chat | unde
   const me = useMyTeam();
   const [draft, setDraft] = useState('');
   const [pending, setPending] = useState<{ question: string; answer: StoredMessage } | null>(null);
+  const [status, setStatus] = useState<string | null>(null);
   const [renaming, setRenaming] = useState(false);
   const endRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -298,6 +301,7 @@ function Conversation({ chat, onCreated, onBack, onDelete }: { chat: Chat | unde
     }
     const chatId = id;
     const answer: StoredMessage = { role: 'assistant', content: '', queries: [] };
+    setStatus(null);
     setPending({ question: q, answer });
     const show = (f: (a: StoredMessage) => StoredMessage) => setPending((p) => (p ? { ...p, answer: f(p.answer) } : p));
     let final: StoredMessage = answer;
@@ -315,6 +319,7 @@ function Conversation({ chat, onCreated, onBack, onDelete }: { chat: Chat | unde
         const body = (await res.json().catch(() => null)) as { error?: string } | null;
         track((a) => ({ ...a, error: body?.error ?? 'Something went wrong.' }));
       } else {
+        let finished = false;
         const reader = res.body.getReader();
         const decoder = new TextDecoder();
         let buffer = '';
@@ -332,15 +337,21 @@ function Conversation({ chat, onCreated, onBack, onDelete }: { chat: Chat | unde
             // Text before a query was the model thinking aloud; a reset is the harness stopping an answer
             else if (e.type === 'query') track((a) => ({ ...a, content: '', queries: [...(a.queries ?? []), { sql: e.sql, rows: e.rows, error: e.error } as StoredQuery] }));
             else if (e.type === 'reset') track((a) => ({ ...a, content: '' }));
-            else if (e.type === 'error') track((a) => ({ ...a, error: e.message }));
+            else if (e.type === 'error') {
+              finished = true;
+              track((a) => ({ ...a, error: e.message }));
+            } else if (e.type === 'done') finished = true;
+            else if (e.type === 'status') setStatus(e.text);
             else if (e.type === 'title') titleChat(chatId, e.title);
           }
         }
+        // The server stopped before finishing (it ran out of time): say so, rather than wait forever
+        if (!finished) track((a) => ({ ...a, error: 'That took too long and was cut off. Try again: the next one is faster.' }));
       }
     } catch {
       track((a) => ({ ...a, error: "Couldn't reach the Ask bot." }));
     }
-    putChat(chatId, (c) => ({ ...c!, updatedAt: Date.now(), messages: [...(c?.messages ?? []), { role: 'user', content: q }, final] }));
+    updateChat(chatId, (c) => ({ ...c, updatedAt: Date.now(), messages: [...c.messages, { role: 'user', content: q }, final] }));
     setPending(null);
     inputRef.current?.focus();
   };
@@ -385,7 +396,7 @@ function Conversation({ chat, onCreated, onBack, onDelete }: { chat: Chat | unde
         {pending && (
           <>
             <div className="ml-auto w-fit max-w-[85%] rounded-2xl rounded-br-sm bg-[var(--info-bg)] px-3 py-2 text-sm text-[var(--foreground)]">{pending.question}</div>
-            <Answer m={pending.answer} pending />
+            <Answer m={pending.answer} pending status={status} />
           </>
         )}
         <div ref={endRef} />
@@ -439,6 +450,11 @@ export default function AskTab({ chatId, onChat }: { chatId: string | null; onCh
     return () => clearTimeout(t);
   }, [undo]);
   const open = chatId && chatId !== 'new' ? getChat(chatId) : undefined;
+  // Which chat view is showing: each new chat gets a fresh one, and keeps it once its first question
+  // saves it (a fresh view then would lose the answer streaming in)
+  const [newView, setNewView] = useState(0);
+  const [savedFromNew, setSavedFromNew] = useState<{ id: string; view: number } | null>(null);
+  const viewKey = open ? (savedFromNew?.id === open.id ? `new-${savedFromNew.view}` : open.id) : `new-${newView}`;
   // A link to a chat this device doesn't have: start a new one
   const showing = chatId === 'new' || !!open;
   const remove = (id: string) => {
@@ -449,10 +465,28 @@ export default function AskTab({ chatId, onChat }: { chatId: string | null; onCh
   return (
     <div className="relative grid gap-6 md:grid-cols-[17rem_minmax(0,1fr)]">
       <aside className={`${showing ? 'hidden md:block' : ''} md:sticky md:top-4 md:self-start`}>
-        <ChatList chats={chats} current={open?.id ?? null} onOpen={(id) => onChat(id)} onNew={() => onChat('new')} onDelete={remove} />
+        <ChatList
+          chats={chats}
+          current={open?.id ?? null}
+          onOpen={(id) => onChat(id)}
+          onNew={() => {
+            setNewView((v) => v + 1);
+            onChat('new');
+          }}
+          onDelete={remove}
+        />
       </aside>
       <section className={`${showing ? '' : 'hidden md:block'} min-w-0`}>
-        <Conversation key={open?.id ?? 'new'} chat={open} onCreated={(id) => onChat(id, true)} onBack={() => onChat(null)} onDelete={remove} />
+        <Conversation
+          key={viewKey}
+          chat={open}
+          onCreated={(id) => {
+            setSavedFromNew({ id, view: newView });
+            onChat(id, true);
+          }}
+          onBack={() => onChat(null)}
+          onDelete={remove}
+        />
       </section>
       {undo && (
         <div role="status" className="fixed bottom-[max(1rem,env(safe-area-inset-bottom))] left-1/2 z-40 flex -translate-x-1/2 items-center gap-3 rounded-full bg-[var(--foreground)] px-4 py-2 text-sm text-[var(--background)] shadow-lg">
