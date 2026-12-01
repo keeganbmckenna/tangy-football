@@ -43,6 +43,7 @@ import HomeLink from '@/components/ui/HomeLink';
 import { ErrorBoundary } from '@/components/ui/ErrorBoundary';
 import ThemeToggle from '@/components/ui/ThemeToggle';
 import RefreshButton from '@/components/ui/RefreshButton';
+import JumpBar from '@/components/ui/JumpBar';
 import { broadcastRefresh } from '@/hooks/useRefresh';
 import { LeagueData, TeamStats, WeekMatchup, PlayEveryoneStats, DivisionStanding, WildCardStanding, ScheduleLuckSimulation } from '@/lib/types';
 import type { PostseasonBrackets } from '@/lib/analyze/brackets';
@@ -611,6 +612,8 @@ export default function App() {
           </div>
         ) : (
         <div key={activeTab} className={fadeTabs ? 'tab-fade space-y-8' : 'space-y-8'}>
+        {/* Links to the tab's sections (it finds them itself, and shows on tabs with three or more) */}
+        <JumpBar />
         {/* Overview Tab */}
         {activeTab === 'overview' && isLegacySeason && (
           <ErrorBoundary>

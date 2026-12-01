@@ -143,7 +143,7 @@ export default function OddsAccuracy({ focus = 0 }: { focus?: number }) {
 
   return (
     <div ref={ref} className="scroll-mt-20">
-      <SectionCard title="How Accurate Are the Odds?" subtitle="This league's results against what the site's odds said" gradientType="info">
+      <SectionCard jumpLabel="Accuracy" title="How Accurate Are the Odds?" subtitle="This league's results against what the site's odds said" gradientType="info">
         <div className="space-y-3 p-4 sm:p-6">
           {games ? (
             <p className="text-sm text-[var(--foreground)]">

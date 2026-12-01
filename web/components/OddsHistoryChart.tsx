@@ -80,7 +80,7 @@ export default function OddsHistoryChart({ season, teamStats, liveOdds, lastScor
   const title = 'Odds Week by Week';
   if (error) {
     return (
-      <SectionCard title={title} gradientType="info">
+      <SectionCard jumpLabel="Week by week" title={title} gradientType="info">
         <div className="px-6 py-8">
           <p className="text-[var(--muted)]">Couldn&apos;t load the odds history: {error}</p>
           <RetryButton onClick={retry} />
@@ -94,7 +94,7 @@ export default function OddsHistoryChart({ season, teamStats, liveOdds, lastScor
 
   return (
     <SectionCard
-      title={title}
+      jumpLabel="Week by week" title={title}
       subtitle={data.complete ? 'How each team’s odds moved through the season' : 'How each team’s odds have moved so far'}
       gradientType="info"
       footer={

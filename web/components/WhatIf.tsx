@@ -168,6 +168,7 @@ export default function WhatIf({ data: loaded, teamStats }: WhatIfProps) {
 
   return (
     <SectionCard
+      jumpLabel="What if"
       title="What If"
       subtitle="Pick winners and see what it does to everyone's odds"
       gradientType="accent"
