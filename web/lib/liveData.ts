@@ -99,6 +99,7 @@ export async function scoreboard(season: string, week: number, revalidate: numbe
         games[code(c)] = {
           state,
           ...(e.id && { espnId: e.id }),
+          ...(e.date && { kickoff: Date.parse(e.date) }),
           remaining,
           label,
           opponent: code(o),

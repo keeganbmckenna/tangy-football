@@ -26,6 +26,7 @@ import {
   type LiveWeekData,
   modelOdds,
   type SideModel,
+  currentStatus,
 } from '../analyze/live';
 import { rankTeams } from '../analyze/teamStats';
 import strengthModel from '../analyze/strengthModel.json';
@@ -477,5 +478,25 @@ describe('modelOdds once nobody is left to play', () => {
     expect(modelOdds(side(111.68), side(110.95)).aWinOdds).toBe(1);
     expect(modelOdds(side(110.95), side(111.68)).aWinOdds).toBe(0);
     expect(modelOdds(side(100), side(100)).aWinOdds).toBe(0.5);
+  });
+});
+
+describe('currentStatus: a game designation only once its injury report is out', () => {
+  const now = Date.parse('2026-12-01T12:00:00Z');
+  const game = (daysAway: number, state: 'pre' | 'in' | 'post' = 'pre') => ({ state, remaining: 1, label: '', kickoff: now + daysAway * 86_400_000 });
+  it("ignores last week's Out, Doubtful or Questionable until kickoff is near", () => {
+    expect(currentStatus('Out', game(6), now)).toBeNull();
+    expect(currentStatus('Questionable', game(5), now)).toBeNull();
+    expect(currentStatus('Out', game(2), now)).toBe('Out');
+    expect(currentStatus('Doubtful', game(0.5), now)).toBe('Doubtful');
+    expect(currentStatus('Out', game(-0.1, 'in'), now)).toBe('Out');
+  });
+  it('keeps statuses that last: IR, PUP, suspended', () => {
+    expect(currentStatus('IR', game(6), now)).toBe('IR');
+    expect(currentStatus('Sus', game(6), now)).toBe('Sus');
+  });
+  it('keeps the status without a kickoff time or a game', () => {
+    expect(currentStatus('Out', undefined, now)).toBe('Out');
+    expect(currentStatus('Out', { state: 'pre', remaining: 1, label: '' }, now)).toBe('Out');
   });
 });
