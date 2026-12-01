@@ -18,6 +18,7 @@ import {
   rankTau,
   statusFor,
   playoffScenarios,
+  likeliestPaths,
   pointsRaces,
   toiletSeeds,
   projectedToiletBracket,
@@ -691,5 +692,85 @@ describe('playoffScenarios: a clinched bye', () => {
       }
     }
     expect(clinches).toBeGreaterThan(5);
+  });
+});
+
+describe('likeliestPaths', () => {
+  const rng = (seed: number) => () => ((seed = (seed * 1103515245 + 12345) % 2 ** 31) / 2 ** 31);
+  const noPoints = { expected: () => 0, marginSd: () => 25 };
+  /** In for sure at the end of these results: x losing every tie on points */
+  const inFor = (teams: OddsTeam[], remaining: RemainingGame[], mask: number, x: number, format: PlayoffFormat) => {
+    const after = teams.map((t) => ({ ...t, pointsFor: t.rosterId === x ? 0 : t.pointsFor }));
+    remaining.forEach((g, i) => after.find((t) => t.rosterId === (mask & (1 << i) ? g.a : g.b))!.wins++);
+    return seedTeams(after, format).seeds.includes(x);
+  };
+
+  it('finds sure paths, close to the likeliest of all, on random leagues', () => {
+    const rand = rng(5);
+    let checked = 0, best = 0;
+    for (let trial = 0; trial < 40; trial++) {
+      const hasDivisions = trial % 2 === 0;
+      const teams = Array.from({ length: 6 }, (_, i) => team(i + 1, hasDivisions ? (i % 2) + 1 : 0, Math.floor(rand() * 6), 0, 1000 + i * 7));
+      const remaining: RemainingGame[] = [
+        { week: 13, a: 1, b: 2 }, { week: 13, a: 3, b: 4 }, { week: 13, a: 5, b: 6 },
+        { week: 14, a: 1, b: 4 }, { week: 14, a: 3, b: 6 }, { week: 14, a: 5, b: 2 },
+      ];
+      const aWins = remaining.map(() => 0.15 + rand() * 0.7);
+      const format: PlayoffFormat = { playoffTeams: 3, hasDivisions, byes: 0 };
+      const paths = likeliestPaths(teams, remaining, format, aWins, noPoints);
+      for (const t of teams) {
+        const x = t.rosterId;
+        const sure = [...Array(64).keys()].filter((m) => inFor(teams, remaining, m, x, format));
+        if (sure.length === 64) {
+          expect(paths[x]).toBeUndefined();
+          continue;
+        }
+        // No sure way in: at most a path through a points tiebreak
+        if (sure.length === 0) {
+          expect(paths[x]?.certain ?? null).toBeNull();
+          continue;
+        }
+        const path = paths[x]?.certain;
+        expect(path).toBeTruthy();
+        // Sure: every way the other games go, it's in
+        const fixed = new Map(path!.results.map((r) => [remaining.findIndex((g) => (g.a === r.winner && g.b === r.loser) || (g.b === r.winner && g.a === r.loser)), r.winner]));
+        for (let m = 0; m < 64; m++) {
+          const consistent = [...fixed].every(([i, w]) => (m & (1 << i) ? remaining[i].a : remaining[i].b) === w);
+          if (consistent) expect(inFor(teams, remaining, m, x, format)).toBe(true);
+        }
+        expect(path!.chance).toBeCloseTo(path!.results.reduce((p, r) => p * r.chance, 1), 10);
+        // The likeliest sure set of results of all, by brute force over every partial set (3^6)
+        let opt = 0;
+        for (let code = 0; code < 729; code++) {
+          const pick = [...Array(6).keys()].map((i) => Math.floor(code / 3 ** i) % 3); // 0 free, 1 a wins, 2 b wins
+          let chance = 1;
+          pick.forEach((v, i) => (chance *= v === 0 ? 1 : v === 1 ? aWins[i] : 1 - aWins[i]));
+          if (chance <= opt) continue;
+          const all = sure.length && [...Array(64).keys()].every((m) => pick.some((v, i) => v !== 0 && (v === 1) !== !!(m & (1 << i))) || inFor(teams, remaining, m, x, format));
+          if (all) opt = chance;
+        }
+        checked++;
+        if (path!.chance >= opt - 1e-12) best++;
+        expect(path!.chance).toBeLessThanOrEqual(opt + 1e-12);
+        expect(path!.chance).toBeGreaterThan(opt * 0.5);
+      }
+    }
+    expect(checked).toBeGreaterThan(30);
+    // The search finds the likeliest one nearly always
+    expect(best / checked).toBeGreaterThan(0.9);
+  });
+
+  it('offers a points path when the only ways in run through a tie on record', () => {
+    // 1 (6-6) and 2 (6-6) for the last spot; both play a 9-3 team. Ties on record are certain to stay level
+    const teams = [team(1, 0, 6, 6, 1500), team(2, 0, 6, 6, 1400), team(3, 0, 9, 3), team(4, 0, 9, 3), team(5, 0, 2, 10), team(6, 0, 2, 10)];
+    const remaining: RemainingGame[] = [{ week: 13, a: 1, b: 3 }, { week: 13, a: 2, b: 4 }, { week: 13, a: 5, b: 6 }];
+    const format: PlayoffFormat = { playoffTeams: 3, hasDivisions: false, byes: 0 };
+    const p = likeliestPaths(teams, remaining, format, [0.3, 0.3, 0.5], { expected: () => 100, marginSd: () => 25 });
+    // Sure: 1 wins and 2 loses (0.3 x 0.7); on points: either both lose or both win, 1 ahead by 100
+    expect(p[1].certain!.chance).toBeCloseTo(0.21, 10);
+    expect(p[1].onPoints).not.toBeNull();
+    expect(p[1].onPoints!.pointsRivals).toEqual([2]);
+    expect(p[1].onPoints!.results.map((r) => r.winner)).toEqual([4]);
+    expect(p[1].onPoints!.pointsChance).toBeGreaterThan(0.99);
   });
 });

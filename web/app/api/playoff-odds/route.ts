@@ -17,6 +17,9 @@ import {
   withinScenarios,
   withinBranchScenarios,
   withFinishedLive,
+  likeliestPaths,
+  MAX_ENUMERATED_GAMES,
+  type RemainingGame,
   type PlayoffOddsResponse,
 } from '@/lib/analyze/playoffOdds';
 import { liveWeekOdds } from '@/lib/liveWeek';
@@ -27,9 +30,32 @@ import type { PlayoffRun } from '@/lib/analyze/playoffRun';
 export const dynamic = 'force-dynamic';
 
 // Bump when the model or response shape changes: cached results outlive deploys
-const CACHE_VERSION = 'v27'; // v27: exact bye clinches
+const CACHE_VERSION = 'v28'; // v28: the likeliest way in
 
 type Built = PlayoffOddsResponse & { runBase: PlayoffRunBase | null };
+
+/**
+ * The likeliest way in for each team still in the race, from each game's odds and each team's
+ * expected points (null without projections, or with too many games left to check every outcome)
+ */
+function pathsFor(
+  teams: PlayoffOddsResponse['teams'],
+  remaining: RemainingGame[],
+  format: PlayoffOddsResponse['format'],
+  gameOdds: PlayoffOddsResponse['gameOdds'],
+  gamePoints: PlayoffOddsResponse['gamePoints'],
+  spreadByWeek: Record<number, number> | null
+): PlayoffOddsResponse['paths'] {
+  if (!gameOdds || !gamePoints || !remaining.length || remaining.length > MAX_ENUMERATED_GAMES) return null;
+  const aWins = remaining.map((g) => {
+    const o = gameOdds.find((x) => x.week === g.week && (x.a === g.a || x.b === g.a));
+    return !o ? 0.5 : o.a === g.a ? o.aWins : 1 - o.aWins;
+  });
+  return likeliestPaths(teams, remaining, format, aWins, {
+    expected: (id, week) => gamePoints[week]?.[id] ?? 0,
+    marginSd: (week) => spreadByWeek?.[week] ?? 25,
+  });
+}
 
 async function build(league: SleeperLeague): Promise<Built> {
   const inputs = await loadOddsInputs(league);
@@ -41,6 +67,22 @@ async function build(league: SleeperLeague): Promise<Built> {
   const toilet = toiletSeeds(teams, seeds);
   const status = lastScoredWeek >= regularSeasonEnd ? 'complete' : lastScoredWeek === 0 ? 'not_started' : 'in_progress';
   const scenarios = playoffScenarios(teams, remaining, format);
+  const gameOdds = inputs.games
+    ? remaining.map((g) => {
+        const mean = inputs.games!.meanByWeek[g.week] ?? {};
+        return { week: g.week, a: g.a, b: g.b, aWins: weeklyWinProbability(mean[g.a] ?? 0, mean[g.b] ?? 0, inputs.games!.spreadByWeek[g.week] ?? 25) };
+      })
+    : null;
+  const gamePoints =
+    inputs.games && lastScoredWeek > 0
+      ? (() => {
+          const league = teams.reduce((t, x) => t + x.pointsFor, 0) / (teams.length * lastScoredWeek);
+          return Object.fromEntries(
+            Object.entries(inputs.games!.meanByWeek).map(([w, m]) => [w, Object.fromEntries(Object.entries(m).map(([id, v]) => [id, league + v]))])
+          );
+        })()
+      : null;
+  const spreadByWeek = inputs.games?.spreadByWeek ?? null;
 
   return {
     status,
@@ -74,21 +116,10 @@ async function build(league: SleeperLeague): Promise<Built> {
         : null,
     scenarios,
     pointsRaces: pointsRaces(teams, format),
-    gameOdds: inputs.games
-      ? remaining.map((g) => {
-          const mean = inputs.games!.meanByWeek[g.week] ?? {};
-          return { week: g.week, a: g.a, b: g.b, aWins: weeklyWinProbability(mean[g.a] ?? 0, mean[g.b] ?? 0, inputs.games!.spreadByWeek[g.week] ?? 25) };
-        })
-      : null,
-    gamePoints:
-      inputs.games && lastScoredWeek > 0
-        ? (() => {
-            const league = teams.reduce((t, x) => t + x.pointsFor, 0) / (teams.length * lastScoredWeek);
-            return Object.fromEntries(
-              Object.entries(inputs.games!.meanByWeek).map(([w, m]) => [w, Object.fromEntries(Object.entries(m).map(([id, v]) => [id, league + v]))])
-            );
-          })()
-        : null,
+    gameOdds,
+    gamePoints,
+    spreadByWeek,
+    paths: pathsFor(teams, remaining, format, gameOdds, gamePoints, spreadByWeek),
     strength: inputs.fitted
       ? strengthRanks(
           Object.fromEntries(teams.map((t) => [t.rosterId, Object.values(inputs.fitted!.meanByWeek)[0]?.[t.rosterId] ?? 0])),
@@ -131,6 +162,11 @@ async function withLive(league: SleeperLeague, base: PlayoffOddsResponse): Promi
   // The exact scenarios as the week is played: its finished games counted as results
   const settled = withFinishedLive(base.teams, model.remaining, live.games, live.week);
   const scenarios = playoffScenarios(settled.teams, settled.remaining, base.format);
+  const gameOdds =
+    base.gameOdds?.map((g) => {
+      const l = g.week === live.week ? liveGameFor(live.games, g.week, g.a, g.b) : null;
+      return l ? { ...g, aWins: l.aWins } : g;
+    }) ?? null;
   return {
     week: live.week,
     games: live.games,
@@ -138,10 +174,8 @@ async function withLive(league: SleeperLeague, base: PlayoffOddsResponse): Promi
     odds: withinBranchScenarios(withinScenarios(await run(), scenarios), settled.teams, settled.remaining, base.format),
     scenarios,
     pointsRaces: pointsRaces(settled.teams, base.format),
-    gameOdds: base.gameOdds?.map((g) => {
-      const l = g.week === live.week ? liveGameFor(live.games, g.week, g.a, g.b) : null;
-      return l ? { ...g, aWins: l.aWins } : g;
-    }) ?? null,
+    gameOdds,
+    paths: pathsFor(settled.teams, settled.remaining, base.format, gameOdds, base.gamePoints ?? null, base.spreadByWeek ?? null),
     fetchedAt: live.fetchedAt,
   };
 }
