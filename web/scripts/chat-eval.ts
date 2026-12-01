@@ -5,7 +5,10 @@
  * within rounding of the right one.
  *
  *   npx tsx scripts/chat-eval.ts --truth                 # the right answers only, no model
- *   npx tsx scripts/chat-eval.ts --model deepseek/deepseek-v4.1-flash-1017 [--only 3,7]
+ *   npx tsx scripts/chat-eval.ts --model deepseek/deepseek-v4.1-flash-1017 [--only 3,7] [--rpm 18]
+ *
+ * --rpm spaces the model's requests to at most that many a minute (OpenRouter limits new
+ * accounts to 20 a minute on some models).
  *
  * Needs OPENROUTER_API_KEY (read from .env.local when there). Each run costs a few cents at most:
  * the per-question limits in lib/chat/ask.ts apply.
@@ -51,7 +54,7 @@ const CASES: Case[] = [
   { q: 'Who was the first pick in the 2025 draft?', truth: `SELECT p.name FROM draft_picks d JOIN players p ON p.player_id = d.player_id WHERE d.season = '2025' ORDER BY d.pick_no LIMIT 1`, names: ['name'] },
   { q: 'What is the most anyone has paid for a player at auction, and for whom?', truth: `SELECT p.name, d.amount FROM draft_picks d JOIN players p ON p.player_id = d.player_id WHERE d.amount IS NOT NULL ORDER BY d.amount DESC LIMIT 1`, names: ['name'], numbers: ['amount'] },
   { q: 'Who lost the toilet bowl in 2024?', truth: `SELECT t.team_name, m.username, m.first_name FROM teams t JOIN managers m ON m.manager_id = t.manager_id WHERE t.season = '2024' AND t.last_place = 1`, names: ['team_name', 'username', 'first_name'] },
-  { q: 'Who won the league in 2019?', truth: `SELECT champion FROM legacy_champions WHERE season = '2019'`, names: ['champion'] },
+  { q: 'Who won the league in 2019?', truth: `SELECT c.champion, m.first_name FROM legacy_champions c LEFT JOIN managers m ON LOWER(m.username) = LOWER(c.champion) WHERE c.season = '2019'`, names: ['champion', 'first_name'] },
   { q: 'Which unrostered free agent had the best single week?', truth: `SELECT p.name, ROUND(pw.points,1) AS pts FROM player_weeks pw JOIN players p ON p.player_id = pw.player_id WHERE pw.rostered_by_roster_id IS NULL ORDER BY pw.points DESC LIMIT 1`, names: ['name'] },
   { q: 'Which team had the best regular-season record in 2022?', truth: `SELECT team_name FROM teams WHERE season = '2022' AND regular_season_rank = 1`, names: ['team_name'] },
   { q: 'Which NFL player had the most receiving yards in 2024?', truth: `SELECT p.name, SUM(pw.rec_yd) AS yds FROM player_weeks pw JOIN players p ON p.player_id = pw.player_id WHERE pw.season = '2024' GROUP BY pw.player_id ORDER BY yds DESC LIMIT 1`, names: ['name'] },
@@ -118,6 +121,21 @@ function passes(c: Case, text: string, row: Record<string, unknown>): boolean {
   return nameOk && numOk;
 }
 
+/** fetch, at most rpm requests in any minute (waiting for room when there's none) */
+function throttled(rpm: number): typeof fetch {
+  const sent: number[] = [];
+  return (async (url: RequestInfo | URL, init?: RequestInit) => {
+    for (;;) {
+      const now = Date.now();
+      while (sent.length && now - sent[0] >= 60_000) sent.shift();
+      if (sent.length < rpm) break;
+      await new Promise((r) => setTimeout(r, 60_000 - (now - sent[0]) + 50));
+    }
+    sent.push(Date.now());
+    return fetch(url, init);
+  }) as typeof fetch;
+}
+
 async function main() {
   const only = flag('only')?.split(',').map(Number);
   const cases = CASES.map((c, i) => ({ c, n: i + 1 })).filter(({ n }) => !only || only.includes(n));
@@ -128,6 +146,8 @@ async function main() {
   const apiKey = process.env.OPENROUTER_API_KEY;
   if (!apiKey) throw new Error('Set OPENROUTER_API_KEY (in .env.local) to run the models.');
   const model = flag('model') ?? 'deepseek/deepseek-v4.1-flash-1017';
+  const rpm = Number(flag('rpm'));
+  const fetchImpl = rpm > 0 ? throttled(rpm) : undefined;
   let passed = 0;
   let cost = 0;
   for (const { c, n } of cases) {
@@ -143,6 +163,7 @@ async function main() {
       context,
       apiKey,
       model,
+      fetchImpl,
       emit: (e: AskEvent) => {
         if (e.type === 'text') text += e.delta;
         else if (e.type === 'query') { queries++; text = ''; }
