@@ -93,7 +93,9 @@ export function PlayoffOddsCard({ leagueData }: { leagueData: LeagueData }) {
   const { data } = usePlayoffOdds();
   const me = useMyTeam();
   const run = data?.run;
-  if (!run || (run.champion !== null && (run.lastPlace !== null || !leagueData.losersBracket?.length))) return null;
+  // Last place is a toilet bowl's (a consolation bracket plays for the places after the playoffs)
+  const toiletBowl = (leagueData.league.settings?.playoff_type ?? 0) === 0 && !!leagueData.losersBracket?.length;
+  if (!run || (run.champion !== null && (run.lastPlace !== null || !toiletBowl))) return null;
   const name = (id: number) => getTeamName(id, leagueData).name;
   const list = (bracket: 'winners' | 'losers', title: string, tone: 'title' | 'last', outWord: string) => {
     const teams = run.teams.filter((t) => t.bracket === bracket);
@@ -135,7 +137,7 @@ export function PlayoffOddsCard({ leagueData }: { leagueData: LeagueData }) {
     >
       <div className="grid grid-cols-1 gap-6 p-4 sm:p-6 md:grid-cols-2">
         {list('winners', '🏆 Title odds', 'title', 'Out')}
-        {run.lastPlace === null && list('losers', '💩 Odds of finishing last', 'last', 'Safe')}
+        {toiletBowl && run.lastPlace === null && list('losers', '💩 Odds of finishing last', 'last', 'Safe')}
       </div>
     </SectionCard>
   );
