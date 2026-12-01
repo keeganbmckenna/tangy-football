@@ -240,44 +240,59 @@ export default function PlayoffPicture({ teamStats }: PlayoffPictureProps) {
   };
 
   /** Now vs after a win / loss this week, for every outcome that this week can change */
-  const thisWeekTable = (id: number) => {
+  /**
+   * A team's win / loss split this week. While its game is to play (or going), the odds' own split;
+   * once its game is over during a live week, the split from before the week (what was riding on it)
+   * and which side happened, so the table stays and shows how it went
+   */
+  const splitFor = (id: number) => {
     const o = odds[id];
     if (!o) return null;
-    if (!o.ifWin || !o.ifLoss) {
-      // During a live week, a team whose game is over: its result instead of a win / loss split
-      // (next week's tables come when Sleeper moves on to it)
-      const g = liveOdds?.games.find((x) => x.week === liveOdds.week && (x.a === id || x.b === id));
-      if (!g || (g.aWins !== 0 && g.aWins !== 1)) return null;
-      const isA = g.a === id;
-      const won = isA === (g.aWins === 1);
-      const [mine, theirs] = isA ? [g.aMean, g.bMean] : [g.bMean, g.aMean];
-      return (
-        <p className="mt-3 text-sm text-[var(--muted)]">
-          <span className="font-semibold" style={{ color: won ? RESULT_DOT_COLORS.W : RESULT_DOT_COLORS.L }}>
-            {won ? 'Won' : 'Lost'} {mine.toFixed(1)}–{theirs.toFixed(1)}
-          </span>{' '}
-          vs {name(isA ? g.b : g.a)} in week {liveOdds!.week} · playoffs now {pct(o.playoffs)}
-        </p>
-      );
+    if (o.ifWin && o.ifLoss) {
+      const game = shownOdds!.nextWeekGames.find((g) => g.a === id || g.b === id);
+      return { o, win: o.ifWin, loss: o.ifLoss, week: nextWeek, opp: game ? (game.a === id ? game.b : game.a) : null, happened: null, score: null };
     }
-    const game = shownOdds!.nextWeekGames.find((g) => g.a === id || g.b === id);
-    const opp = game ? (game.a === id ? game.b : game.a) : null;
+    const g = liveOdds?.games.find((x) => x.week === liveOdds.week && (x.a === id || x.b === id));
+    const before = data.odds?.teams[id];
+    if (!g || (g.aWins !== 0 && g.aWins !== 1) || !before?.ifWin || !before.ifLoss) return null;
+    const isA = g.a === id;
+    const won = isA === (g.aWins === 1);
+    return {
+      o,
+      win: before.ifWin,
+      loss: before.ifLoss,
+      week: liveOdds!.week,
+      opp: isA ? g.b : g.a,
+      happened: (won ? 'win' : 'loss') as 'win' | 'loss',
+      score: isA ? [g.aMean, g.bMean] : [g.bMean, g.aMean],
+    };
+  };
+  const thisWeekTable = (id: number) => {
+    const split = splitFor(id);
+    if (!split) return null;
+    const { o, happened } = split;
+    const ifWin = split.win;
+    const ifLoss = split.loss;
+    const opp = split.opp;
     const rows: { label: string; now: number; win: number; loss: number; bad?: boolean }[] = [
-      { label: 'Playoffs', now: o.playoffs, win: o.ifWin.playoffs, loss: o.ifLoss.playoffs },
-      ...(data.format.hasDivisions ? [{ label: 'Division', now: o.division, win: o.ifWin.division, loss: o.ifLoss.division }] : []),
-      { label: 'Playoff bye', now: o.bye, win: o.ifWin.bye, loss: o.ifLoss.bye },
-      ...(o.champion !== null && o.ifWin.champion !== null && o.ifLoss.champion !== null
-        ? [{ label: 'Win the league', now: o.champion, win: o.ifWin.champion, loss: o.ifLoss.champion }]
+      { label: 'Playoffs', now: o.playoffs, win: ifWin.playoffs, loss: ifLoss.playoffs },
+      ...(data.format.hasDivisions ? [{ label: 'Division', now: o.division, win: ifWin.division, loss: ifLoss.division }] : []),
+      { label: 'Playoff bye', now: o.bye, win: ifWin.bye, loss: ifLoss.bye },
+      ...(o.champion !== null && ifWin.champion !== null && ifLoss.champion !== null
+        ? [{ label: 'Win the league', now: o.champion, win: ifWin.champion, loss: ifLoss.champion }]
         : []),
       // A toilet bowl bye is bad: two losses, not three, lose the toilet bowl
-      ...(o.toiletBye !== null && o.ifWin.toiletBye !== null && o.ifLoss.toiletBye !== null
-        ? [{ label: 'Toilet bowl bye', now: o.toiletBye, win: o.ifWin.toiletBye, loss: o.ifLoss.toiletBye, bad: true }]
+      ...(o.toiletBye !== null && ifWin.toiletBye !== null && ifLoss.toiletBye !== null
+        ? [{ label: 'Toilet bowl bye', now: o.toiletBye, win: ifWin.toiletBye, loss: ifLoss.toiletBye, bad: true }]
         : []),
-      ...(o.lastPlace !== null && o.ifWin.lastPlace !== null && o.ifLoss.lastPlace !== null
-        ? [{ label: 'Lose the toilet bowl', now: o.lastPlace, win: o.ifWin.lastPlace, loss: o.ifLoss.lastPlace, bad: true }]
+      ...(o.lastPlace !== null && ifWin.lastPlace !== null && ifLoss.lastPlace !== null
+        ? [{ label: 'Lose the toilet bowl', now: o.lastPlace, win: ifWin.lastPlace, loss: ifLoss.lastPlace, bad: true }]
         : []),
     ].filter((r) => !(r.win === r.loss && (r.now === 0 || r.now === 1)));
     if (!rows.length) return null;
+    // Once the game is over, what happened stands out and the other side fades
+    const cellClass = (side: 'win' | 'loss') =>
+      !happened ? '' : side === happened ? 'bg-[var(--neutral-bg)] px-1.5 font-semibold' : 'px-1.5 opacity-45';
     // Green for the better result: higher odds, or lower for losing the toilet bowl
     const tone = (r: (typeof rows)[number], v: number, other: number) =>
       v === other ? 'var(--foreground)' : (r.bad ? v < other : v > other) ? RESULT_DOT_COLORS.W : RESULT_DOT_COLORS.L;
@@ -285,10 +300,20 @@ export default function PlayoffPicture({ teamStats }: PlayoffPictureProps) {
       <table className="mt-3 w-full text-sm">
         <thead>
           <tr className="text-xs text-[var(--muted)]">
-            <th className="py-1 text-left font-medium">Week {nextWeek}{opp ? ` vs ${name(opp)}` : ''}</th>
+            <th className="py-1 text-left font-medium">
+              Week {split.week}
+              {opp ? ` vs ${name(opp)}` : ''}
+              {/* Its game is over: the score, and the column for what happened stands out */}
+              {split.score && (
+                <span className="font-semibold" style={{ color: happened === 'win' ? RESULT_DOT_COLORS.W : RESULT_DOT_COLORS.L }}>
+                  {' · '}
+                  {happened === 'win' ? 'Won' : 'Lost'} {split.score[0].toFixed(1)}–{split.score[1].toFixed(1)}
+                </span>
+              )}
+            </th>
             <th className="py-1 text-right font-medium">Now</th>
-            <th className="py-1 text-right font-medium">Win</th>
-            <th className="py-1 text-right font-medium">Loss</th>
+            <th className={`py-1 text-right font-medium ${cellClass('win')}`}>{happened === 'win' ? '✓ Win' : 'Win'}</th>
+            <th className={`py-1 text-right font-medium ${cellClass('loss')}`}>{happened === 'loss' ? '✓ Loss' : 'Loss'}</th>
           </tr>
         </thead>
         <tbody>
@@ -296,8 +321,8 @@ export default function PlayoffPicture({ teamStats }: PlayoffPictureProps) {
             <tr key={r.label} className="border-t border-[var(--border)]">
               <td className="py-1 text-[var(--foreground)]">{r.label}</td>
               <td className="py-1 text-right text-[var(--muted)]">{pct(r.now)}</td>
-              <td className="py-1 text-right font-medium" style={{ color: tone(r, r.win, r.loss) }}>{pct(r.win)}</td>
-              <td className="py-1 text-right font-medium" style={{ color: tone(r, r.loss, r.win) }}>{pct(r.loss)}</td>
+              <td className={`py-1 text-right font-medium ${cellClass('win')}`} style={{ color: tone(r, r.win, r.loss) }}>{pct(r.win)}</td>
+              <td className={`py-1 text-right font-medium ${cellClass('loss')}`} style={{ color: tone(r, r.loss, r.win) }}>{pct(r.loss)}</td>
             </tr>
           ))}
         </tbody>
@@ -511,14 +536,22 @@ export default function PlayoffPicture({ teamStats }: PlayoffPictureProps) {
                       {hasToilet && <OddsCell p={o?.toiletBye ?? 0} className={cols.col('toiletBye')} />}
                       {hasToilet && <OddsCell p={o?.lastPlace ?? 0} />}
                       <td className="px-3 py-2 whitespace-nowrap text-center text-sm">
-                        {o && o.ifWin !== null && o.ifLoss !== null && o.ifWin[swingOutcome] !== null && o.ifLoss[swingOutcome] !== null ? (
-                          <>
-                            <span style={{ color: RESULT_DOT_COLORS.W }}>{pct(o.ifWin[swingOutcome]!)}</span>
-                            <span className="text-[var(--muted)]"> / </span>
-                            <span style={{ color: RESULT_DOT_COLORS.L }}>{pct(o.ifLoss[swingOutcome]!)}</span>
-                            <span className="ml-1.5 text-xs text-[var(--muted)]">±{Math.abs(pointsChange(o.ifLoss[swingOutcome]!, o.ifWin[swingOutcome]!))}</span>
-                          </>
-                        ) : (
+                        {(() => {
+                          const sp = splitFor(t.rosterId);
+                          const w = sp?.win[swingOutcome];
+                          const l = sp?.loss[swingOutcome];
+                          if (!sp || w == null || l == null) return null;
+                          // Its game is over: what happened in bold, the other faded
+                          const look = (side: 'win' | 'loss') => (!sp.happened ? '' : sp.happened === side ? 'font-semibold' : 'opacity-45');
+                          return (
+                            <>
+                              <span className={look('win')} style={{ color: RESULT_DOT_COLORS.W }}>{sp.happened === 'win' ? '✓ ' : ''}{pct(w)}</span>
+                              <span className="text-[var(--muted)]"> / </span>
+                              <span className={look('loss')} style={{ color: RESULT_DOT_COLORS.L }}>{sp.happened === 'loss' ? '✓ ' : ''}{pct(l)}</span>
+                              <span className="ml-1.5 text-xs text-[var(--muted)]">±{Math.abs(pointsChange(l, w))}</span>
+                            </>
+                          );
+                        })() ?? (
                           <span className="text-[var(--muted)]">—</span>
                         )}
                       </td>
