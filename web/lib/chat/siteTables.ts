@@ -55,7 +55,7 @@ draft_results(season TEXT, pick_no INT, round INT, roster_id INT, player_id TEXT
 odds_accuracy_games(season TEXT, week INT, win_chance REAL, won INT)
 odds_accuracy_playoffs(season TEXT, week INT, playoff_chance REAL, made INT)
 
--- Each game's live win-probability swings (saved during games, 2022 on): a's chance at kickoff, lowest and highest, the winner's lowest chance (lower = bigger comeback), and how many times the favorite changed.
+-- Each game's live win-probability swings (2022 on, this season included; the week being played as saved so far, its winner NULL until it's over; others' winner from the real result): a's chance at kickoff, lowest and highest, the winner's lowest chance (lower = bigger comeback), and how many times the favorite changed.
 game_win_odds(season TEXT, week INT, a_roster_id INT, b_roster_id INT, a_kickoff REAL, a_low REAL, a_high REAL, winner_roster_id INT, winner_low REAL, lead_changes INT)
 `.trim();
 
@@ -153,4 +153,15 @@ export function addSiteTables(db: DatabaseSync, src: SiteSources) {
     const stmt = db.prepare(`INSERT INTO ${table} VALUES (${list[0].map(() => '?').join(',')})`);
     for (const r of list) stmt.run(...r);
   }
+  // A timeline saved before its game was decided (it ends short of 0 or 1): the real result,
+  // from the games table, names the winner (when the history is in this database)
+  const hasGames = db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'games'").get();
+  if (hasGames) db.exec(`
+    UPDATE game_win_odds SET winner_roster_id = (
+      SELECT CASE g.result WHEN 'W' THEN game_win_odds.a_roster_id WHEN 'L' THEN game_win_odds.b_roster_id END
+      FROM games g WHERE g.season = game_win_odds.season AND g.week = game_win_odds.week AND g.roster_id = game_win_odds.a_roster_id AND g.opponent_roster_id = game_win_odds.b_roster_id
+    ) WHERE winner_roster_id IS NULL;
+    UPDATE game_win_odds SET winner_low = CASE WHEN winner_roster_id = a_roster_id THEN a_low ELSE ROUND(1 - a_high, 3) END
+    WHERE winner_roster_id IS NOT NULL AND winner_low IS NULL;
+  `);
 }
