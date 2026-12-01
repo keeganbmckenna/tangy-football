@@ -24,6 +24,8 @@ import {
   type LiveGame,
   type LiveProjection,
   type LiveWeekData,
+  modelOdds,
+  type SideModel,
 } from '../analyze/live';
 import { rankTeams } from '../analyze/teamStats';
 import strengthModel from '../analyze/strengthModel.json';
@@ -468,3 +470,12 @@ function normalCdfFor(diff: number, sd: number) {
   const erf = 1 - ((((1.061405429 * t - 1.453152027) * t + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-x * x);
   return diff >= 0 ? 0.5 * (1 + erf) : 0.5 * (1 - erf);
 }
+
+describe('modelOdds once nobody is left to play', () => {
+  const side = (score: number): SideModel => ({ s: { rosterId: 1, score, projected: score, toPlay: 0, playing: 0, started: 10 }, variance: 0, players: [], defenses: [], terms: [] });
+  it('lets the score decide, however close', () => {
+    expect(modelOdds(side(111.68), side(110.95)).aWinOdds).toBe(1);
+    expect(modelOdds(side(110.95), side(111.68)).aWinOdds).toBe(0);
+    expect(modelOdds(side(100), side(100)).aWinOdds).toBe(0.5);
+  });
+});
