@@ -69,6 +69,8 @@ export interface LiveGame {
   remaining: number;
   /** How the game stands, e.g. "Q3 5:21", "Final", "Sun 1:00 PM" */
   label: string;
+  /** Kickoff (ms since epoch) */
+  kickoff?: number;
   /** This team's opponent and whether it's at home */
   opponent?: string;
   home?: boolean;
@@ -141,6 +143,21 @@ const QUESTIONABLE_SHARE = 0.9;
 export const isRuledOut = (status: string | null | undefined) => !!status && RULED_OUT.has(status);
 
 /** A starter's expected points for the week given his injury status (doubtful and questionable only matter before kickoff) */
+/**
+ * Game designations (Out, Doubtful, Questionable) come on the final injury report, two days before a
+ * Sunday game; until then the status Sleeper shows is the one from the player's last game. So they
+ * count only within REPORT_DAYS of kickoff (or once the game has started); IR, PUP, suspensions and
+ * the like hold until they change.
+ */
+const GAME_DESIGNATIONS = new Set(['Out', 'Doubtful', 'Questionable']);
+export const REPORT_DAYS = 3;
+export function currentStatus(status: string | null | undefined, game: LiveGame | undefined, now = Date.now()): string | null {
+  if (!status) return null;
+  if (!GAME_DESIGNATIONS.has(status)) return status;
+  if (game && game.state === 'pre' && game.kickoff !== undefined && game.kickoff - now > REPORT_DAYS * 86_400_000) return null;
+  return status;
+}
+
 export function injuryAdjusted(points: number, status: string | null, gameStarted: boolean): number {
   if (status && RULED_OUT.has(status)) return 0;
   if (status === 'Doubtful' && !gameStarted) return points * DOUBTFUL_SHARE;

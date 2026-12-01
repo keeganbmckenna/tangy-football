@@ -6,7 +6,7 @@
 
 import { SLEEPER_CONFIG, CACHE_CONFIG } from '@/lib/config';
 import type { SleeperMatchup } from '@/lib/types';
-import { defenseExpected, injuryAdjusted, leaguePoints, playerSpreadRatio, type LiveGame, type LiveProjection } from '@/lib/analyze/live';
+import { currentStatus, defenseExpected, injuryAdjusted, leaguePoints, playerSpreadRatio, type LiveGame, type LiveProjection } from '@/lib/analyze/live';
 import { weekProjections, type ProjectedPlayer } from '@/lib/oddsData';
 
 /** JSON with the live data's short fetch cache (or none), and a timeout */
@@ -67,7 +67,9 @@ export async function starterProjections(
   const out: Record<string, LiveProjection> = {};
   // Starters count toward the odds; bench players are only shown
   for (const id of matchups.flatMap((m) => [...(m.starters ?? []), ...(m.players ?? [])])) {
-    const p = week_[id] && injuries ? { ...week_[id], injury: injuries[id] ?? null } : week_[id];
+    // A past week's statuses as they were; this week's, only once its injury report is out (currentStatus)
+    const raw = week_[id];
+    const p = raw && (injuries ? { ...raw, injury: injuries[id] ?? null } : { ...raw, injury: currentStatus(raw.injury, raw.team ? games[raw.team] : undefined) });
     if (!p || id === '0') continue;
     const started = !!p.team && !!games[p.team] && games[p.team].state !== 'pre';
     // A defense: its projection in the league's scoring, with points allowed by bracket
