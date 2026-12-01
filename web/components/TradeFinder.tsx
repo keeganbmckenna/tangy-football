@@ -382,7 +382,7 @@ export default function TradeFinder({ data, teamStats, onOpen }: TradeFinderProp
           <summary className="cursor-pointer font-medium text-[var(--foreground)]">How this works</summary>
           <div className="mt-3 space-y-2">
             <p>
-              It tries 1-for-1, 1-for-2, 2-for-1, 2-for-2, 3-for-1, 1-for-3, 3-for-2 and 2-for-3 trades with every other manager,
+              It tries 1-for-1, 1-for-2, 2-for-1, 2-for-2, 3-for-1, 1-for-3, 3-for-2, 2-for-3 and 3-for-3 trades with every other manager,
               using each roster&apos;s 10 most valuable players (every player in a deeper search; kickers, defenses and players in IR
               slots stay put). Each trade is first scored on both teams&apos; best lineups; the best few hundred are re-scored week by
               week with the roster moves they force; the top 20 get the playoff model&apos;s season simulation, on the same random
