@@ -5,6 +5,7 @@ import { flushSync } from 'react-dom';
 import type { ChangeEvent } from 'react';
 import Image from 'next/image';
 import PlayoffRace from '@/components/PlayoffRace';
+import AskBot from '@/components/AskBot';
 import { useClinches } from '@/hooks/useClinches';
 import { usePlayoffOdds } from '@/hooks/useOddsData';
 import WeeklyScores from '@/components/WeeklyScores';
@@ -853,6 +854,7 @@ export default function App() {
         </div>
         )}
       </main>
+      <AskBot />
       </ManagerLinkContext.Provider>
       </MyTeamContext.Provider>
 

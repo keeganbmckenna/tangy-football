@@ -122,6 +122,9 @@ export interface SleeperDraftPick {
   player_id: string | null;
   /** user_id of the drafter */
   picked_by: string | null;
+  /** The roster the pick belonged to */
+  roster_id?: number | null;
+  is_keeper?: boolean | null;
   metadata?: {
     first_name?: string;
     last_name?: string;
