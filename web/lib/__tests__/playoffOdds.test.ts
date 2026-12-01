@@ -25,6 +25,11 @@ import {
   type OddsTeam,
   type PlayoffFormat,
   type RemainingGame,
+  withinScenarios,
+  STILL_POSSIBLE,
+  type TeamOdds,
+  type TeamScenarios,
+  type OddsResult,
 } from '../analyze/playoffOdds';
 import fittedOdds from './fixtures/fittedOdds.json';
 
@@ -551,5 +556,29 @@ describe('strengthRanks', () => {
     expect(rankTau(3)).toBeGreaterThan(8);
     expect(rankTau(14)).toBeGreaterThan(8);
     expect(rankTau(14)).toBeLessThanOrEqual(rankTau(3));
+  });
+});
+
+describe('withinScenarios', () => {
+  const team = (rosterId: number, playoffs: number, division: number) =>
+    ({ rosterId, playoffs, division, bye: 0, seedOdds: [], ifWin: null, ifLoss: null, lastPlace: null, champion: null, toiletBye: null }) as unknown as TeamOdds;
+  const sc = (rosterId: number, over: Partial<TeamScenarios>): TeamScenarios => ({
+    rosterId, exact: true, clinchedPlayoffs: false, eliminated: false, clinchedDivision: false, eliminatedFromDivision: false,
+    winOutAndIn: null, winOutPointsAtWorst: null, winOutAndDivision: null, helpNeeded: [], winOutTies: [], ...over,
+  });
+  const odds = { teams: { 1: team(1, 0, 0), 2: team(2, 1, 1), 3: team(3, 0, 0), 4: team(4, 0.4, 0) }, nextWeekGames: [], sims: 100 } as unknown as OddsResult;
+
+  it('never shows 0% while a team has a way in, nor 100% before a clinch', () => {
+    const out = withinScenarios(odds, { 1: sc(1, {}), 2: sc(2, {}), 3: sc(3, { eliminated: true, eliminatedFromDivision: true }), 4: sc(4, { exact: false }) });
+    expect(out.teams[1].playoffs).toBe(STILL_POSSIBLE);
+    expect(out.teams[1].division).toBe(STILL_POSSIBLE);
+    expect(out.teams[2].playoffs).toBe(1 - STILL_POSSIBLE);
+    expect(out.teams[3].playoffs).toBe(0);
+    // Not exact: left as simulated
+    expect(out.teams[4]).toEqual(odds.teams[4]);
+  });
+
+  it('keeps clinched teams at 100%', () => {
+    expect(withinScenarios(odds, { 2: sc(2, { clinchedPlayoffs: true, clinchedDivision: true }) }).teams[2].playoffs).toBe(1);
   });
 });

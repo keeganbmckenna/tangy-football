@@ -14,6 +14,7 @@ import {
   strengthRanks,
   rankTau,
   liveGameFor,
+  withinScenarios,
   type PlayoffOddsResponse,
 } from '@/lib/analyze/playoffOdds';
 import { liveWeekOdds } from '@/lib/liveWeek';
@@ -22,7 +23,7 @@ import { weeklyWinProbability } from '@/lib/analyze/trade';
 export const dynamic = 'force-dynamic';
 
 // Bump when the model or response shape changes: cached results outlive deploys
-const CACHE_VERSION = 'v22'; // v22: gamePoints
+const CACHE_VERSION = 'v23'; // v23: odds never 0% / 100% against the exact scenarios
 
 async function build(league: SleeperLeague): Promise<PlayoffOddsResponse> {
   const inputs = await loadOddsInputs(league);
@@ -33,6 +34,7 @@ async function build(league: SleeperLeague): Promise<PlayoffOddsResponse> {
   const { seeds, divisionWinners } = seedTeams(teams, format);
   const toilet = toiletSeeds(teams, seeds);
   const status = lastScoredWeek >= regularSeasonEnd ? 'complete' : lastScoredWeek === 0 ? 'not_started' : 'in_progress';
+  const scenarios = playoffScenarios(teams, remaining, format);
 
   return {
     status,
@@ -47,8 +49,9 @@ async function build(league: SleeperLeague): Promise<PlayoffOddsResponse> {
     bracket: projectedBracket(seeds, playoffWeekStart),
     toiletSeeds: toilet,
     toiletBracket: hasToiletBowl ? projectedToiletBracket(toilet, playoffWeekStart) : [],
+    // Kept within the exact scenarios: never 0% while there's a way in, never 100% before a clinch
     odds: remaining.length
-      ? simulatePlayoffOdds(teams, remaining, format, meanByWeek, spread, 20000, 2026, playoffWeekStart, hasToiletBowl, teamSpread)
+      ? withinScenarios(simulatePlayoffOdds(teams, remaining, format, meanByWeek, spread, 20000, 2026, playoffWeekStart, hasToiletBowl, teamSpread), scenarios)
       : null,
     previousModel:
       remaining.length && inputs.fitted
@@ -58,7 +61,7 @@ async function build(league: SleeperLeague): Promise<PlayoffOddsResponse> {
             ).map((o) => [o.rosterId, { playoffs: o.playoffs, bye: o.bye, champion: o.champion }])
           )
         : null,
-    scenarios: playoffScenarios(teams, remaining, format),
+    scenarios,
     pointsRaces: pointsRaces(teams, format),
     gameOdds: inputs.games
       ? remaining.map((g) => {
@@ -101,7 +104,7 @@ async function withLive(league: SleeperLeague, base: PlayoffOddsResponse): Promi
   return {
     week: live.week,
     games: live.games,
-    odds: await run(),
+    odds: withinScenarios(await run(), base.scenarios),
     gameOdds: base.gameOdds?.map((g) => {
       const l = g.week === live.week ? liveGameFor(live.games, g.week, g.a, g.b) : null;
       return l ? { ...g, aWins: l.aWins } : g;
