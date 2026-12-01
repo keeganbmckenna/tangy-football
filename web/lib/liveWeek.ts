@@ -41,7 +41,7 @@ export async function liveWeekOdds(league: SleeperLeague): Promise<LiveWeekOdds 
         fetchedAt: new Date().toISOString(),
       };
     },
-    ['live-week-odds', 'v1', league.league_id, String(week), String(lastScored)],
+    ['live-week-odds', 'v2', league.league_id, String(week), String(lastScored)],
     { revalidate: CACHE_CONFIG.liveData }
   );
   try {

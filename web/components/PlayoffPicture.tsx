@@ -367,7 +367,13 @@ export default function PlayoffPicture({ teamStats }: PlayoffPictureProps) {
             href={`#${id}`}
             onClick={(e) => {
               e.preventDefault();
-              document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+              const target = document.getElementById(id);
+              if (!target) return;
+              // Land just below whatever is pinned to the top: the site header on wider screens, this bar on phones
+              const header = document.querySelector<HTMLElement>('header.site-header');
+              const pinned = header && getComputedStyle(header).position === 'sticky' ? header : e.currentTarget.parentElement;
+              const offset = (pinned?.getBoundingClientRect().height ?? 0) + 12;
+              window.scrollTo({ top: target.getBoundingClientRect().top + window.scrollY - offset, behavior: 'smooth' });
             }}
             className="shrink-0 whitespace-nowrap rounded-full border border-[var(--border)] bg-[var(--surface)] px-3 py-1 text-xs font-semibold text-[var(--muted)] hover:text-[var(--foreground)]"
           >

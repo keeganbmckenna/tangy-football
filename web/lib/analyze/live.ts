@@ -529,6 +529,12 @@ export function modelOdds(a: SideModel, b: SideModel): { aWinOdds: number; sd: n
   // Certain only once nobody is left to play: a huge lead with players still to go is >99%, not 100%
   const left = a.s.toPlay + a.s.playing + b.s.toPlay + b.s.playing;
   if (left > 0) aWinOdds = Math.min(1 - 1e-6, Math.max(1e-6, aWinOdds));
+  // Nobody left on either side: the score decides it (the one-sided odds' half-point smoothing
+  // would otherwise leave a lead under a point short of certain)
+  else if (a.variance + b.variance === 0) {
+    const lead = a.s.score - b.s.score;
+    aWinOdds = lead > 0 ? 1 : lead < 0 ? 0 : 0.5;
+  }
   return { aWinOdds, sd, weight };
 }
 
