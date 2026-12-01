@@ -20,13 +20,17 @@ import {
 } from '@/lib/analyze/playoffOdds';
 import { liveWeekOdds } from '@/lib/liveWeek';
 import { weeklyWinProbability } from '@/lib/analyze/trade';
+import { loadPlayoffRunBase, runPlayoffs, type PlayoffRunBase } from '@/lib/playoffRunData';
+import type { PlayoffRun } from '@/lib/analyze/playoffRun';
 
 export const dynamic = 'force-dynamic';
 
 // Bump when the model or response shape changes: cached results outlive deploys
-const CACHE_VERSION = 'v24'; // v24: live scenarios count the week's finished games
+const CACHE_VERSION = 'v25'; // v25: the playoffs' live brackets (run)
 
-async function build(league: SleeperLeague): Promise<PlayoffOddsResponse> {
+type Built = PlayoffOddsResponse & { runBase: PlayoffRunBase | null };
+
+async function build(league: SleeperLeague): Promise<Built> {
   const inputs = await loadOddsInputs(league);
   const { format, teams, remaining, lastScoredWeek, regularSeasonEnd, playoffWeekStart, hasToiletBowl } = inputs;
   // The fitted model (fittedStrength); the earlier one only without projections
@@ -88,8 +92,24 @@ async function build(league: SleeperLeague): Promise<PlayoffOddsResponse> {
     model: remaining.length ? { remaining, meanByWeek, spread, teamSpread } : null,
     remainingWeeks: inputs.remainingWeeks.length,
     projectionWeeks: inputs.projectionWeeks,
+    // Once the regular season is over: the brackets as they're played
+    runBase: status === 'complete' ? await loadPlayoffRunBase(league, inputs).catch((e) => (console.error('Playoff run unavailable:', e), null)) : null,
     generatedAt: new Date().toISOString(),
   };
+}
+
+/** The brackets' odds, with the week being played at its live odds once a game has kicked off */
+async function playoffRun(league: SleeperLeague, base: PlayoffRunBase): Promise<PlayoffRun> {
+  const live = base.week > base.lastScoredWeek ? await liveWeekOdds(league) : null;
+  const games = live?.week === base.week ? live.games : null;
+  return unstable_cache(async () => runPlayoffs(base, games), [
+    'playoff-run',
+    CACHE_VERSION,
+    league.league_id,
+    String(base.lastScoredWeek),
+    String(base.week),
+    live?.fetchedAt ?? 'pre',
+  ], { revalidate: games ? CACHE_CONFIG.liveData : CACHE_CONFIG.playoffOdds })();
 }
 
 /** The odds with the week being played's games at their live odds, once one has kicked off */
@@ -134,8 +154,12 @@ export async function GET() {
       revalidate: CACHE_CONFIG.playoffOdds,
       tags: [FRESH_TAG],
     });
-    const base = await cached();
-    return NextResponse.json({ ...base, live: base.status === 'in_progress' ? await withLive(league, base) : null });
+    const { runBase, ...base } = await cached();
+    return NextResponse.json({
+      ...base,
+      live: base.status === 'in_progress' ? await withLive(league, base) : null,
+      run: runBase ? await playoffRun(league, runBase) : null,
+    });
   } catch (error) {
     console.error('Error building playoff odds:', error);
     return NextResponse.json({ error: 'Failed to build playoff odds' }, { status: 500 });

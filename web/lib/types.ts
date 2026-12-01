@@ -284,6 +284,8 @@ export interface LeagueSettings {
   regularSeasonStart: number;
   regularSeasonEnd: number;
   playoffStart: number;
+  /** The playoffs' last week (the final's, or its second week's) */
+  lastPlayoffWeek: number;
   totalTeams: number;
   playoffTeams: number;
   divisions: number;

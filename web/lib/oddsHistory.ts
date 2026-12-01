@@ -32,6 +32,9 @@ import {
   type OddsTeam,
 } from '@/lib/analyze/playoffOdds';
 import { gamesFrom, record } from '@/lib/tradeHistory';
+import { bracketAsOf, playoffRoundWeeks, simulatePlayoffRun, type BracketKind } from '@/lib/analyze/playoffRun';
+import { toiletSeeds, seedTeams } from '@/lib/analyze/playoffOdds';
+import type { SleeperBracketMatchup } from '@/lib/types';
 
 /** Fewer runs than the live odds: a season has up to 15 checkpoints (±1 point at 10,000) */
 const HISTORY_SIMS = 10000;
@@ -47,7 +50,7 @@ export interface OddsSnapshot {
 }
 
 export interface OddsCheckpoint {
-  /** Weeks completed: 0 is right after the draft */
+  /** Weeks completed: 0 is right after the draft; past the regular season, playoff weeks (title and last-place odds only move) */
   week: number;
   /** rosterId -> odds */
   odds: Record<number, OddsSnapshot>;
@@ -60,6 +63,8 @@ export interface OddsHistoryResponse {
   season: string;
   /** Regular-season length, so the chart's axis covers the whole season */
   regularSeasonEnd: number;
+  /** The playoffs' last week (checkpoints after regularSeasonEnd are playoff weeks); missing in older files */
+  lastPlayoffWeek?: number;
   hasDivisions: boolean;
   hasToiletBowl: boolean;
   complete: boolean;
@@ -129,6 +134,8 @@ export async function buildOddsHistory(league: SleeperLeague): Promise<OddsHisto
   const rosterPositions = league.roster_positions ?? [];
 
   const checkpoints: OddsCheckpoint[] = [];
+  // The model as the regular season ended: what the playoff weeks' checkpoints play out with
+  let endModel: { meanByWeek: Record<number, Record<number, number>>; spread: number } | null = null;
   for (const k of checkpointWeeks) {
     const proj = projectionList[k];
     if (!proj) continue;
@@ -152,8 +159,11 @@ export async function buildOddsHistory(league: SleeperLeague): Promise<OddsHisto
       return { rosterId: r.roster_id, teamName: '', username: '', division: division.get(r.roster_id) ?? 0, ...rec };
     });
     const weeklyScores = Object.fromEntries(rosters.map((r) => [r.roster_id, record(matchups, r.roster_id, k).scores]));
-    const fitted = fittedStrength(weeklyScores, strengthWeeks, regularWeeks, lineups, k + 1);
+    // With the regular season over, the lineups averaged over the playoff weeks (as the live playoffs' odds)
+    const lineupWeeks = regularWeeks.length ? regularWeeks : strengthWeeks;
+    const fitted = fittedStrength(weeklyScores, strengthWeeks, lineupWeeks, lineups, k + 1);
     const { meanByWeek, spread } = fitted ?? teamStrength(weeklyScores, strengthWeeks, lineups);
+    if (k === regularSeasonEnd) endModel = { meanByWeek, spread };
     const result = simulatePlayoffOdds(
       teams, remaining, format, meanByWeek, spread, HISTORY_SIMS, 2026, playoffWeekStart, hasToiletBowl, fitted?.teamSpread ?? 0
     );
@@ -170,9 +180,78 @@ export async function buildOddsHistory(league: SleeperLeague): Promise<OddsHisto
     });
   }
 
+  // The playoffs: after each playoff week scored, the brackets as they stood then, played out
+  const roundType = settings.playoff_round_type ?? 0;
+  const [winners, losers] = complete
+    ? await Promise.all(
+        (['winners_bracket', 'losers_bracket'] as const).map((b) =>
+          fetchJson<SleeperBracketMatchup[]>(`${baseUrl}/league/${id}/${b}`, CACHE_CONFIG.leagueData).catch(() => null)
+        )
+      )
+    : [null, null];
+  const finalRound = (list: SleeperBracketMatchup[] | null) => Math.max(0, ...(list ?? []).map((g) => g.r));
+  const roundWeeksOf = (b: BracketKind) => (r: number) =>
+    playoffRoundWeeks(playoffWeekStart, roundType, r, finalRound(b === 'winners' ? winners : losers));
+  const lastPlayoffWeek = winners?.length
+    ? Math.max(...[...winners, ...(losers ?? [])].map((g) => roundWeeksOf(winners.includes(g) ? 'winners' : 'losers')(g.r)).flat())
+    : regularSeasonEnd;
+  const playoffScored = Math.min(settings.last_scored_leg ?? 0, lastPlayoffWeek);
+  const last = checkpoints[checkpoints.length - 1];
+  if (complete && winners?.length && endModel && last?.week === regularSeasonEnd && playoffScored >= playoffWeekStart) {
+    const playoffWeeks = Array.from({ length: playoffScored - playoffWeekStart + 1 }, (_, i) => playoffWeekStart + i);
+    const weekPoints = await Promise.all(
+      playoffWeeks.map((w) => fetchJson<SleeperMatchup[]>(`${baseUrl}/league/${id}/matchups/${w}`, CACHE_CONFIG.completedWeek).catch(() => []))
+    );
+    const points = Object.fromEntries(playoffWeeks.map((w, i) => [w, Object.fromEntries(weekPoints[i].map((m) => [m.roster_id, m.points ?? 0]))]));
+    // Seeds from the final standings (tiebreaks)
+    const finalTeams: OddsTeam[] = rosters.map((r) => ({
+      rosterId: r.roster_id,
+      teamName: '',
+      username: '',
+      division: division.get(r.roster_id) ?? 0,
+      ...record(matchups, r.roster_id, regularSeasonEnd),
+    }));
+    const { seeds } = seedTeams(finalTeams, format);
+    const toiletBowl = hasToiletBowl && (settings.playoff_type ?? 0) === 0;
+    const losersSeeds = toiletBowl ? toiletSeeds(finalTeams, seeds) : [...toiletSeeds(finalTeams, seeds)].reverse();
+    const model = endModel;
+    for (const k of playoffWeeks) {
+      const run = simulatePlayoffRun({
+        winners: bracketAsOf(winners, k, roundWeeksOf('winners')),
+        losers: losers?.length ? bracketAsOf(losers, k, roundWeeksOf('losers')) : null,
+        toiletBowl,
+        seeds: {
+          winners: Object.fromEntries(seeds.map((r, i) => [r, i + 1])),
+          losers: Object.fromEntries(losersSeeds.map((r, i) => [r, i + 1])),
+        },
+        roundWeeks: (b, r) => roundWeeksOf(b)(r),
+        points,
+        lastScoredWeek: k,
+        week: k + 1,
+        model: (w) => (model.meanByWeek[w] ? { mean: (rid) => model.meanByWeek[w][rid] ?? 0, sd: model.spread } : null),
+        sims: HISTORY_SIMS,
+      });
+      const first = new Map(run.teams.map((t) => [`${t.bracket}:${t.rosterId}`, t.first]));
+      checkpoints.push({
+        week: k,
+        odds: Object.fromEntries(
+          Object.entries(last.odds).map(([rid, o]) => [
+            rid,
+            {
+              ...o,
+              champion: o.champion === null ? null : first.get(`winners:${rid}`) ?? 0,
+              lastPlace: o.lastPlace === null ? null : toiletBowl ? first.get(`losers:${rid}`) ?? 0 : null,
+            },
+          ])
+        ),
+      });
+    }
+  }
+
   return {
     season: league.season,
     regularSeasonEnd,
+    lastPlayoffWeek,
     hasDivisions: format.hasDivisions,
     hasToiletBowl,
     complete,

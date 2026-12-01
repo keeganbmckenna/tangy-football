@@ -7,7 +7,7 @@ import { buildOddsHistory } from '@/lib/oddsHistory';
 export const dynamic = 'force-dynamic';
 
 // Bump when the model or response shape changes: cached results outlive deploys
-const CACHE_VERSION = 'v5';
+const CACHE_VERSION = 'v6'; // v6: playoff weeks' title and last-place odds
 
 /**
  * How each team's playoff, bye, division, title and toilet-bowl odds moved through a season:

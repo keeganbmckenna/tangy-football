@@ -18,7 +18,7 @@ const isOlder = (fetchedAt: string, shown: string) => Date.parse(fetchedAt) < Da
  * /api/live/scores): loaded once, then polled while the week is live and the page is visible.
  * The Live tab and What If both follow it, so What If's games move with the Live tab's odds.
  */
-export function useLiveFeed({ season, regularSeasonEnd, enabled = true }: { season: string; regularSeasonEnd: number; enabled?: boolean }) {
+export function useLiveFeed({ season, lastWeek, enabled = true }: { season: string; /** The last week it follows (the playoffs' last, or the regular season's) */ lastWeek: number; enabled?: boolean }) {
   const [live, setLive] = useState<LiveWeekData | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -67,7 +67,7 @@ export function useLiveFeed({ season, regularSeasonEnd, enabled = true }: { seas
     }
   }, []);
 
-  const week = live ? liveWeekNumber(live.week, live.lastScoredWeek, regularSeasonEnd) : null;
+  const week = live ? liveWeekNumber(live.week, live.lastScoredWeek, lastWeek) : null;
   const gameOn = !!live?.games && Object.values(live.games).some((g) => g.state === 'in');
   const isCurrentSeason = !live || live.season === season;
 
