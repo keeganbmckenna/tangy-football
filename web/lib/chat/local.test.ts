@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { afterEach, describe, expect, it } from 'vitest';
 import { localConfigured, passcodeLocked, passcodeMissed, passcodeOk } from './local';
 import { refusalFor, systemPrompt, type PromptContext } from './prompt';
