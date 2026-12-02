@@ -224,10 +224,10 @@ describe('the conversation so far', () => {
 
   it('drops the oldest first, never an answer without its question', () => {
     const big = (i: number) => ({ role: (i % 2 ? 'assistant' : 'user') as 'user' | 'assistant', content: `${i} ${'y'.repeat(1400)}` });
-    const { kept, dropped } = fitHistory(Array.from({ length: 10 }, (_, i) => big(i)));
+    const { kept, dropped } = fitHistory(Array.from({ length: 2 * Math.ceil(HISTORY.budget / 1400) }, (_, i) => big(i)));
     expect(dropped).toBeGreaterThan(0);
     expect(kept[0].role).toBe('user');
-    expect(kept[kept.length - 1].content.startsWith('9 ')).toBe(true);
+    expect(kept[kept.length - 1].content.startsWith(`${2 * Math.ceil(HISTORY.budget / 1400) - 1} `)).toBe(true);
   });
 
   it('sends a follow-up the earlier answer’s queries, not its rows', async () => {

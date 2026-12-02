@@ -16,7 +16,7 @@ export interface HistoryMessage {
 
 export const HISTORY = {
   /** Characters of earlier messages sent with a question (text and SQL together) */
-  budget: 10000,
+  budget: 15000,
   /** Characters of any one message's text */
   messageChars: 2000,
   /** Queries kept per answer, and characters of each */
