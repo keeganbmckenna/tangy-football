@@ -7,14 +7,14 @@
 /** Per question */
 export const LIMITS = {
   /** Characters in a question */
-  questionChars: 1000,
+  questionChars: 2000,
   // The conversation so far: lib/chat/history.ts (a size budget, with each answer's queries)
   /** Model calls: each one may run queries; the last must answer (room for questions that take several steps) */
-  rounds: 15,
+  rounds: 20,
   /** Queries the model may run in one call */
-  queriesPerRound: 6,
+  queriesPerRound: 15,
   /** Tokens the model may write per call (its thinking counts toward it) */
-  maxTokens: 4000,
+  maxTokens: 8000,
   /**
    * Characters an answer may run without a successful query behind it: enough for a greeting or a
    * follow-up about the last answer, not for an essay or code (the harness cuts it off: REFUSAL)
