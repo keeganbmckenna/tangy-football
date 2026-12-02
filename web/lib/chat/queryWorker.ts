@@ -10,7 +10,7 @@ import { Worker } from 'node:worker_threads';
 import { checkQuery, MAX_RESULT_CHARS, MAX_ROWS, type QueryResult } from '@/lib/chat/leagueDb';
 
 /** How long one query may run */
-export const QUERY_TIMEOUT_MS = 5000;
+export const QUERY_TIMEOUT_MS = 10_000;
 
 // Plain JavaScript run as the worker (eval: nothing for the bundler to resolve)
 const WORKER_SOURCE = `

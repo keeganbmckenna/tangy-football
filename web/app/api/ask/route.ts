@@ -3,12 +3,12 @@ import type { DatabaseSync } from 'node:sqlite';
 import { runQuery } from '@/lib/chat/leagueDb';
 import { checkLinks } from '@/lib/chat/links';
 import { askDatabase, isWarm } from '@/lib/chat/server';
-import { admit, answer, cleanMessages, titleFor, type AskEvent, type PromptContext } from '@/lib/chat/ask';
+import { admit, answer, cleanMessages, LIMITS, titleFor, type AskEvent, type PromptContext } from '@/lib/chat/ask';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 // A question's few model calls and queries; a fresh server without the prebuilt history loads it first
-export const maxDuration = 120;
+export const maxDuration = 300;
 
 /** The model to use (OpenRouter's name for it): set CHAT_MODEL to change it */
 // Picked by the test set (scripts/chat-eval.ts, 2026-12-01): 48 of 48, about $0.0005 a question; a dated version, so it doesn't change underneath
@@ -79,7 +79,7 @@ export async function POST(request: Request) {
 
   const body = (await request.json().catch(() => null)) as { messages?: unknown; myUserId?: unknown } | null;
   const messages = cleanMessages(body?.messages);
-  if (!messages) return NextResponse.json({ error: 'Ask a question (500 characters at most).' }, { status: 400 });
+  if (!messages) return NextResponse.json({ error: `Ask a question (${LIMITS.questionChars} characters at most).` }, { status: 400 });
   const visitor = request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || request.headers.get('x-real-ip') || 'unknown';
   const refused = admit(visitor);
   if (refused) return NextResponse.json({ error: refused }, { status: 429 });
