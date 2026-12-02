@@ -91,19 +91,23 @@ type ApiMessage =
 /** Read an OpenRouter streamed reply: its text as it comes, its tool calls, and its cost */
 export async function readStream(
   body: ReadableStream<Uint8Array>,
-  onText: (delta: string) => void
-): Promise<{ text: string; toolCalls: ToolCall[]; cost: number | null }> {
+  onText: (delta: string) => void,
+  /** Anything arriving (text, tool calls, keep-alives): the model is still working */
+  onActivity?: () => void
+): Promise<{ text: string; toolCalls: ToolCall[]; cost: number | null; finish: string | null; reasoningTokens: number | null }> {
   const reader = body.getReader();
   const decoder = new TextDecoder();
   let buffer = '';
   let text = '';
   let cost: number | null = null;
+  let finish: string | null = null;
+  let reasoningTokens: number | null = null;
   const calls: ToolCall[] = [];
   const handle = (line: string) => {
     if (!line.startsWith('data:')) return; // ": OPENROUTER PROCESSING" keep-alives and blanks
     const data = line.slice(5).trim();
     if (!data || data === '[DONE]') return;
-    let chunk: { choices?: Array<{ delta?: { content?: string | null; tool_calls?: Array<{ index: number; id?: string; function?: { name?: string; arguments?: string } }> } }>; usage?: { cost?: number }; error?: { message?: string } };
+    let chunk: { choices?: Array<{ finish_reason?: string | null; delta?: { content?: string | null; tool_calls?: Array<{ index: number; id?: string; function?: { name?: string; arguments?: string } }> } }>; usage?: { cost?: number; completion_tokens_details?: { reasoning_tokens?: number } }; error?: { message?: string } };
     try {
       chunk = JSON.parse(data);
     } catch {
@@ -111,6 +115,8 @@ export async function readStream(
     }
     if (chunk.error) throw new Error(chunk.error.message ?? 'The model failed');
     if (typeof chunk.usage?.cost === 'number') cost = chunk.usage.cost;
+    if (typeof chunk.usage?.completion_tokens_details?.reasoning_tokens === 'number') reasoningTokens = chunk.usage.completion_tokens_details.reasoning_tokens;
+    if (chunk.choices?.[0]?.finish_reason) finish = chunk.choices[0].finish_reason;
     const delta = chunk.choices?.[0]?.delta;
     if (delta?.content) {
       text += delta.content;
@@ -126,6 +132,7 @@ export async function readStream(
   for (;;) {
     const { value, done } = await reader.read();
     if (done) break;
+    onActivity?.();
     buffer += decoder.decode(value, { stream: true });
     let nl;
     while ((nl = buffer.indexOf('\n')) >= 0) {
@@ -134,7 +141,7 @@ export async function readStream(
     }
   }
   if (buffer.trim()) handle(buffer.trim());
-  return { text, toolCalls: calls.filter(Boolean), cost };
+  return { text, toolCalls: calls.filter(Boolean), cost, finish, reasoningTokens };
 }
 
 /**
@@ -167,11 +174,33 @@ export async function answer(opts: {
   // Queries that returned rows or ran cleanly: what makes an answer about the league
   let grounded = 0;
   let cut = false;
+  const started = Date.now();
+  // A call that ran out of room thinking gets one more go, told to answer without thinking
+  let extra = 0;
+  let noThinking = false;
+  let toldToAnswer = false;
+  const answerNow = (why: string) => {
+    if (toldToAnswer) return;
+    toldToAnswer = true;
+    messages.push({ role: 'user', content: `${why} Answer now from the results above. If something is missing, give what you found and say what you couldn't check.` });
+  };
   try {
-    for (let round = 0; round < LIMITS.rounds; round++) {
+    for (let round = 0; round < LIMITS.rounds + extra; round++) {
       if (opts.signal?.aborted) return final;
-      const last = round === LIMITS.rounds - 1;
+      const elapsed = Date.now() - started;
+      // The last call answers: out of searches, out of time, or a second go after running out of room
+      const last = round >= LIMITS.rounds - 1 || noThinking || elapsed > LIMITS.wrapUpMs;
+      if (last && round > 0) answerNow(elapsed > LIMITS.wrapUpMs ? "That's all the time for this question." : "That's all the searching for this question.");
       const stop = new AbortController();
+      // Stopped only when nothing has come for a while (still streaming: it carries on), or at the
+      // question's overall limit
+      const idle = new AbortController();
+      let idleTimer: ReturnType<typeof setTimeout> | undefined;
+      const poke = () => {
+        clearTimeout(idleTimer);
+        idleTimer = setTimeout(() => idle.abort(), LIMITS.idleMs);
+      };
+      poke();
       const res = await doFetch(OPENROUTER_URL, {
         method: 'POST',
         headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
@@ -184,9 +213,19 @@ export async function answer(opts: {
           temperature: 0.2,
           stream: true,
           usage: { include: true },
+          ...(noThinking ? { reasoning: { enabled: false } } : {}),
           ...providerRouting(model),
         }),
-        signal: AbortSignal.any([stop.signal, AbortSignal.timeout(60_000), ...(opts.signal ? [opts.signal] : [])]),
+        signal: AbortSignal.any([
+          stop.signal,
+          idle.signal,
+          AbortSignal.timeout(Math.max(1000, LIMITS.totalMs - (Date.now() - started))),
+          ...(opts.signal ? [opts.signal] : []),
+        ]),
+      }).catch((e) => {
+        clearTimeout(idleTimer);
+        if (idle.signal.aborted) throw new Error('The model service stopped responding. Try again.');
+        throw e;
       });
       if (!res.ok || !res.body) {
         const detail = await res.text().catch(() => '');
@@ -204,21 +243,38 @@ export async function answer(opts: {
             throw new Error('ungrounded');
           }
           emit({ type: 'text', delta });
-        });
+        }, poke);
       } catch (e) {
-        if (!cut) throw e;
+        if (!cut) throw idle.signal.aborted && !opts.signal?.aborted ? new Error('The model service stopped responding. Try again.') : e;
         emit({ type: 'reset' });
         emit({ type: 'text', delta: REFUSAL });
         final = REFUSAL;
         break;
       }
+      clearTimeout(idleTimer);
       const { text, toolCalls, cost } = result;
+      if (process.env.ASK_DEBUG || process.env.NODE_ENV === 'development') console.info(JSON.stringify({ round, finish: result.finish, reasoningTokens: result.reasoningTokens, chars: text.length, calls: toolCalls.length }));
       final = text;
+      // Ran out of room while thinking, with nothing written: once more, thinking off, told to answer
+      if (!text.trim() && !toolCalls.length && result.finish === 'length' && !noThinking) {
+        if (cost !== null) {
+          spent += cost;
+          known = true;
+          recordSpend(cost);
+        }
+        noThinking = true;
+        extra = 1;
+        answerNow('You ran out of room thinking.');
+        continue;
+      }
       // A tool call written out as text (some models slip into their own markup): throw it away
       // and have the model call the tool properly
       if (TOOL_MARKUP.test(text) && !toolCalls.length) {
         emit({ type: 'reset' });
-        final = '';
+        // On the last call, keep whatever it wrote before the markup
+        const before = text.slice(0, text.search(TOOL_MARKUP)).trim();
+        final = last ? before : '';
+        if (final) emit({ type: 'text', delta: final });
         if (cost !== null) {
           spent += cost;
           known = true;

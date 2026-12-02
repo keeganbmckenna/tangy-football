@@ -83,6 +83,20 @@ describe('answer', () => {
     expect(events).toEqual([{ type: 'error', message: 'The Ask bot is out of credit for now.' }]);
   });
 
+  it('answers anyway when a call runs out of room thinking, with thinking off', async () => {
+    const bodies: Array<{ reasoning?: unknown; tool_choice: string }> = [];
+    const fetchImpl = (async (_url: string, init: RequestInit) => {
+      bodies.push(JSON.parse(String(init.body)));
+      // First call: all thinking, nothing written; then a plain answer
+      if (bodies.length === 1) return new Response(sse([{ choices: [{ finish_reason: 'length', delta: {} }], usage: { cost: 0.001 } }]));
+      return new Response(sse(words('About 42 out of 100.')));
+    }) as unknown as typeof fetch;
+    const events: AskEvent[] = [];
+    const reply = await answer({ db: tinyDb(), messages: [{ role: 'user', content: 'Hi' }], context, apiKey: 'k', model: 'm', emit: (e) => events.push(e), fetchImpl });
+    expect(reply).toBe('About 42 out of 100.');
+    expect(bodies[1]).toMatchObject({ reasoning: { enabled: false }, tool_choice: 'none' });
+  });
+
   it('stops calling the model once the asker stops it, and reports no error', async () => {
     const stop = new AbortController();
     let calls = 0;

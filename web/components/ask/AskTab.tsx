@@ -8,6 +8,7 @@ import { usePlayoffOdds } from '@/hooks/useOddsData';
 import type { AskEvent } from '@/lib/chat/ask';
 import { activityFor } from '@/lib/chat/activity';
 import { fitHistory, type HistoryMessage } from '@/lib/chat/history';
+import { LIMITS } from '@/lib/chat/limits';
 import {
   deleteChat,
   getChat,
@@ -542,7 +543,7 @@ function Conversation({ chat, chatCount, onCreated, onWithdrawn, onChats, onNew,
         <textarea
           ref={inputRef}
           value={draft}
-          onChange={(e) => setDraft(e.target.value.slice(0, 500))}
+          onChange={(e) => setDraft(e.target.value.slice(0, LIMITS.questionChars))}
           onKeyDown={(e) => {
             if (e.key === 'Enter' && !e.shiftKey) {
               e.preventDefault();

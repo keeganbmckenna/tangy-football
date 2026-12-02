@@ -7,27 +7,33 @@
 /** Per question */
 export const LIMITS = {
   /** Characters in a question */
-  questionChars: 500,
+  questionChars: 1000,
   // The conversation so far: lib/chat/history.ts (a size budget, with each answer's queries)
   /** Model calls: each one may run queries; the last must answer (room for questions that take several steps) */
-  rounds: 8,
+  rounds: 15,
   /** Queries the model may run in one call */
-  queriesPerRound: 4,
+  queriesPerRound: 6,
   /** Tokens the model may write per call (its thinking counts toward it) */
-  maxTokens: 1600,
+  maxTokens: 4000,
   /**
    * Characters an answer may run without a successful query behind it: enough for a greeting or a
    * follow-up about the last answer, not for an essay or code (the harness cuts it off: REFUSAL)
    */
   ungroundedChars: 400,
+  /** A model call is stopped only once it goes this long with nothing coming (still working: it carries on) */
+  idleMs: 30_000,
+  /** After this long on one question, the next call must answer with what it has */
+  wrapUpMs: 200_000,
+  /** And at this, it stops for good (the route's own limit is 300 s) */
+  totalMs: 280_000,
 };
 
 /** Per day, unless set in the environment */
 export const DAILY = {
-  perVisitor: Number(process.env.CHAT_VISITOR_DAILY_LIMIT ?? 40),
-  site: Number(process.env.CHAT_SITE_DAILY_LIMIT ?? 600),
+  perVisitor: Number(process.env.CHAT_VISITOR_DAILY_LIMIT ?? 200),
+  site: Number(process.env.CHAT_SITE_DAILY_LIMIT ?? 3000),
   /** Dollars the site may spend a day (OpenRouter reports each call's cost): a runaway stop, well inside a $20 month */
-  budget: Number(process.env.CHAT_DAILY_BUDGET_USD ?? 2),
+  budget: Number(process.env.CHAT_DAILY_BUDGET_USD ?? 5),
 };
 
 // ---------------------------------------------------------------------------
