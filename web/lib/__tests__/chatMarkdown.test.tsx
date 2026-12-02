@@ -41,6 +41,12 @@ describe('ChatMarkdown', () => {
     expect(c.textContent).toBe('[Intro] and 2*3');
   });
 
+  it('reads a line starting with a year as text, not a list numbered from 2022', () => {
+    const c = render(<ChatMarkdown text={'2022. Wincago Bears, 0-14.\n\n2023. The Honey Pot, 3-11.'} />).container;
+    expect(c.querySelector('ol')).toBeNull();
+    expect(c.textContent).toContain('2022. Wincago Bears');
+  });
+
   it('keeps a bullet list with * markers a list, not italics', () => {
     const c = render(<ChatMarkdown text={'* one\n* two'} />).container;
     expect(c.querySelectorAll('li')).toHaveLength(2);
