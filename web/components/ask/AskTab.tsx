@@ -23,6 +23,7 @@ import {
   useChats,
   type Chat,
   type StoredMessage,
+  type ChatMode,
   type StoredQuery,
 } from '@/lib/chat/chatStore';
 
@@ -210,7 +211,7 @@ function ChatList({ chats, current, onOpen, onNew, onDelete }: { chats: Chat[]; 
                 </div>
               ) : (
                 <button type="button" onClick={() => onOpen(c.id)} aria-current={c.id === current ? 'page' : undefined} className="min-w-0 flex-1 rounded-lg px-3 py-2.5 text-left hover:bg-[var(--hover)]">
-                  <span className={`block truncate text-sm text-[var(--foreground)] ${c.id === current ? 'font-semibold' : 'font-medium'}`}>{c.title}</span>
+                  <span className={`block truncate text-sm text-[var(--foreground)] ${c.id === current ? 'font-semibold' : 'font-medium'}`}>{c.mode === 'unhinged' && <span aria-label="Unhinged">🌶️ </span>}{c.title}</span>
                   <span className="block text-xs text-[var(--muted)]">
                     {when(c.updatedAt)} · {c.messages.length ? `${Math.ceil(c.messages.length / 2)} ${c.messages.length > 2 ? 'questions' : 'question'}` : 'Asking…'}
                   </span>
@@ -231,16 +232,32 @@ function ChatList({ chats, current, onOpen, onNew, onDelete }: { chats: Chat[]; 
   );
 }
 
-function Suggestions({ onAsk }: { onAsk: (q: string) => void }) {
+/** Unhinged mode's openers: the same data, aimed at people */
+const UNHINGED_SUGGESTIONS: Array<{ topic: string; questions: string[] }> = [
+  { topic: 'Roasts', questions: ['Roast the worst manager in league history', 'Who is the biggest fraud this season?'] },
+  { topic: 'Receipts', questions: ['Which trade was outright robbery?', 'Whose draft was the biggest disaster?'] },
+  { topic: 'Shame', questions: ['Who left the most points on the bench, ever?', 'Who chokes hardest in the playoffs?'] },
+  { topic: 'Luck', questions: ['Who has been carried by luck the hardest?', 'Who got screwed by the schedule the worst?'] },
+];
+
+function Suggestions({ onAsk, mode, modeSwitch }: { onAsk: (q: string) => void; mode: ChatMode; modeSwitch?: React.ReactNode }) {
   const phase = usePhase();
   const me = useMyTeam();
-  const groups = suggestions(phase, me.rosterId !== null);
+  const groups = mode === 'unhinged' ? UNHINGED_SUGGESTIONS : suggestions(phase, me.rosterId !== null);
   return (
     <div className="space-y-4">
-      <div>
-        <h2 className="text-lg font-semibold text-[var(--foreground)]">Ask about the league</h2>
-        <p className="text-sm text-[var(--muted)]">Every Sleeper season week by week (2022 on), every NFL player under our scoring, trades, waivers, drafts, and the years before.</p>
-      </div>
+      {modeSwitch}
+      {mode === 'unhinged' ? (
+        <div>
+          <h2 className="text-lg font-semibold text-[var(--foreground)]">Unhinged mode 🌶️</h2>
+          <p className="text-sm text-[var(--muted)]">The same league data with the filter off: savage roasts and real adult humor. Runs on our own GPU, not the usual model.</p>
+        </div>
+      ) : (
+        <div>
+          <h2 className="text-lg font-semibold text-[var(--foreground)]">Ask about the league</h2>
+          <p className="text-sm text-[var(--muted)]">Every Sleeper season week by week (2022 on), every NFL player under our scoring, trades, waivers, drafts, and the years before.</p>
+        </div>
+      )}
       <div className="grid gap-3 sm:grid-cols-2">
         {groups.map((g, gi) => (
           <div key={g.topic}>
@@ -322,7 +339,109 @@ function Working({ queries, status }: { queries: StoredQuery[]; status: string |
   );
 }
 
-function Answer({ m, pending, question, status }: { m: StoredMessage; pending?: boolean; question?: string; status?: string | null }) {
+const PASS_KEY = 'tangy-ask-unhinged-pass';
+
+/** The Unhinged passcode this device was unlocked with (null: locked) */
+function readPass(): string | null {
+  try {
+    return typeof window === 'undefined' ? null : window.localStorage.getItem(PASS_KEY);
+  } catch {
+    return null;
+  }
+}
+
+function writePass(pass: string | null) {
+  try {
+    if (pass) window.localStorage.setItem(PASS_KEY, pass);
+    else window.localStorage.removeItem(PASS_KEY);
+  } catch {
+    // Storage blocked: asked again next visit
+  }
+}
+
+/**
+ * Normal or Unhinged, for a new chat (only while the owner's PC is online): picking Unhinged on a
+ * locked device opens a passcode field in place
+ */
+function ModeSwitch({ mode, onMode, pass, onPass }: { mode: ChatMode; onMode: (m: ChatMode) => void; pass: string | null; onPass: (p: string) => void }) {
+  const [asking, setAsking] = useState(false);
+  const [code, setCode] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [checking, setChecking] = useState(false);
+  const pick = (m: ChatMode) => {
+    if (m === 'unhinged' && !pass) setAsking(true);
+    else {
+      setAsking(false);
+      onMode(m);
+    }
+  };
+  const unlock = async () => {
+    setChecking(true);
+    setError(null);
+    try {
+      const res = await fetch('/api/ask/unlock', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ passcode: code }) });
+      const body = (await res.json().catch(() => null)) as { ok?: boolean; error?: string } | null;
+      if (body?.ok) {
+        writePass(code.trim());
+        onPass(code.trim());
+        setAsking(false);
+        onMode('unhinged');
+      } else setError(body?.error ?? "Couldn't check that. Try again.");
+    } catch {
+      setError("Couldn't check that. Try again.");
+    }
+    setChecking(false);
+  };
+  const tab = (m: ChatMode, label: string) => (
+    <button
+      type="button"
+      role="radio"
+      aria-checked={mode === m}
+      onClick={() => pick(m)}
+      className={`min-h-9 rounded-full px-4 text-sm font-semibold transition-colors ${
+        mode === m ? (m === 'unhinged' ? 'bg-orange-600 text-white' : 'bg-[var(--solid-elevated)] text-[var(--foreground)] shadow-sm') : 'text-[var(--muted)] hover:text-[var(--foreground)]'
+      }`}
+    >
+      {label}
+    </button>
+  );
+  return (
+    <div className="space-y-2">
+      <div role="radiogroup" aria-label="Chat mode" className="inline-flex gap-1 rounded-full border border-[var(--border)] bg-[var(--surface)] p-1">
+        {tab('normal', 'Normal')}
+        {tab('unhinged', '🌶️ Unhinged')}
+      </div>
+      {asking && (
+        <form
+          className="flex max-w-sm flex-wrap items-center gap-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (code.trim()) unlock();
+          }}
+        >
+          <input
+            autoFocus
+            type="password"
+            value={code}
+            onChange={(e) => setCode(e.target.value)}
+            placeholder="League passcode"
+            aria-label="Unhinged mode passcode"
+            className="min-h-10 min-w-0 flex-1 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 text-base text-[var(--foreground)] placeholder:text-[var(--muted)] sm:text-sm"
+          />
+          <button type="submit" disabled={!code.trim() || checking} className="min-h-10 rounded-lg bg-orange-600 px-4 text-sm font-semibold text-white hover:bg-orange-700 disabled:opacity-50">
+            {checking ? 'Checking…' : 'Unlock'}
+          </button>
+          <button type="button" onClick={() => setAsking(false)} className="min-h-10 rounded-lg px-2 text-sm text-[var(--muted)] hover:text-[var(--foreground)]">
+            Cancel
+          </button>
+          {error && <p className="w-full text-xs text-red-500">{error}</p>}
+        </form>
+      )}
+    </div>
+  );
+}
+
+function Answer({ m, pending, question, status, local }: { m: StoredMessage; pending?: boolean; question?: string; status?: string | null; local?: boolean }) {
   const queries = m.queries ?? [];
   return (
     <div className="text-sm leading-relaxed text-[var(--foreground)]">
@@ -350,10 +469,10 @@ function Answer({ m, pending, question, status }: { m: StoredMessage; pending?: 
           )}
           <span className="ml-auto flex shrink-0 items-center gap-1">
             {/* What this answer cost and how long it took (answers from before this was kept show nothing) */}
-            {m.debug?.cost != null && (
-              <span className="text-xs tabular-nums text-[var(--muted)]" title="What this answer cost to work out, and how long it took">
-                {formatCost(m.debug.cost)}
-                {m.debug.ms != null && ` · ${Math.round(m.debug.ms / 1000)} s`}
+            {(m.debug?.cost != null || (local && m.debug?.ms != null)) && (
+              <span className="text-xs tabular-nums text-[var(--muted)]" title={local ? 'Answered on our own GPU (free), and how long it took' : 'What this answer cost to work out, and how long it took'}>
+                {local ? 'local' : formatCost(m.debug!.cost!)}
+                {m.debug?.ms != null && ` · ${Math.round(m.debug.ms / 1000)} s`}
               </span>
             )}
             {m.content && question && <CopyButton question={question} answer={m.content} />}
@@ -377,8 +496,13 @@ function StopIcon() {
 }
 
 /** One chat: its messages, the answer being written, and the question box (kept at the bottom of the screen) */
-function Conversation({ chat, chatCount, onCreated, onWithdrawn, onChats, onNew, onDelete }: { chat: Chat | undefined; chatCount: number; onCreated: (id: string) => void; onWithdrawn: () => void; onChats: () => void; onNew: () => void; onDelete: (id: string) => void }) {
+function Conversation({ chat, chatCount, pcOnline, onCreated, onWithdrawn, onChats, onNew, onDelete }: { chat: Chat | undefined; chatCount: number; pcOnline: boolean; onCreated: (id: string) => void; onWithdrawn: () => void; onChats: () => void; onNew: () => void; onDelete: (id: string) => void }) {
   const me = useMyTeam();
+  // A new chat's mode (Unhinged only while the PC is online); a chat keeps the mode it started in
+  const [newMode, setNewMode] = useState<ChatMode>('normal');
+  const [pass, setPass] = useState<string | null>(readPass);
+  const mode: ChatMode = chat ? (chat.mode ?? 'normal') : pcOnline && pass ? newMode : 'normal';
+  const unhinged = mode === 'unhinged';
   const [draft, setDraft] = useState('');
   const [pending, setPending] = useState<{ question: string; answer: StoredMessage } | null>(null);
   const [status, setStatus] = useState<string | null>(null);
@@ -390,6 +514,12 @@ function Conversation({ chat, chatCount, onCreated, onWithdrawn, onChats, onNew,
   useEffect(() => {
     const el = inputRef.current;
     if (!el) return;
+    // Empty: one line (measuring before the layout settles could make it tall)
+    if (!draft) {
+      el.style.height = '';
+      el.style.overflowY = 'hidden';
+      return;
+    }
     el.style.height = 'auto';
     el.style.height = `${Math.min(el.scrollHeight + 2, 160)}px`;
     el.style.overflowY = el.scrollHeight + 2 > 160 ? 'auto' : 'hidden';
@@ -405,10 +535,10 @@ function Conversation({ chat, chatCount, onCreated, onWithdrawn, onChats, onNew,
   }, []);
   const stop = () => stopRef.current?.abort();
   // The whole chat as text for debugging (the chat's ⋯ menu), with a moment's confirmation
-  const [note, setNote] = useState<string | null>(null);
+  const [note, setNote] = useState<{ text: string; ok: boolean } | null>(null);
   useEffect(() => {
     if (!note) return;
-    const t = setTimeout(() => setNote(null), 2500);
+    const t = setTimeout(() => setNote(null), note.ok ? 2500 : 5000);
     return () => clearTimeout(t);
   }, [note]);
   const copyForDebugging = async () => {
@@ -423,7 +553,7 @@ function Conversation({ chat, chatCount, onCreated, onWithdrawn, onChats, onNew,
         remembersFrom: asHistory(chat.messages).from,
       })
     );
-    setNote('Copied the whole chat for debugging');
+    setNote({ text: 'Copied the whole chat for debugging', ok: true });
   };
 
   useEffect(() => {
@@ -442,7 +572,7 @@ function Conversation({ chat, chatCount, onCreated, onWithdrawn, onChats, onNew,
     if (!id) {
       id = newChatId();
       const now = Date.now();
-      putChat(id, () => ({ id: id!, title: questionTitle(q), titleFrom: 'question', createdAt: now, updatedAt: now, messages: [] }));
+      putChat(id, () => ({ id: id!, title: questionTitle(q), titleFrom: 'question', createdAt: now, updatedAt: now, messages: [], mode }));
       onCreated(id);
     }
     const chatId = id;
@@ -455,6 +585,7 @@ function Conversation({ chat, chatCount, onCreated, onWithdrawn, onChats, onNew,
     setPending({ question: q, answer });
     const show = (f: (a: StoredMessage) => StoredMessage) => setPending((p) => (p ? { ...p, answer: f(p.answer) } : p));
     let final: StoredMessage = answer;
+    let withdrawn = false;
     const track = (f: (a: StoredMessage) => StoredMessage) => {
       final = f(final);
       show(() => final);
@@ -463,12 +594,22 @@ function Conversation({ chat, chatCount, onCreated, onWithdrawn, onChats, onNew,
       const res = await fetch('/api/ask', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ messages: [...history, { role: 'user', content: q }], myUserId: me.userId }),
+        body: JSON.stringify({ messages: [...history, { role: 'user', content: q }], myUserId: me.userId, ...(unhinged ? { mode: 'unhinged', passcode: pass } : {}) }),
         signal: control.signal,
       });
       if (!res.ok || !res.body) {
-        const body = (await res.json().catch(() => null)) as { error?: string } | null;
-        track((a) => ({ ...a, error: body?.error ?? 'Something went wrong.' }));
+        const body = (await res.json().catch(() => null)) as { error?: string; code?: string } | null;
+        // The PC busy or off, or the passcode no longer right: nothing was asked, so the question
+        // goes back in the box (as a Stop before any answer does)
+        if (body?.code === 'busy' || body?.code === 'offline' || body?.code === 'passcode') {
+          if (body.code === 'passcode') {
+            writePass(null);
+            setPass(null);
+          }
+          setNote({ text: body.error ?? 'The unhinged bot is offline right now.', ok: false });
+          withdrawn = true;
+          control.abort();
+        } else track((a) => ({ ...a, error: body?.error ?? 'Something went wrong.' }));
       } else {
         let finished = false;
         const reader = res.body.getReader();
@@ -513,7 +654,7 @@ function Conversation({ chat, chatCount, onCreated, onWithdrawn, onChats, onNew,
     if (stopRef.current === control) stopRef.current = null;
     final = { ...final, debug: { ...final.debug, ms: Date.now() - started, at: started } };
     const stopped = control.signal.aborted;
-    if (stopped && !final.content.trim()) {
+    if (withdrawn || (stopped && !final.content.trim())) {
       // Stopped before a word of the answer: the question is taken back, into the box to change or
       // send again, and a chat it started goes with it (unless it was deleted, which stopped it)
       const deleted = !getChat(chatId);
@@ -555,7 +696,10 @@ function Conversation({ chat, chatCount, onCreated, onWithdrawn, onChats, onNew,
         {chat && renaming ? (
           <RenameField chat={chat} onDone={() => setRenaming(false)} />
         ) : (
-          <h2 className="min-w-0 flex-1 truncate text-base font-semibold text-[var(--foreground)]">{chat?.title ?? ''}</h2>
+          <h2 className="flex min-w-0 flex-1 items-center gap-2 text-base font-semibold text-[var(--foreground)]">
+            <span className="truncate">{chat?.title ?? ''}</span>
+            {unhinged && (chat || pending) && <span className="shrink-0 rounded-full bg-[var(--warning-bg)] px-2 py-0.5 text-xs font-semibold text-[var(--warning-text)]">🌶️ Unhinged</span>}
+          </h2>
         )}
         {chat && !renaming && <ChatMenu label={chat.title} onRename={() => setRenaming(true)} onDelete={() => onDelete(chat.id)} onCopyDebug={copyForDebugging} />}
         {(chat || pending) && (
@@ -571,7 +715,11 @@ function Conversation({ chat, chatCount, onCreated, onWithdrawn, onChats, onNew,
             wider, at the top, where the eye starts */}
         {empty && (
           <div className="mt-auto md:mt-2">
-            <Suggestions onAsk={ask} />
+            <Suggestions
+              onAsk={ask}
+              mode={mode}
+              modeSwitch={pcOnline ? <ModeSwitch mode={mode} onMode={setNewMode} pass={pass} onPass={setPass} /> : undefined}
+            />
           </div>
         )}
         {messages.map((m, i) => (
@@ -584,21 +732,27 @@ function Conversation({ chat, chatCount, onCreated, onWithdrawn, onChats, onNew,
               </p>
             )}
             {m.role === 'user' ? (
-              <div className="ml-auto w-fit max-w-[85%] rounded-2xl rounded-br-sm bg-[var(--info-bg)] px-3 py-2 text-sm text-[var(--foreground)]">{m.content}</div>
+              <div className={`ml-auto w-fit max-w-[85%] whitespace-pre-wrap rounded-2xl rounded-br-sm px-3 py-2 text-sm text-[var(--foreground)] ${unhinged ? 'bg-orange-500/15' : 'bg-[var(--info-bg)]'}`}>{m.content}</div>
             ) : (
-              <Answer m={m} question={messages[i - 1]?.role === 'user' ? messages[i - 1].content : undefined} />
+              <Answer m={m} local={unhinged} question={messages[i - 1]?.role === 'user' ? messages[i - 1].content : undefined} />
             )}
           </div>
         ))}
         {pending && (
           <>
-            <div className="ml-auto w-fit max-w-[85%] rounded-2xl rounded-br-sm bg-[var(--info-bg)] px-3 py-2 text-sm text-[var(--foreground)]">{pending.question}</div>
-            <Answer m={pending.answer} pending status={status} />
+            <div className={`ml-auto w-fit max-w-[85%] whitespace-pre-wrap rounded-2xl rounded-br-sm px-3 py-2 text-sm text-[var(--foreground)] ${unhinged ? 'bg-orange-500/15' : 'bg-[var(--info-bg)]'}`}>{pending.question}</div>
+            <Answer m={pending.answer} local={unhinged} pending status={status} />
           </>
         )}
         <div ref={endRef} />
       </div>
 
+      {unhinged && chat && !pcOnline && !busy ? (
+        // An unhinged chat with the PC off: readable, not answerable (it never falls back to OpenRouter)
+        <p role="note" className="-mx-2 mt-3 shrink-0 border-t border-[var(--border)] px-2 pt-3 text-center text-sm text-[var(--muted)] sm:mx-0 sm:px-0">
+          🌶️ The unhinged bot is offline right now. This chat picks up again when it&apos;s back.
+        </p>
+      ) : (
       <form
         className="-mx-2 mt-3 flex shrink-0 items-end gap-2 border-t border-[var(--border)] px-2 pt-3 sm:mx-0 sm:px-0"
         onSubmit={(e) => {
@@ -617,7 +771,7 @@ function Conversation({ chat, chatCount, onCreated, onWithdrawn, onChats, onNew,
             } else if (e.key === 'Escape' && busy) stop();
           }}
           rows={1}
-          placeholder={messages.length ? 'Ask a follow-up…' : 'Ask about the league…'}
+          placeholder={unhinged ? (messages.length ? 'Keep it coming…' : 'Talk your trash…') : messages.length ? 'Ask a follow-up…' : 'Ask about the league…'}
           aria-label="Your question"
           className="min-h-[2.5rem] flex-1 resize-none rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-base text-[var(--foreground)] placeholder:text-[var(--muted)] sm:text-sm"
         />
@@ -627,18 +781,20 @@ function Conversation({ chat, chatCount, onCreated, onWithdrawn, onChats, onNew,
             <StopIcon /> Stop
           </button>
         ) : (
-          <button type="submit" disabled={!draft.trim()} className="h-10 shrink-0 rounded-lg bg-[var(--primary)] px-4 text-sm font-semibold text-white hover:bg-[var(--primary-hover)] disabled:bg-[var(--neutral-bg)] disabled:text-[var(--muted)]">
+          <button type="submit" disabled={!draft.trim()} className={`h-10 shrink-0 rounded-lg px-4 text-sm font-semibold text-white disabled:bg-[var(--neutral-bg)] disabled:text-[var(--muted)] ${unhinged ? 'bg-orange-600 hover:bg-orange-700' : 'bg-[var(--primary)] hover:bg-[var(--primary-hover)]'}`}>
             Ask
           </button>
         )}
       </form>
+      )}
       <p className="mt-1.5 shrink-0 text-center text-[11px] text-[var(--muted)]">
-        Ask can be wrong. Check the searches under each answer.
-        {chatCost !== null && <span className="tabular-nums"> · This chat: {formatCost(chatCost)}</span>}
+        {unhinged ? 'Unhinged · adult humor · runs on our own GPU. Check the searches under each answer.' : 'Ask can be wrong. Check the searches under each answer.'}
+        {chatCost !== null && !unhinged && <span className="tabular-nums"> · This chat: {formatCost(chatCost)}</span>}
       </p>
       {note && (
-        <div role="status" className="fixed bottom-[calc(5.5rem+env(safe-area-inset-bottom))] left-1/2 z-40 -translate-x-1/2 rounded-full bg-[var(--foreground)] px-4 py-2 text-sm text-[var(--background)] shadow-lg">
-          ✓ {note}
+        <div role="status" className="fixed bottom-[calc(5.5rem+env(safe-area-inset-bottom))] left-1/2 z-40 max-w-[90vw] -translate-x-1/2 rounded-full bg-[var(--foreground)] px-4 py-2 text-center text-sm text-[var(--background)] shadow-lg">
+          {note.ok ? '✓ ' : ''}
+          {note.text}
         </div>
       )}
     </div>
@@ -675,6 +831,7 @@ function writeLastChat(id: string | null) {
  */
 export default function AskTab({ chatId, onChat }: { chatId: string | null; onChat: (id: string | null, replace?: boolean) => void }) {
   const chats = useChats();
+  const [pcOnline, setPcOnline] = useState(false);
   // The tab fills the screen below the site's header and only the chat scrolls, not the page
   const rootRef = useRef<HTMLDivElement>(null);
   const [height, setHeight] = useState<number | null>(null);
@@ -695,7 +852,15 @@ export default function AskTab({ chatId, onChat }: { chatId: string | null; onCh
   }, []);
   // Start the league's database building now, so it's ready by the time a question is typed
   useEffect(() => {
-    fetch('/api/ask?warm=1').catch(() => {});
+    const check = (warm: boolean) =>
+      fetch(warm ? '/api/ask?warm=1' : '/api/ask', { cache: 'no-store' })
+        .then((r) => r.json())
+        .then((b: { unhinged?: string | null }) => setPcOnline(b.unhinged === 'online'))
+        .catch(() => setPcOnline(false));
+    check(true);
+    // Whether the owner's PC is online (Unhinged mode), again each minute while Ask is open
+    const t = setInterval(() => check(false), 60_000);
+    return () => clearInterval(t);
   }, []);
   const [undo, setUndo] = useState<Chat | null>(null);
   useEffect(() => {
@@ -760,6 +925,7 @@ export default function AskTab({ chatId, onChat }: { chatId: string | null; onCh
           key={viewKey}
           chat={open}
           chatCount={chats.length}
+          pcOnline={pcOnline}
           onCreated={(id) => {
             setSavedFromNew({ id, view: newView });
             onChat(id, true);

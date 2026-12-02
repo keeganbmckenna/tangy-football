@@ -11,7 +11,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import { runQuery, type QueryResult } from '@/lib/chat/leagueDb';
 export { allowedLink } from '@/lib/chat/links';
 import { DAILY, LIMITS, admit, recordSpend, resetDaily } from '@/lib/chat/limits';
-import { REFUSAL, systemMessage, systemPrompt, type PromptContext } from '@/lib/chat/prompt';
+import { REFUSAL, refusalFor, systemMessage, systemPrompt, type PromptContext, type Tone } from '@/lib/chat/prompt';
 import { TOOL_MARKUP, TOOLS, readDoc, teamOutlook } from '@/lib/chat/tools';
 export { DAILY, LIMITS, admit, recordSpend, resetDaily, REFUSAL, systemPrompt, TOOL_MARKUP, readDoc, teamOutlook };
 export type { PromptContext };
@@ -162,12 +162,15 @@ export async function answer(opts: {
   query?: (sql: string) => Promise<QueryResult>;
   /** The asker stopped it (closed the stream): no more model calls */
   signal?: AbortSignal;
+  /** Where the model is (OpenRouter unless given: the owner's own, for Unhinged chats) */
+  url?: string;
+  tone?: Tone;
 }): Promise<string> {
   const query = opts.query ?? ((sql: string) => Promise.resolve(runQuery(opts.db, sql)));
   const { db, apiKey, model, emit } = opts;
   const doFetch = opts.fetchImpl ?? fetch;
   const messages: ApiMessage[] = [
-    systemMessage(opts.model, opts.context),
+    systemMessage(opts.model, opts.context, opts.tone ?? 'normal'),
     ...opts.messages.map((m) => ({ role: m.role, content: withQueries(m) }) as ApiMessage),
   ];
   let spent = 0;
@@ -203,7 +206,7 @@ export async function answer(opts: {
         idleTimer = setTimeout(() => idle.abort(), LIMITS.idleMs);
       };
       poke();
-      const res = await doFetch(OPENROUTER_URL, {
+      const res = await doFetch(opts.url ?? OPENROUTER_URL, {
         method: 'POST',
         headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -231,6 +234,8 @@ export async function answer(opts: {
       });
       if (!res.ok || !res.body) {
         const detail = await res.text().catch(() => '');
+        // The owner's PC turned busy (or went away) between calls
+        if (res.status === 503 && /busy|offline/.test(detail)) throw new Error(detail.includes('busy') ? 'The unhinged bot got busy partway. Try again in a minute.' : 'The unhinged bot went offline partway.');
         throw new Error(res.status === 402 ? 'The Ask bot is out of credit for now.' : `The model service failed (${res.status}). ${detail.slice(0, 200)}`);
       }
       let written = 0;
@@ -249,8 +254,8 @@ export async function answer(opts: {
       } catch (e) {
         if (!cut) throw idle.signal.aborted && !opts.signal?.aborted ? new Error('The model service stopped responding. Try again.') : e;
         emit({ type: 'reset' });
-        emit({ type: 'text', delta: REFUSAL });
-        final = REFUSAL;
+        final = refusalFor(opts.tone ?? 'normal');
+        emit({ type: 'text', delta: final });
         break;
       }
       clearTimeout(idleTimer);
@@ -369,10 +374,12 @@ export async function titleFor(opts: {
   apiKey: string;
   model: string;
   fetchImpl?: typeof fetch;
+  /** Where the model is (OpenRouter unless given) */
+  url?: string;
 }): Promise<string | null> {
   const doFetch = opts.fetchImpl ?? fetch;
   try {
-    const res = await doFetch(OPENROUTER_URL, {
+    const res = await doFetch(opts.url ?? OPENROUTER_URL, {
       method: 'POST',
       headers: { Authorization: `Bearer ${opts.apiKey}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({

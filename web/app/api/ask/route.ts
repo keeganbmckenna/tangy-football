@@ -4,6 +4,7 @@ import { runQuery } from '@/lib/chat/leagueDb';
 import { checkLinks } from '@/lib/chat/links';
 import { askDatabase, isWarm } from '@/lib/chat/server';
 import { admit, answer, cleanMessages, LIMITS, titleFor, type AskEvent, type PromptContext } from '@/lib/chat/ask';
+import { LOCAL_MODEL, localConfigured, localEndpoint, localStatus, passcodeLocked, passcodeMissed, passcodeOk } from '@/lib/chat/local';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -45,7 +46,8 @@ function linkChecks(db: DatabaseSync) {
 }
 
 /**
- * Whether Ask is switched on (an OpenRouter key is set). ?warm=1 (the site loading) also gets the
+ * Whether Ask is switched on (an OpenRouter key is set), and whether Unhinged mode's model (the
+ * owner's PC) is online: null when the mode isn't set up. ?warm=1 (the site loading) also gets the
  * database ready on this server, so it's there by the time anyone asks.
  */
 export async function GET(request: Request) {
@@ -62,7 +64,8 @@ export async function GET(request: Request) {
       }
     });
   }
-  return NextResponse.json({ enabled });
+  const unhinged = enabled && localConfigured() ? ((await localStatus()) === 'offline' ? 'offline' : 'online') : null;
+  return NextResponse.json({ enabled, unhinged }, { headers: { 'Cache-Control': 'no-store' } });
 }
 
 /**
@@ -77,14 +80,28 @@ export async function POST(request: Request) {
   const host = request.headers.get('x-forwarded-host') ?? request.headers.get('host');
   if (!origin || !host || new URL(origin).host !== host) return NextResponse.json({ error: 'Not allowed.' }, { status: 403 });
 
-  const body = (await request.json().catch(() => null)) as { messages?: unknown; myUserId?: unknown } | null;
+  const body = (await request.json().catch(() => null)) as { messages?: unknown; myUserId?: unknown; mode?: unknown; passcode?: unknown } | null;
   const messages = cleanMessages(body?.messages);
   if (!messages) return NextResponse.json({ error: `Ask a question (${LIMITS.questionChars} characters at most).` }, { status: 400 });
   const visitor = request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || request.headers.get('x-real-ip') || 'unknown';
+  // Unhinged chats: the owner's PC only, never OpenRouter; with the passcode, and only while it's free
+  const unhinged = body?.mode === 'unhinged';
+  if (unhinged) {
+    if (!localConfigured()) return NextResponse.json({ error: "Unhinged mode isn't set up.", code: 'offline' }, { status: 404 });
+    if (passcodeLocked(visitor)) return NextResponse.json({ error: 'Too many wrong passcodes. Try again in an hour.', code: 'passcode' }, { status: 429 });
+    if (!passcodeOk(body?.passcode)) {
+      passcodeMissed(visitor);
+      return NextResponse.json({ error: 'That passcode is wrong.', code: 'passcode' }, { status: 403 });
+    }
+    const pc = await localStatus(true);
+    if (pc === 'offline') return NextResponse.json({ error: 'The unhinged bot is offline right now.', code: 'offline' }, { status: 503 });
+    if (pc === 'busy') return NextResponse.json({ error: 'The unhinged bot is busy right now. Try again in a minute.', code: 'busy' }, { status: 503 });
+  }
   const refused = admit(visitor);
   if (refused) return NextResponse.json({ error: refused }, { status: 429 });
   const myUserId = typeof body?.myUserId === 'string' ? body.myUserId : null;
-  const model = process.env.CHAT_MODEL || DEFAULT_MODEL;
+  const model = unhinged ? LOCAL_MODEL : process.env.CHAT_MODEL || DEFAULT_MODEL;
+  const endpoint = unhinged ? localEndpoint() : { url: undefined, key: apiKey };
 
   const encoder = new TextEncoder();
   // The asker pressed Stop or left: the stream is cancelled, and the model calls stop with it
@@ -132,18 +149,20 @@ export async function POST(request: Request) {
           db,
           messages,
           context: promptContext(db, league.season, lastScored, myUserId),
-          apiKey,
+          apiKey: endpoint.key,
           model,
           emit,
           query: (sql) => queries.run(sql),
           signal: stopped.signal,
+          url: endpoint.url,
+          tone: unhinged ? 'unhinged' : 'normal',
         });
         if (stopped.signal.aborted) throw new Error('stopped');
         // Which links point somewhere real: only those become clickable
         emit({ type: 'links', ok: checkLinks(reply, linkChecks(db)) });
         // A new chat's first answer: name it (a cheaper model can do this: CHAT_TITLE_MODEL)
         if (messages.length === 1 && reply) {
-          const title = await titleFor({ question: messages[0].content, answer: reply, apiKey, model: process.env.CHAT_TITLE_MODEL || model });
+          const title = await titleFor({ question: messages[0].content, answer: reply, apiKey: endpoint.key, url: endpoint.url, model: unhinged ? model : process.env.CHAT_TITLE_MODEL || model });
           if (title) emit({ type: 'title', title });
         }
       } catch (e) {
@@ -164,6 +183,7 @@ export async function POST(request: Request) {
             ask: outcome,
             id,
             model,
+            mode: unhinged ? 'unhinged' : 'normal',
             databaseMs: t1 - t0,
             database: warm ? 'warm' : from ? 'prebuilt' : 'built here',
             answerMs: Date.now() - t1,

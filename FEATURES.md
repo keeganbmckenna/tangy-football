@@ -135,6 +135,7 @@ A chat about the league. Ask anything about its history, records, rivalries, tra
 - **Your chats** are saved on your device, named by the AI: rename or delete them (with undo). Coming back to Ask within an hour reopens the chat you were in; otherwise it opens on a new chat, ready to type. On a phone your chats are behind the ☰ button; wider, they're listed beside the chat.
 - **Suggestions** for a new chat fit the time of year (the regular season, the playoff race, the playoffs, the offseason), with questions about your team once you've picked it.
 - A 💬 **Ask** button at the bottom right of every other tab opens a new chat.
+- **🌶️ Unhinged mode:** a second kind of chat for the league's adults, behind a passcode: the same data with the filter off on tone (savage roasts, real adult humor). It runs on our own GPU, so it's there only while that's on; a chat keeps the mode it started in.
 - It can be wrong: every answer's searches are there to check. How it works: [docs/ask.md](docs/ask.md).
 
 ---
