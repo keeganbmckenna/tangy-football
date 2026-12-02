@@ -146,7 +146,8 @@ export default function ChatMarkdown({ text, links }: { text: string; links?: st
       );
       continue;
     }
-    const bullet = /^\s*(?:[-*•]|\d+[.)])\s+/;
+    // A numbered item is 1-3 digits: a line starting with a year ("2022. Wincago Bears…") is text, not item 2022
+    const bullet = /^\s*(?:[-*•]|\d{1,3}[.)])\s+/;
     if (bullet.test(line)) {
       const ordered = /^\s*\d/.test(line);
       // A numbered list starts where its first number says (a list split by a table goes on from 4)
@@ -179,5 +180,6 @@ export default function ChatMarkdown({ text, links }: { text: string; links?: st
       para.push(lines[i++]);
     blocks.push(<p key={blocks.length}>{lineByLine(para, links)}</p>);
   }
-  return <div className="space-y-2">{blocks}</div>;
+  // Long unbroken words (a URL, a run of characters) wrap rather than push past the screen's edge
+  return <div className="space-y-2 break-words">{blocks}</div>;
 }
