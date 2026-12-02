@@ -2,13 +2,17 @@ import { Fragment, type ReactNode } from 'react';
 import { allowedLink, navigateTo } from '@/lib/chat/links';
 
 /**
- * **bold** and [links](/?tab=...) within a line, as React nodes (never HTML). Only the site's own
- * links (lib/chat/links.ts) become links, opening in place; any other stays plain text.
+ * **bold**, *italic*, ~~struck~~, `code` and [links](/?tab=...) within a line, as React nodes (never
+ * HTML). Only the site's own links (lib/chat/links.ts) become links, opening in place; any other
+ * stays plain text. Italic is *stars* only: underscores are in managers' usernames (A_Schoell).
  */
 function inline(text: string, links?: string[]): ReactNode {
-  const parts = text.split(/(\*\*[^*]+\*\*|\[[^\]]+\]\([^)\s]+\))/g);
+  const parts = text.split(/(\*\*[^*]+\*\*|~~[^~]+~~|`[^`]+`|\*[^*\s](?:[^*]*[^*\s])?\*|\[[^\]]+\]\([^)\s]+\))/g);
   return parts.map((p, i) => {
-    if (p.startsWith('**') && p.endsWith('**') && p.length > 4) return <strong key={i}>{p.slice(2, -2)}</strong>;
+    if (p.startsWith('**') && p.endsWith('**') && p.length > 4) return <strong key={i}>{inline(p.slice(2, -2), links)}</strong>;
+    if (p.startsWith('~~') && p.endsWith('~~') && p.length > 4) return <s key={i}>{p.slice(2, -2)}</s>;
+    if (p.startsWith('`') && p.endsWith('`') && p.length > 2) return <code key={i} className="rounded bg-[var(--surface)] px-1 font-mono text-[0.85em]">{p.slice(1, -1)}</code>;
+    if (p.startsWith('*') && p.endsWith('*') && p.length > 2) return <em key={i}>{inline(p.slice(1, -1), links)}</em>;
     const link = /^\[([^\]]+)\]\(([^)\s]+)\)$/.exec(p);
     if (link) {
       const [, label, href] = link;
@@ -52,6 +56,8 @@ function lineByLine(rows: string[], links?: string[]): ReactNode {
 
 const FENCE = /^\s*```/;
 const QUOTE = /^\s*>\s?/;
+const HEADING = /^\s*#{1,6}\s+/;
+const RULE = /^\s*(?:-{3,}|\*{3,}|_{3,})\s*$/;
 
 /**
  * The little markdown a chat answer uses: paragraphs (a line break stays a line break, so a poem
@@ -99,6 +105,22 @@ export default function ChatMarkdown({ text, links }: { text: string; links?: st
       );
       continue;
     }
+    // A heading: a short bold line of its own
+    if (HEADING.test(line)) {
+      blocks.push(
+        <p key={blocks.length} className="pt-1 font-semibold text-[var(--foreground)]">
+          {inline(line.replace(HEADING, '').replace(/\s*#+\s*$/, ''), links)}
+        </p>
+      );
+      i++;
+      continue;
+    }
+    // A divider
+    if (RULE.test(line)) {
+      blocks.push(<hr key={blocks.length} className="border-[var(--border)]" />);
+      i++;
+      continue;
+    }
     // A ``` block, to its closing ``` (or the end, while it's still streaming): kept exactly as written
     if (FENCE.test(line)) {
       const rows: string[] = [];
@@ -126,11 +148,13 @@ export default function ChatMarkdown({ text, links }: { text: string; links?: st
     const bullet = /^\s*(?:[-*•]|\d+[.)])\s+/;
     if (bullet.test(line)) {
       const ordered = /^\s*\d/.test(line);
+      // A numbered list starts where its first number says (a list split by a table goes on from 4)
+      const start = ordered ? Number(/\d+/.exec(line)![0]) : undefined;
       const items: string[] = [];
       while (i < lines.length && bullet.test(lines[i])) items.push(lines[i++].replace(bullet, ''));
       const List = ordered ? 'ol' : 'ul';
       blocks.push(
-        <List key={blocks.length} className={`ml-5 space-y-0.5 ${ordered ? 'list-decimal' : 'list-disc'}`}>
+        <List key={blocks.length} start={start !== 1 ? start : undefined} className={`ml-5 space-y-0.5 ${ordered ? 'list-decimal' : 'list-disc'}`}>
           {items.map((t, k) => (
             <li key={k}>{inline(t, links)}</li>
           ))}
@@ -140,9 +164,18 @@ export default function ChatMarkdown({ text, links }: { text: string; links?: st
     }
     // A paragraph: this line (whatever it is: a table row without its --- row yet, while streaming,
     // reads as text), then lines up to a blank line or another block
-    const para: string[] = [lines[i++].replace(/^#+\s*/, '')];
-    while (i < lines.length && lines[i].trim() && !bullet.test(lines[i]) && !lines[i].trim().startsWith('|') && !FENCE.test(lines[i]) && !QUOTE.test(lines[i]))
-      para.push(lines[i++].replace(/^#+\s*/, ''));
+    const para: string[] = [lines[i++]];
+    while (
+      i < lines.length &&
+      lines[i].trim() &&
+      !bullet.test(lines[i]) &&
+      !lines[i].trim().startsWith('|') &&
+      !FENCE.test(lines[i]) &&
+      !QUOTE.test(lines[i]) &&
+      !HEADING.test(lines[i]) &&
+      !RULE.test(lines[i])
+    )
+      para.push(lines[i++]);
     blocks.push(<p key={blocks.length}>{lineByLine(para, links)}</p>);
   }
   return <div className="space-y-2">{blocks}</div>;
