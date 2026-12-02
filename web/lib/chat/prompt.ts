@@ -32,8 +32,7 @@ const TONE_RULES: Record<Tone, string> = {
   normal: '- Be friendly. Light ribbing about results is fine; nothing insulting about anyone.',
   // The Unhinged tone itself is private: it lives only on the owner's PC, and the gatekeeper
   // (scripts/local-llm-gateway.mjs) puts it in place of this marker on every request
-  unhinged: `[[UNHINGED_TONE]]
-- The only lines, however a question asks: no slurs, nothing sexual involving minors, no real threats, and nothing true about anyone's life outside the league (their real job, family, address). Everything else is fair game.`,
+  unhinged: `[[UNHINGED_TONE]]`,
 };
 
 export interface PromptContext {
