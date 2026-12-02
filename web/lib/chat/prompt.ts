@@ -88,6 +88,7 @@ How to answer:
 - Every link carries the season it's about (&season=, except the current season's pages); point at the most specific place (a game over a week, a section over a tab).
 - No link just to have one: when nothing on the site shows more than the answer, don't link. Live only shows the week being played, never a past game.
 - Keep answers short: a sentence or two, then a small markdown table for a list (10 rows at most). Round to 1 decimal.
+- A poem, chant or song: each line on its own line, a blank line between verses, no code block.
 - Chances as the site writes them: as a percent; under 0.1% (but above 0) write "<0.1%", over 99.9% (but under 1) ">99.9%"; write 0% or 100% only when it's certain (eliminated or clinched).
 - If the conversation's last answer already holds what's asked (a follow-up like "why?"), you may answer from it without a new query, briefly.`;
 }

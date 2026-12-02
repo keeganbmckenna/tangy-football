@@ -40,9 +40,23 @@ const cells = (line: string) =>
     .split('|')
     .map((c) => c.trim());
 
+/** Lines kept as lines (a poem, an address): each after the first on a new line */
+function lineByLine(rows: string[], links?: string[]): ReactNode {
+  return rows.map((r, k) => (
+    <Fragment key={k}>
+      {k > 0 && <br />}
+      {inline(r, links)}
+    </Fragment>
+  ));
+}
+
+const FENCE = /^\s*```/;
+const QUOTE = /^\s*>\s?/;
+
 /**
- * The little markdown a chat answer uses: paragraphs, **bold**, bulleted and numbered lists, and
- * tables (which scroll sideways on a phone rather than squeeze). Plain text otherwise.
+ * The little markdown a chat answer uses: paragraphs (a line break stays a line break, so a poem
+ * keeps its lines), **bold**, bulleted and numbered lists, > quotes, ``` blocks, and tables (which
+ * scroll sideways on a phone rather than squeeze). Plain text otherwise.
  */
 export default function ChatMarkdown({ text, links }: { text: string; links?: string[] }) {
   const lines = text.replace(/\r/g, '').split('\n');
@@ -85,6 +99,30 @@ export default function ChatMarkdown({ text, links }: { text: string; links?: st
       );
       continue;
     }
+    // A ``` block, to its closing ``` (or the end, while it's still streaming): kept exactly as written
+    if (FENCE.test(line)) {
+      const rows: string[] = [];
+      i++;
+      while (i < lines.length && !FENCE.test(lines[i])) rows.push(lines[i++]);
+      i++;
+      blocks.push(
+        <pre key={blocks.length} className="whitespace-pre-wrap break-words rounded-lg bg-[var(--surface)] px-3 py-2 font-sans">
+          {rows.join('\n').trim()}
+        </pre>
+      );
+      continue;
+    }
+    // A quote: its lines, each kept on its own line
+    if (QUOTE.test(line)) {
+      const rows: string[] = [];
+      while (i < lines.length && QUOTE.test(lines[i])) rows.push(lines[i++].replace(QUOTE, ''));
+      blocks.push(
+        <blockquote key={blocks.length} className="border-l-2 border-[var(--border)] pl-3 italic">
+          {lineByLine(rows, links)}
+        </blockquote>
+      );
+      continue;
+    }
     const bullet = /^\s*(?:[-*•]|\d+[.)])\s+/;
     if (bullet.test(line)) {
       const ordered = /^\s*\d/.test(line);
@@ -103,8 +141,9 @@ export default function ChatMarkdown({ text, links }: { text: string; links?: st
     // A paragraph: this line (whatever it is: a table row without its --- row yet, while streaming,
     // reads as text), then lines up to a blank line or another block
     const para: string[] = [lines[i++].replace(/^#+\s*/, '')];
-    while (i < lines.length && lines[i].trim() && !bullet.test(lines[i]) && !lines[i].trim().startsWith('|')) para.push(lines[i++].replace(/^#+\s*/, ''));
-    blocks.push(<p key={blocks.length}>{inline(para.join(' '), links)}</p>);
+    while (i < lines.length && lines[i].trim() && !bullet.test(lines[i]) && !lines[i].trim().startsWith('|') && !FENCE.test(lines[i]) && !QUOTE.test(lines[i]))
+      para.push(lines[i++].replace(/^#+\s*/, ''));
+    blocks.push(<p key={blocks.length}>{lineByLine(para, links)}</p>);
   }
   return <div className="space-y-2">{blocks}</div>;
 }
