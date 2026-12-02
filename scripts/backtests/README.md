@@ -105,6 +105,8 @@ python export_model.py --fixture            # fit on every league and write web/
 | `live_defense.py` | The Live tab's defense projections |
 | `live_diagnostics.py` | The Live tab's odds through each week on our league: calibration, spread, and when points arrive in a game (exploratory) |
 | `own_league.py`, `league_activity.py` | The fitted models on our own 2022-2025 seasons |
+| `byefix_check.py` | A player on bye in the snapshot week valued at his next week's projection, not 0, in the fitted table (a bug fix; refitted) |
+| `manager_skill.py`, `manager_decisions.py`, `manager_causes.py` | Which manager decisions are skill that carries over (start/sit habits, chosen adds) and which are luck (trades, beating projections): the manager pages' Decisions and All-Time Standings (descriptive) |
 
 **Tested and not adopted**
 
@@ -124,6 +126,26 @@ python export_model.py --fixture            # fit on every league and write web/
 | `streaming.py`, `stream_weight.py` | Assuming managers stream from waivers |
 | `trade_depth.py`, `trade_depth_trades.py` | Counting bench depth for missed games |
 | `kalshi_ffpts.py` | Kalshi's player fantasy-points markets vs Sleeper's projections |
+| `injury_return_check.py` | Injured players' return chances in the fitted table (helps a little, under the bar; revisit after the 2026 evaluation) |
+| `live_gamestate.py`, `live_projbins.py`, `live_playerspread.py` | The live addendum's tests 8-10: the score margin, finer projection bins and a player's own spread in the ranges of points still to come (all fail) |
+| `trades_repl.py` | A trade's lineup change measured over waiver replacement |
+| `projection_correction_odds.py` | Pregame win odds with projections corrected for game context and the injury report (under the bar; a candidate after the 2026 evaluation) |
+
+**FAAB bids** (a price model for the highest rival bid; the win chances weren't shipped, since the crowd's demand that sets the price isn't published before waivers run)
+
+| Script | Question |
+|---|---|
+| `faab_auctions.py`, `faab_model.py` | Every crawled FAAB auction and the price model fitted on them |
+| `faab_teams.py`, `faab_rivals.py` | The highest rival bid built team by team (not adopted) |
+| `faab_stack.py` | The price model with summaries of the rivals (summaries adopted) |
+| `faab_trending.py` | Whether Sleeper's trending adds would show the crowd's demand in time (trending rank adopted) |
+
+**Findings** (exploratory, nothing changed on the site)
+
+| Script | Question |
+|---|---|
+| `projection_teamweeks.py`, `team_vs_projection.py` | Do teams keep beating or missing their projections? (Little, except at QB) |
+| `startsit_vs_projection.py` | Starters against the projections' best lineup from the same roster: close calls are noise, big holes are habits |
 
 **This league's own backtests** (2022-2025, 48 team-seasons; the first round of research)
 

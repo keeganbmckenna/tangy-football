@@ -18,3 +18,11 @@ Ideas not built yet, grouped by theme. What's already built is described in [FEA
 
 - **Team pages** - One page per team with its season, roster, schedule, trades and history.
 - **Team comparison** - Two teams side by side, and their head-to-head history.
+
+## Ask
+
+- **Charts in answers** - A chart drawn from an answer's query (a team's season, a race over time) alongside its table.
+- **Share an answer as an image** - A card with the question and answer for the group chat, like the link previews.
+- **Feedback** - A thumbs up or down on an answer, logged with its queries, to find what it gets wrong.
+- **Suggestions worth asking** - Opening questions found in the data: a weekly scan for real outliers (records, streaks, extremes, especially involving your team), turned into questions and checked that Ask answers them well.
+- **Hard daily limits** - The daily question and dollar caps kept in Redis, so they hold across every server instance (they're per instance now; the OpenRouter key's credit limit is the hard cap).

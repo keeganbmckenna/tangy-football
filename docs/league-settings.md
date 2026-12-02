@@ -11,6 +11,7 @@ How the site reads the league's structure (season length, playoff size, division
 | `regularSeasonStart` | `settings.start_week` | 1 |
 | `regularSeasonEnd` | `settings.playoff_week_start - 1` | 14 |
 | `playoffStart` | `settings.playoff_week_start` | 15 |
+| `lastPlayoffWeek` | `playoff_week_start`, `playoff_round_type` (one week a round, a two-week final, or two weeks a round) and `playoff_teams` (`lastPlayoffWeek` in `web/lib/analyze/playoffRun.ts`) | 17 |
 | `totalTeams` | `settings.num_teams` | 12 |
 | `playoffTeams` | `settings.playoff_teams` | 6 |
 | `divisions` | `settings.divisions` | 0 |
@@ -20,12 +21,12 @@ The current league has 12 teams in 3 divisions, a 14-week regular season, a 6-te
 
 ## Where it's used
 
-`web/app/page.tsx` computes it for the selected season and uses:
+`web/components/App.tsx` computes it for the selected season and uses:
 
 - **`regularSeasonEnd`**
   - caps the weekly analytics (the Stats tab) at completed regular-season weeks;
   - decides whether the regular season is in progress, which switches the Playoffs tab between the playoff picture and the brackets and shows or hides the trade and waiver tools at the top of Rosters;
-  - sets the Live tab's last week;
+  - sets the Live tab's last week (with `lastPlayoffWeek`, which also ends the playoff weeks' live views);
   - drives Overview's "Stats through week X of 14" line.
 - **`playoffTeams`** and **`divisions`**: division standings, the wild card race and its cutoff line, and the overall standings when there are no divisions.
 - **`hasToiletBowl`**: whether the Playoffs tab shows the toilet bowl bracket for a finished season.

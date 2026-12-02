@@ -16,7 +16,7 @@ The **↻ refresh** button (top left of the header) gets the latest from Sleeper
 ## 📊 Overview
 - **Season in Review** (finished seasons): one manager at a time, defaulting to you. Finish, record and points rank, best and worst week, MVP, best pickup, best trade by net points, lineup efficiency, where its points came from (starting-lineup points from drafted players, pickups and trades against the average team, what they were worth in wins, and luck, adding up to its record), luck and close games, and a sparkline of their playoff odds from the draft on.
 - **Data through:** a line saying which weeks the stats cover ("Stats through week 5 of 14").
-- **Division standings:** one card per division with record, points, games back (GB) and points back (PB); the leader gets a 🥇.
+- **Division standings:** one card per division with record, points, games back (GB) and points back (PB). Marks show who's clinched a playoff spot 🎟️, the division 👑 or a first-round bye ⏭️ (once the season's over: made, won, got), and ❌ who's been eliminated from the playoffs; a key under the standings explains them.
 - **Wild Card Race:** the non-division leaders ranked for the remaining playoff spots, with the playoff cutoff line and each team's division.
 - **Weekly Matchups** comes first while the season is being played (before the standings), and after them for a finished season. During a week that's being played, it opens on that week (marked with a red dot): the Live tab's matchups with live scores and win odds, each opening the same live lineups.
 - **Power Rankings** (during the regular season): teams ranked by the playoff-odds model's expected weekly score, each with the range its rank lands in 80% of the time and its move since last week.
@@ -45,11 +45,18 @@ While the regular season is in progress:
   Also shows how this week's win or loss changes them.
 - **Toilet Bowl If the Season Ended Now:** the projected toilet bowl bracket.
 - **Games Ahead:** a team's chance of winning each remaining game, with its expected wins (One team), or every team's as a grid, easiest remaining schedule first (All teams).
-- **What Each Team Needs:** each team's odds now, with a win and with a loss. Also clinched and eliminated, win-and-in scenarios in the last weeks, points races, and the team's biggest rooting interest this week. Your team (or the top team) shows in full; every other team is one line (record, playoff odds and its most important scenario) that opens to the same.
+- **What Each Team Needs:** each team's odds now, with a win and with a loss. Also clinched and eliminated, and in the last weeks the likeliest way in spelled out: the fewest wins that get the team in and only the other results that matter ("Win out, and the Gibbys lose once"). Every team still alive gets a way in, however unlikely, and where a tie would go to points for it says how far behind the team is. Plus the team's biggest rooting interest this week. While the week is being played it follows the games, and a finished game shows what happened. The odds never read 0% while a team still has a way in, or 100% before it clinches. Your team (or the top team) shows in full; every other team is one line (record, playoff odds and its most important scenario) that opens to the same.
 - **Odds Week by Week:** a chart of how every team's odds moved from the draft to now. Pick what to follow: making the playoffs, a bye, the division, the title, a toilet bowl bye or losing the toilet bowl. Each point is what the model would have said at the time. Finished seasons show it too.
 - **What If:** pick winners of any remaining games and see everyone's playoff, bye and division odds with those results fixed, against the same simulation without the picks, and each picked team's record with them ("2-4 → 5-4").
 - **How Accurate Are the Odds?** (last on the tab): how often favorites have won against what the odds said, in one line; open it for each band of odds against how often it happened (with the range the true rate likely falls in), for single games (2022 on, updated every week) and for the playoff odds (every week of each finished season). **How accurate are these odds?** under Playoff Odds and the Live tab's matchups opens it, and that link can be shared.
 - **During a week's games:** once the week's first NFL game kicks off, its games count at the Live tab's odds in the playoff odds, Games Ahead and What If (finished games can't be picked the other way), and in the trade and waiver tools.
+
+During the playoffs:
+- **This week:** the playoff week's games with live scores and win odds, and what each game decides. Tap one for its lineups.
+- **Who Wins It All:** every team still alive ranked by its title odds, and in the toilet bowl by its odds of finishing last, with this week's games at their live odds, so they move with the scores. Teams already out are listed underneath.
+- The brackets fill in as the games are played.
+
+Once the final is settled, a **champion banner** tops Overview and the Playoffs tab with the final's score and who lost the toilet bowl.
 
 After the regular season, and for past seasons: the **Playoff Bracket** (with placement games) and the **Toilet Bowl** bracket. Tap a game that's been played to see both lineups.
 
@@ -117,14 +124,27 @@ Then, for any season:
   - **List:** the latest 5 trades, then **Show all**.
 - **Record Book:** highest and lowest scores, blowouts, closest games, best and worst seasons, and more. Each list shows its top 5, with Show all for the rest.
 
+## 💬 Ask
+A chat about the league. Ask anything about its history, records, rivalries, trades, waivers, drafts or the playoff race ("Who's had the best waiver pickup ever?", "What does my team need to make the playoffs?", "Who gave up the most points to defenses in one regular season?") and it looks it up in everything the site knows and answers, usually with a table.
+- **Links:** answers link to what they're about: the exact game (opening its lineups and how it swung), a manager's page, or the section of a tab that shows it, in the right season.
+- **Only this league:** it won't chat about anything else, write essays or code.
+- **Follow-ups:** ask on from an answer ("I meant all time"). In a long chat it says where it stops remembering.
+- **While it works:** a tumbling football and what it's doing ("Going over the trades"), a dot for each search. **Stop** (or Escape) abandons an answer: stopped before it starts writing, your question goes back in the box; stopped partway, what it wrote stays, marked Stopped.
+- **How I found this** under an answer shows its searches; **Copy** copies the question and answer as plain text for the group chat.
+- **Your chats** are saved on your device, named by the AI: rename or delete them (with undo). On a phone Ask opens on a new chat, ready to type, with your chats behind the ☰ button; wider, they're listed beside the chat.
+- **Suggestions** for a new chat fit the time of year (the regular season, the playoff race, the playoffs, the offseason), with questions about your team once you've picked it.
+- A 💬 **Ask** button at the bottom right of every other tab opens a new chat.
+- It can be wrong: every answer's searches are there to check. How it works: [docs/ask.md](docs/ask.md).
+
 ---
 
 ## Across the site
+- **Jump bar:** long tabs have a row of links to their sections, pinned as you scroll, with the section you're reading highlighted.
 - **Managers everywhere:** tap a manager's @username in any standings or stats table to open their page in History.
 - **Back closes:** with a matchup's lineups open, the back button (or a phone's back swipe) closes them instead of leaving the page.
 - **Sortable tables:** tap a column header to sort (best first, then reversed, then back to the default order, or use ↺ Default order).
 - **Your team:** highlighted in every table and chart, and pre-selected in the trade and waiver tools.
-- **Shareable links:** the address bar keeps the tab and season, so refresh, back and shared links land on the same view. Back, forward (or a swipe) and refresh also return to where each view was scrolled.
+- **Shareable links:** the address bar keeps the tab and season (and the manager page or Ask chat), so refresh, back and shared links land on the same view. Back, forward (or a swipe) and refresh also return to where each view was scrolled.
 - **Link previews:** links to the site preview as a picture in group chats and on social sites: a matchup (its score, win-odds line and the play that swung it most), a week (its awards, or every matchup's score and odds while it's being played, and its biggest swing), a manager's page (record, titles, points per game, best finish), or the league itself (its photo and the standings' top six). Any address copied from the browser works; **Share** on a matchup's lineups, **Share week** on Weekly Matchups and the share icon on a manager page give the same links, from your phone's share sheet or copied. Sharing your own game puts your team on the left for everyone; otherwise a finished game's winner goes first. Opening a link goes straight to that view.
 - **Definitions:** dotted-underlined terms (GB, PB, Core/wk, luck factor…) explain themselves on hover or tap.
 - **How this works:** each card's explanation (how a number is worked out) is folded under How this works at its foot; tap to read it.
