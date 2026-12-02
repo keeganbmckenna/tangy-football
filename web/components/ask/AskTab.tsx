@@ -205,7 +205,7 @@ function ChatList({ chats, current, onOpen, onNew, onDelete }: { chats: Chat[]; 
                 <button type="button" onClick={() => onOpen(c.id)} aria-current={c.id === current ? 'page' : undefined} className="min-w-0 flex-1 rounded-lg px-3 py-2.5 text-left hover:bg-[var(--hover)]">
                   <span className={`block truncate text-sm text-[var(--foreground)] ${c.id === current ? 'font-semibold' : 'font-medium'}`}>{c.title}</span>
                   <span className="block text-xs text-[var(--muted)]">
-                    {when(c.updatedAt)} · {Math.ceil(c.messages.length / 2)} {c.messages.length > 2 ? 'questions' : 'question'}
+                    {when(c.updatedAt)} · {c.messages.length ? `${Math.ceil(c.messages.length / 2)} ${c.messages.length > 2 ? 'questions' : 'question'}` : 'Asking…'}
                   </span>
                 </button>
               )}
@@ -316,6 +316,7 @@ function Answer({ m, pending, question, status }: { m: StoredMessage; pending?: 
       {/* Still writing: a dot pulsing where the next words come */}
       {pending && m.content && <span className="ask-writing mt-1 inline-block h-2 w-2 rounded-full bg-[var(--foreground)]" aria-hidden />}
       {m.error && <p className="text-red-500">{m.error}</p>}
+      {m.stopped && <p className="mt-1 text-xs italic text-[var(--muted)]">Stopped</p>}
       {!pending && (queries.length > 0 || (m.content && question)) && (
         <div className="mt-1 flex items-start gap-2">
           {queries.length > 0 && (
@@ -338,8 +339,20 @@ function Answer({ m, pending, question, status }: { m: StoredMessage; pending?: 
   );
 }
 
+/** Answers on their way, by chat: deleting a chat stops its answer */
+const inFlight = new Map<string, AbortController>();
+
+/** Stop: a square */
+function StopIcon() {
+  return (
+    <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" aria-hidden>
+      <rect x="5" y="5" width="14" height="14" rx="2.5" fill="currentColor" />
+    </svg>
+  );
+}
+
 /** One chat: its messages, the answer being written, and the question box (kept at the bottom of the screen) */
-function Conversation({ chat, chatCount, onCreated, onChats, onNew, onDelete }: { chat: Chat | undefined; chatCount: number; onCreated: (id: string) => void; onChats: () => void; onNew: () => void; onDelete: (id: string) => void }) {
+function Conversation({ chat, chatCount, onCreated, onWithdrawn, onChats, onNew, onDelete }: { chat: Chat | undefined; chatCount: number; onCreated: (id: string) => void; onWithdrawn: () => void; onChats: () => void; onNew: () => void; onDelete: (id: string) => void }) {
   const me = useMyTeam();
   const [draft, setDraft] = useState('');
   const [pending, setPending] = useState<{ question: string; answer: StoredMessage } | null>(null);
@@ -348,6 +361,15 @@ function Conversation({ chat, chatCount, onCreated, onChats, onNew, onDelete }: 
   const endRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const busy = pending !== null;
+  const stopRef = useRef<AbortController | null>(null);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+  const stop = () => stopRef.current?.abort();
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ block: 'end', behavior: 'smooth' });
@@ -361,6 +383,7 @@ function Conversation({ chat, chatCount, onCreated, onChats, onNew, onDelete }: 
     const history = fitHistory(asHistory(chat?.messages ?? []).history).kept;
     // A new chat is saved with its first question, named after it until the model's title comes
     let id = chat?.id;
+    const startsChat = !id;
     if (!id) {
       id = newChatId();
       const now = Date.now();
@@ -368,6 +391,9 @@ function Conversation({ chat, chatCount, onCreated, onChats, onNew, onDelete }: 
       onCreated(id);
     }
     const chatId = id;
+    const control = new AbortController();
+    stopRef.current = control;
+    inFlight.set(chatId, control);
     const answer: StoredMessage = { role: 'assistant', content: '', queries: [] };
     setStatus(null);
     setPending({ question: q, answer });
@@ -382,6 +408,7 @@ function Conversation({ chat, chatCount, onCreated, onChats, onNew, onDelete }: 
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ messages: [...history, { role: 'user', content: q }], myUserId: me.userId }),
+        signal: control.signal,
       });
       if (!res.ok || !res.body) {
         const body = (await res.json().catch(() => null)) as { error?: string } | null;
@@ -418,9 +445,27 @@ function Conversation({ chat, chatCount, onCreated, onChats, onNew, onDelete }: 
         if (!finished) track((a) => ({ ...a, error: 'That took too long and was cut off. Try again: the next one is faster.' }));
       }
     } catch {
-      track((a) => ({ ...a, error: "Couldn't reach the Ask bot." }));
+      if (!control.signal.aborted) track((a) => ({ ...a, error: "Couldn't reach the Ask bot." }));
     }
-    updateChat(chatId, (c) => ({ ...c, updatedAt: Date.now(), messages: [...c.messages, { role: 'user', content: q }, final] }));
+    inFlight.delete(chatId);
+    if (stopRef.current === control) stopRef.current = null;
+    const stopped = control.signal.aborted;
+    if (stopped && !final.content.trim()) {
+      // Stopped before a word of the answer: the question is taken back, into the box to change or
+      // send again, and a chat it started goes with it (unless it was deleted, which stopped it)
+      const deleted = !getChat(chatId);
+      if (startsChat && !deleted) {
+        deleteChat(chatId);
+        if (mounted.current) onWithdrawn();
+      }
+      setPending(null);
+      if (!deleted) setDraft(q);
+      inputRef.current?.focus();
+      return;
+    }
+    // Stopped partway: what was written stays, marked, its links left as plain text (not checked)
+    const saved: StoredMessage = stopped ? { ...final, stopped: true, links: [], error: undefined } : final;
+    updateChat(chatId, (c) => ({ ...c, updatedAt: Date.now(), messages: [...c.messages, { role: 'user', content: q }, saved] }));
     setPending(null);
     inputRef.current?.focus();
   };
@@ -502,16 +547,23 @@ function Conversation({ chat, chatCount, onCreated, onChats, onNew, onDelete }: 
             if (e.key === 'Enter' && !e.shiftKey) {
               e.preventDefault();
               ask(draft);
-            }
+            } else if (e.key === 'Escape' && busy) stop();
           }}
           rows={1}
           placeholder={messages.length ? 'Ask a follow-up…' : 'Ask about the league…'}
           aria-label="Your question"
           className="max-h-32 min-h-[2.5rem] flex-1 resize-none rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-base text-[var(--foreground)] placeholder:text-[var(--muted)] sm:text-sm"
         />
-        <button type="submit" disabled={busy || !draft.trim()} className="h-10 shrink-0 rounded-lg bg-[var(--primary)] px-4 text-sm font-semibold text-white hover:bg-[var(--primary-hover)] disabled:bg-[var(--neutral-bg)] disabled:text-[var(--muted)]">
-          Ask
-        </button>
+        {/* While an answer comes, the button stops it (Escape does too) */}
+        {busy ? (
+          <button type="button" onClick={stop} aria-label="Stop the answer" title="Stop (Esc)" className="flex h-10 shrink-0 items-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--solid-elevated)] px-3.5 text-sm font-semibold text-[var(--foreground)] hover:bg-[var(--hover)]">
+            <StopIcon /> Stop
+          </button>
+        ) : (
+          <button type="submit" disabled={!draft.trim()} className="h-10 shrink-0 rounded-lg bg-[var(--primary)] px-4 text-sm font-semibold text-white hover:bg-[var(--primary-hover)] disabled:bg-[var(--neutral-bg)] disabled:text-[var(--muted)]">
+            Ask
+          </button>
+        )}
       </form>
       <p className="mt-1.5 shrink-0 text-center text-[11px] text-[var(--muted)]">Ask can be wrong. Check the searches under each answer.</p>
     </div>
@@ -566,6 +618,8 @@ export default function AskTab({ chatId, onChat }: { chatId: string | null; onCh
     onChat('new');
   };
   const remove = (id: string) => {
+    // An answer still coming for it stops too
+    inFlight.get(id)?.abort();
     const gone = deleteChat(id);
     if (gone) setUndo(gone);
     if (id === chatId) onChat(null);
@@ -592,6 +646,11 @@ export default function AskTab({ chatId, onChat }: { chatId: string | null; onCh
           onCreated={(id) => {
             setSavedFromNew({ id, view: newView });
             onChat(id, true);
+          }}
+          onWithdrawn={() => {
+            // Its first question taken back: the empty new chat again (same view, the question in its box)
+            setSavedFromNew(null);
+            onChat('new', true);
           }}
           onChats={() => onChat('list')}
           onNew={startNew}

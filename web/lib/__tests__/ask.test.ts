@@ -82,6 +82,33 @@ describe('answer', () => {
     await answer({ db: tinyDb(), messages: [{ role: 'user', content: 'Hi' }], context, apiKey: 'k', model: 'm', emit: (e) => events.push(e), fetchImpl });
     expect(events).toEqual([{ type: 'error', message: 'The Ask bot is out of credit for now.' }]);
   });
+
+  it('stops calling the model once the asker stops it, and reports no error', async () => {
+    const stop = new AbortController();
+    let calls = 0;
+    // The first round asks for a query; the asker stops while it runs
+    const fetchImpl = (async () => {
+      calls++;
+      return new Response(sse(toolCall('SELECT 1')));
+    }) as unknown as typeof fetch;
+    const events: AskEvent[] = [];
+    await answer({
+      db: tinyDb(),
+      messages: [{ role: 'user', content: 'Most points?' }],
+      context,
+      apiKey: 'k',
+      model: 'm',
+      emit: (e) => events.push(e),
+      fetchImpl,
+      query: async () => {
+        stop.abort();
+        return { ok: true, columns: ['x'], rows: [[1]] } as never;
+      },
+      signal: stop.signal,
+    });
+    expect(calls).toBe(1);
+    expect(events.some((e) => e.type === 'error')).toBe(false);
+  });
 });
 
 describe('the caps', () => {
