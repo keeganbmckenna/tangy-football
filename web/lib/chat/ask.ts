@@ -215,7 +215,8 @@ export async function answer(opts: {
           tools: TOOLS,
           tool_choice: last ? 'none' : 'auto',
           max_tokens: LIMITS.maxTokens,
-          temperature: 0.2,
+          // Unhinged answers need room to be creative (filthier, less samey); the facts still come from queries
+          temperature: opts.tone === 'unhinged' ? 0.5 : 0.2,
           stream: true,
           usage: { include: true },
           ...(noThinking ? { reasoning: { enabled: false } } : {}),
