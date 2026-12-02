@@ -385,6 +385,15 @@ function Conversation({ chat, chatCount, onCreated, onWithdrawn, onChats, onNew,
   const [renaming, setRenaming] = useState(false);
   const endRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  // The question box grows with its text (a long question, or Shift+Enter for a new line), up to
+  // about six lines, then scrolls
+  useEffect(() => {
+    const el = inputRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${Math.min(el.scrollHeight + 2, 160)}px`;
+    el.style.overflowY = el.scrollHeight + 2 > 160 ? 'auto' : 'hidden';
+  }, [draft]);
   const busy = pending !== null;
   const stopRef = useRef<AbortController | null>(null);
   const mounted = useRef(true);
@@ -558,9 +567,10 @@ function Conversation({ chat, chatCount, onCreated, onWithdrawn, onChats, onNew,
 
       {/* Only the messages scroll; the chat's name and the question box stay put */}
       <div className="ask-scroll -mx-2 flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain px-2" aria-live="polite">
-        {/* A new chat: its suggestions just above the question box */}
+        {/* A new chat: on a phone its suggestions sit just above the question box (in thumb's reach);
+            wider, at the top, where the eye starts */}
         {empty && (
-          <div className="mt-auto">
+          <div className="mt-auto md:mt-2">
             <Suggestions onAsk={ask} />
           </div>
         )}
@@ -609,7 +619,7 @@ function Conversation({ chat, chatCount, onCreated, onWithdrawn, onChats, onNew,
           rows={1}
           placeholder={messages.length ? 'Ask a follow-up…' : 'Ask about the league…'}
           aria-label="Your question"
-          className="max-h-32 min-h-[2.5rem] flex-1 resize-none rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-base text-[var(--foreground)] placeholder:text-[var(--muted)] sm:text-sm"
+          className="min-h-[2.5rem] flex-1 resize-none rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-base text-[var(--foreground)] placeholder:text-[var(--muted)] sm:text-sm"
         />
         {/* While an answer comes, the button stops it (Escape does too) */}
         {busy ? (
