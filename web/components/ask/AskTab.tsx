@@ -645,6 +645,29 @@ function Conversation({ chat, chatCount, onCreated, onWithdrawn, onChats, onNew,
   );
 }
 
+/** How lately a chat must have been open for the Ask tab to reopen it */
+const RECENT_CHAT_MS = 60 * 60_000;
+const LAST_CHAT_KEY = 'tangy-ask-last-chat';
+
+function readLastChat(): { id: string; at: number } | null {
+  try {
+    const v = JSON.parse(window.localStorage.getItem(LAST_CHAT_KEY) ?? 'null') as { id?: unknown; at?: unknown } | null;
+    return v && typeof v.id === 'string' && typeof v.at === 'number' ? { id: v.id, at: v.at } : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The chat open now (null: a new chat), and when: kept fresh while it's open */
+function writeLastChat(id: string | null) {
+  try {
+    if (id) window.localStorage.setItem(LAST_CHAT_KEY, JSON.stringify({ id, at: Date.now() }));
+    else window.localStorage.removeItem(LAST_CHAT_KEY);
+  } catch {
+    // Storage blocked: Ask opens on a new chat each time
+  }
+}
+
 /**
  * The Ask tab: your chats about the league, saved on this device. On a phone it opens on a new chat,
  * ready to type, with your chats behind a button (chat=list, so back returns to the chat); wider,
@@ -683,6 +706,25 @@ export default function AskTab({ chatId, onChat }: { chatId: string | null; onCh
   // chat=list: the chats, full screen on a phone (wider, they're always beside the chat)
   const listing = chatId === 'list';
   const open = chatId && chatId !== 'new' && !listing ? getChat(chatId) : undefined;
+  // Coming back to Ask (no chat in the address): the chat you were in, if it was lately; a new
+  // chat chosen on purpose is remembered too, so it isn't swapped for an older one
+  const restored = useRef(false);
+  useEffect(() => {
+    if (restored.current) return;
+    restored.current = true;
+    if (chatId !== null) return;
+    const last = readLastChat();
+    if (last && Date.now() - last.at < RECENT_CHAT_MS && getChat(last.id)) onChat(last.id, true);
+  }, [chatId, onChat]);
+  const openId = open?.id ?? null;
+  useEffect(() => {
+    if (openId) writeLastChat(openId);
+    else if (chatId === 'new') writeLastChat(null);
+    // Leaving it (for another chat or tab): it was open until now
+    return () => {
+      if (openId) writeLastChat(openId);
+    };
+  }, [openId, chatId]);
   // Which chat view is showing: each new chat gets a fresh one, and keeps it once its first question
   // saves it (a fresh view then would lose the answer streaming in)
   const [newView, setNewView] = useState(0);

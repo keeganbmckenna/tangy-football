@@ -113,7 +113,8 @@ total. **Copy for debugging** in a chat's ⋯ menu copies the whole chat as Mark
 errors, its links, model, cost, time and log id (to find it in the server log), plus the site
 version, your team and the device. The
 address bar keeps the open chat (`?tab=ask&chat=…`, `chat=new`, or `chat=list` for the list on
-phones).
+phones). Coming back to Ask (the tab or the 💬 button) reopens the chat you were in if it was open
+in the last hour; a new chat you started stays new.
 
 ## The model
 

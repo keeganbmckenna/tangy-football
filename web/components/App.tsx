@@ -111,6 +111,19 @@ function OverviewPlayoffRace({ withOdds, leagueData, ...props }: React.Component
  * loading it), and again over the next moments if cards loading above push it away, until the
  * reader scrolls themselves
  */
+/** How much of the top of the screen is covered: the site header where it's pinned (wider screens), and the tab's jump bar */
+function pinnedHeight(): number {
+  const header = document.querySelector<HTMLElement>('header.site-header');
+  const headerHeight = header && getComputedStyle(header).position === 'sticky' ? header.getBoundingClientRect().height : 0;
+  const bar = document.querySelector<HTMLElement>('nav[aria-label="Sections"]');
+  return headerHeight + (bar?.getBoundingClientRect().height ?? 0);
+}
+
+/** A section to just below what's pinned at the top, so its title shows (as the jump bar's own links land) */
+function scrollBelowPinned(el: HTMLElement) {
+  window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - pinnedHeight() - 12 });
+}
+
 function scrollToHash() {
   const id = window.location.hash.slice(1);
   if (!/^[a-z][a-z0-9-]*$/.test(id)) return;
@@ -121,14 +134,14 @@ function scrollToHash() {
   // At once: the tab has just appeared, so there's nothing to glide past
   const settle = (el: HTMLElement, left: number) => {
     if (touched) return;
-    const top = el.getBoundingClientRect().top;
-    if (top < -40 || top > 200) el.scrollIntoView({ block: 'start' });
+    const top = el.getBoundingClientRect().top - pinnedHeight();
+    if (top < -4 || top > 200) scrollBelowPinned(el);
     if (left > 0) setTimeout(() => settle(el, left - 1), 500);
   };
   const tick = () => {
     const el = document.getElementById(id);
     if (el) {
-      el.scrollIntoView({ block: 'start' });
+      scrollBelowPinned(el);
       setTimeout(() => settle(el, 6), 500);
     } else if (tries++ < 50) setTimeout(tick, 100);
   };
@@ -950,7 +963,8 @@ export default function App() {
         <AskButton
           onOpen={() => {
             switchTab('ask');
-            setAskChat('new');
+            // The Ask tab reopens a chat you were in lately, or starts a new one
+            setAskChat(null);
             window.scrollTo({ top: 0 });
           }}
         />
