@@ -33,7 +33,7 @@ const LLAMA_KEY = readFileSync(keyFile, 'utf8').trim();
 const llamaHeaders = { Authorization: `Bearer ${LLAMA_KEY}` };
 
 /** The request fields passed on; anything else (other models, server options) is dropped */
-const ALLOWED = ['messages', 'tools', 'tool_choice', 'max_tokens', 'temperature', 'stream', 'reasoning', 'stop', 'top_p', 'chat_template_kwargs'];
+const ALLOWED = ['messages', 'tools', 'tool_choice', 'max_tokens', 'temperature', 'stream', 'reasoning', 'stop', 'top_p', 'chat_template_kwargs', 'min_p', 'dry_multiplier', 'dry_base', 'dry_allowed_length'];
 const MAX_BODY = 2_000_000;
 
 function authorized(req) {

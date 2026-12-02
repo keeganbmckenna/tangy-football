@@ -220,8 +220,10 @@ export async function answer(opts: {
           tools: TOOLS,
           tool_choice: last ? 'none' : 'auto',
           max_tokens: LIMITS.maxTokens,
-          // Unhinged answers need room to be creative (filthier, less samey); the facts still come from queries
-          temperature: opts.tone === 'unhinged' ? 0.5 : 0.2,
+          temperature: opts.tone === 'unhinged' ? 0.8 : 0.2,
+          // Unhinged (llama.cpp on the owner's PC): looser for comedy, min_p keeping it coherent at the
+          // higher temperature and DRY against reused punchlines; the facts still come from queries
+          ...(opts.tone === 'unhinged' ? { min_p: 0.05, dry_multiplier: 0.8, dry_base: 1.75, dry_allowed_length: 2 } : {}),
           stream: true,
           usage: { include: true },
           ...(noThinking ? { reasoning: { enabled: false } } : {}),
