@@ -10,12 +10,12 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { runQuery, type QueryResult } from '@/lib/chat/leagueDb';
 export { allowedLink } from '@/lib/chat/links';
-import { DAILY, LIMITS, admit, recordSpend, resetDaily } from '@/lib/chat/limits';
+import { DAILY, LIMITS, admit, limitsFor, recordSpend, resetDaily } from '@/lib/chat/limits';
 import { REFUSAL, refusalFor, systemMessage, systemPrompt, type PromptContext, type Tone } from '@/lib/chat/prompt';
 import { TOOL_MARKUP, TOOLS, readDoc, teamOutlook } from '@/lib/chat/tools';
 export { DAILY, LIMITS, admit, recordSpend, resetDaily, REFUSAL, systemPrompt, TOOL_MARKUP, readDoc, teamOutlook };
 export type { PromptContext };
-import { fitHistory, withQueries } from '@/lib/chat/history';
+import { fitHistory, historyFor, withQueries } from '@/lib/chat/history';
 
 /**
  * Which providers serve a model, in order: a prompt's cached start only helps when the next call
@@ -64,7 +64,7 @@ export type AskEvent =
 // The conversation
 
 /** The question and the conversation so far, trimmed to the limits (null if there's no question) */
-export function cleanMessages(input: unknown): ChatMessage[] | null {
+export function cleanMessages(input: unknown, tone: Tone = 'normal'): ChatMessage[] | null {
   if (!Array.isArray(input)) return null;
   const msgs: ChatMessage[] = input
     .filter((m): m is ChatMessage => !!m && (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string')
@@ -75,8 +75,8 @@ export function cleanMessages(input: unknown): ChatMessage[] | null {
     }))
     .filter((m) => m.content || m.queries?.length);
   const last = msgs[msgs.length - 1];
-  if (!last || last.role !== 'user' || last.content.length > LIMITS.questionChars) return null;
-  return [...fitHistory(msgs.slice(0, -1)).kept, { role: 'user', content: last.content }];
+  if (!last || last.role !== 'user' || last.content.length > limitsFor(tone).questionChars) return null;
+  return [...fitHistory(msgs.slice(0, -1), historyFor(tone)).kept, { role: 'user', content: last.content }];
 }
 
 interface ToolCall {
@@ -166,6 +166,8 @@ export async function answer(opts: {
   url?: string;
   tone?: Tone;
 }): Promise<string> {
+  // The tone's limits: Unhinged (the owner's GPU) gets far looser ones
+  const LIMITS = limitsFor(opts.tone ?? 'normal');
   const query = opts.query ?? ((sql: string) => Promise.resolve(runQuery(opts.db, sql)));
   const { db, apiKey, model, emit } = opts;
   const doFetch = opts.fetchImpl ?? fetch;

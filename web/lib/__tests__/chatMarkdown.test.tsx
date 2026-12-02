@@ -36,6 +36,11 @@ describe('ChatMarkdown', () => {
     expect(c.textContent).not.toMatch(/[#*~`]/);
   });
 
+  it('shows markdown escapes as the plain character', () => {
+    const c = render(<ChatMarkdown text={'**\\[Intro\\]** and 2\\*3'} />).container;
+    expect(c.textContent).toBe('[Intro] and 2*3');
+  });
+
   it('keeps a bullet list with * markers a list, not italics', () => {
     const c = render(<ChatMarkdown text={'* one\n* two'} />).container;
     expect(c.querySelectorAll('li')).toHaveLength(2);

@@ -139,6 +139,12 @@ own PC (llama.cpp, `Qwen3.8-27B-abliterated-GGUF` by default), never on OpenRout
   with its question box replaced by a note; busy (anything running on the GPU, the owner's own use
   included), the question goes straight back in the box with a note. The site asks the PC's status
   at most every 15 seconds per server, and the page every minute.
+- **Looser limits** (`UNHINGED_LIMITS` in `web/lib/chat/limits.ts`, `UNHINGED_HISTORY` in
+  `history.ts`): it's free and the model has about 200,000 tokens of room, so questions up to 10,000
+  characters, 30 model calls and 16,000 tokens per call, 60,000 characters of the chat remembered,
+  no cut-off for an answer with no query behind it (the prompt still keeps it to the league), and
+  1,000 questions a visitor a day, outside the site's question and dollar caps. Time is still
+  bounded by the route's 300 seconds.
 - **Only when free:** the gatekeeper turns a question away while any slot of the loaded model is
   working. A different model that's loaded but idle is swapped out for the Unhinged one (llama.cpp's
   router loads it on demand, about 8 seconds).

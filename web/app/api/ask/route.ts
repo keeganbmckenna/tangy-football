@@ -3,7 +3,8 @@ import type { DatabaseSync } from 'node:sqlite';
 import { runQuery } from '@/lib/chat/leagueDb';
 import { checkLinks } from '@/lib/chat/links';
 import { askDatabase, isWarm } from '@/lib/chat/server';
-import { admit, answer, cleanMessages, LIMITS, titleFor, type AskEvent, type PromptContext } from '@/lib/chat/ask';
+import { admit, answer, cleanMessages, titleFor, type AskEvent, type PromptContext } from '@/lib/chat/ask';
+import { limitsFor } from '@/lib/chat/limits';
 import { LOCAL_MODEL, localConfigured, localEndpoint, localStatus, passcodeLocked, passcodeMissed, passcodeOk } from '@/lib/chat/local';
 
 export const runtime = 'nodejs';
@@ -81,8 +82,9 @@ export async function POST(request: Request) {
   if (!origin || !host || new URL(origin).host !== host) return NextResponse.json({ error: 'Not allowed.' }, { status: 403 });
 
   const body = (await request.json().catch(() => null)) as { messages?: unknown; myUserId?: unknown; mode?: unknown; passcode?: unknown } | null;
-  const messages = cleanMessages(body?.messages);
-  if (!messages) return NextResponse.json({ error: `Ask a question (${LIMITS.questionChars} characters at most).` }, { status: 400 });
+  const tone = body?.mode === 'unhinged' ? 'unhinged' : 'normal';
+  const messages = cleanMessages(body?.messages, tone);
+  if (!messages) return NextResponse.json({ error: `Ask a question (${limitsFor(tone).questionChars} characters at most).` }, { status: 400 });
   const visitor = request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || request.headers.get('x-real-ip') || 'unknown';
   // Unhinged chats: the owner's PC only, never OpenRouter; with the passcode, and only while it's free
   const unhinged = body?.mode === 'unhinged';
@@ -97,7 +99,7 @@ export async function POST(request: Request) {
     if (pc === 'offline') return NextResponse.json({ error: 'The unhinged bot is offline right now.', code: 'offline' }, { status: 503 });
     if (pc === 'busy') return NextResponse.json({ error: 'The unhinged bot is busy right now. Try again in a minute.', code: 'busy' }, { status: 503 });
   }
-  const refused = admit(visitor);
+  const refused = admit(visitor, tone);
   if (refused) return NextResponse.json({ error: refused }, { status: 429 });
   const myUserId = typeof body?.myUserId === 'string' ? body.myUserId : null;
   const model = unhinged ? LOCAL_MODEL : process.env.CHAT_MODEL || DEFAULT_MODEL;
