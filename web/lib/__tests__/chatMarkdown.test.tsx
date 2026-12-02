@@ -24,6 +24,24 @@ describe('ChatMarkdown', () => {
     expect(render(<ChatMarkdown text={'```\nTwo brothers'} />).container.querySelector('pre')?.textContent).toBe('Two brothers');
   });
 
+  it('renders italics, struck text, code, headings, dividers and a list starting past 1', () => {
+    const c = render(<ChatMarkdown text={'## Top teams\n\nNot *that* bad, ~~never~~, see `luck`.\n\n---\n\n4. fourth\n5. fifth\n\nA_Schoell and B_Team stay plain.'} />).container;
+    expect(c.querySelector('p.font-semibold')?.textContent).toBe('Top teams');
+    expect(c.querySelector('em')?.textContent).toBe('that');
+    expect(c.querySelector('s')?.textContent).toBe('never');
+    expect(c.querySelector('code')?.textContent).toBe('luck');
+    expect(c.querySelector('hr')).not.toBeNull();
+    expect(c.querySelector('ol')?.getAttribute('start')).toBe('4');
+    expect(c.textContent).toContain('A_Schoell and B_Team stay plain.');
+    expect(c.textContent).not.toMatch(/[#*~`]/);
+  });
+
+  it('keeps a bullet list with * markers a list, not italics', () => {
+    const c = render(<ChatMarkdown text={'* one\n* two'} />).container;
+    expect(c.querySelectorAll('li')).toHaveLength(2);
+    expect(c.querySelector('em')).toBeNull();
+  });
+
   it('copes with a table still streaming in (its header before its --- row)', () => {
     for (const partial of ['| Team | Pts |', 'Intro\n\n| Team | Pts |\n|--', '| Team |\n|---|\n| Hogs', '|', '||\n|']) {
       const { container } = render(<ChatMarkdown text={partial} />);
