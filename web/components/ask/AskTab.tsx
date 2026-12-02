@@ -79,7 +79,7 @@ const when = (t: number) => {
 };
 
 /** A chat's ⋯ menu: Rename, Delete */
-function ChatMenu({ onRename, onDelete, label }: { onRename: () => void; onDelete: () => void; label: string }) {
+function ChatMenu({ onRename, onDelete, label, className = '' }: { onRename: () => void; onDelete: () => void; label: string; className?: string }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -87,16 +87,31 @@ function ChatMenu({ onRename, onDelete, label }: { onRename: () => void; onDelet
     const close = (e: MouseEvent | KeyboardEvent) => {
       if (e instanceof KeyboardEvent ? e.key === 'Escape' : !ref.current?.contains(e.target as Node)) setOpen(false);
     };
+    // It stays where it opened, so scrolling or resizing closes it
+    const shut = () => setOpen(false);
     document.addEventListener('mousedown', close);
     document.addEventListener('keydown', close);
+    window.addEventListener('scroll', shut, true);
+    window.addEventListener('resize', shut);
     return () => {
       document.removeEventListener('mousedown', close);
       document.removeEventListener('keydown', close);
+      window.removeEventListener('scroll', shut, true);
+      window.removeEventListener('resize', shut);
     };
   }, [open]);
-  const item = 'block w-full px-3 py-2 text-left text-sm hover:bg-[var(--hover)]';
+  const item = 'block w-full px-3 py-2.5 text-left text-sm hover:bg-[var(--hover)] md:py-2';
+  // Placed on the screen (not inside the list, which scrolls and would clip it): below the button,
+  // or above it near the bottom of the screen
+  const [at, setAt] = useState<{ right: number; top?: number; bottom?: number }>({ right: 0 });
+  const toggle = (button: HTMLElement) => {
+    const r = button.getBoundingClientRect();
+    const right = window.innerWidth - r.right;
+    setAt(window.innerHeight - r.bottom < 110 ? { right, bottom: window.innerHeight - r.top + 4 } : { right, top: r.bottom + 4 });
+    setOpen((o) => !o);
+  };
   return (
-    <div ref={ref} className="relative shrink-0">
+    <div ref={ref} className={`relative shrink-0 ${className}`}>
       <button
         type="button"
         aria-label={`Options for ${label}`}
@@ -104,14 +119,14 @@ function ChatMenu({ onRename, onDelete, label }: { onRename: () => void; onDelet
         aria-expanded={open}
         onClick={(e) => {
           e.stopPropagation();
-          setOpen((o) => !o);
+          toggle(e.currentTarget);
         }}
-        className="rounded-md px-2 py-1 text-lg leading-none text-[var(--muted)] hover:bg-[var(--hover)] hover:text-[var(--foreground)]"
+        className="flex h-10 w-10 items-center justify-center rounded-md text-lg leading-none text-[var(--muted)] hover:bg-[var(--hover)] hover:text-[var(--foreground)] md:h-8 md:w-8"
       >
         ⋯
       </button>
       {open && (
-        <div role="menu" className="absolute right-0 top-full z-30 mt-1 w-36 overflow-hidden rounded-md border border-[var(--border)] bg-[var(--solid-elevated)] py-1 shadow-lg">
+        <div role="menu" style={at} className="fixed z-50 w-36 overflow-hidden rounded-md border border-[var(--border)] bg-[var(--solid-elevated)] py-1 shadow-lg">
           <button type="button" role="menuitem" className={`${item} text-[var(--foreground)]`} onClick={(e) => { e.stopPropagation(); setOpen(false); onRename(); }}>
             Rename
           </button>
@@ -151,31 +166,55 @@ function RenameField({ chat, onDone }: { chat: Chat; onDone: () => void }) {
   );
 }
 
+/** New chat: a pencil on a square */
+function NewChatIcon({ className = 'h-4 w-4' }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden>
+      <path d="M12 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-6" />
+      <path d="M17.5 3.5a2.1 2.1 0 0 1 3 3L12 15l-4 1 1-4z" />
+    </svg>
+  );
+}
+
+/** Your chats: a list of lines */
+function ChatsIcon({ className = 'h-5 w-5' }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" className={className} aria-hidden>
+      <path d="M4 6h16M4 12h16M4 18h10" />
+    </svg>
+  );
+}
+
 function ChatList({ chats, current, onOpen, onNew, onDelete }: { chats: Chat[]; current: string | null; onOpen: (id: string) => void; onNew: () => void; onDelete: (id: string) => void }) {
   const [renaming, setRenaming] = useState<string | null>(null);
   return (
     <nav aria-label="Your chats" className="flex flex-col gap-2">
-      <button type="button" onClick={onNew} className="flex items-center justify-center gap-2 rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-700">
-        <span aria-hidden>＋</span> New chat
+      <button type="button" onClick={onNew} className="flex items-center justify-center gap-2 rounded-lg border border-[var(--border)] bg-[var(--solid-elevated)] px-4 py-2.5 text-sm font-semibold text-[var(--foreground)] shadow-sm hover:bg-[var(--hover)]">
+        <NewChatIcon /> New chat
       </button>
       {chats.length > 0 && (
-        // No overflow clipping here: a chat's menu opens over the rows below and past the list's edge
-        <ul className="divide-y divide-[var(--border)] rounded-lg border border-[var(--border)] bg-[var(--surface-elevated)]">
+        <ul className="divide-y divide-[var(--border)] overflow-hidden rounded-lg border border-[var(--border)] bg-[var(--solid-elevated)]">
           {chats.map((c) => (
-            <li key={c.id} className={`flex items-center gap-1 pr-1 first:rounded-t-lg last:rounded-b-lg ${c.id === current ? 'bg-[var(--info-bg)]' : ''}`}>
+            // The open chat: tinted, with a bar down its edge; wider, a chat's ⋯ shows on hover
+            <li key={c.id} className={`group flex items-center gap-1 pr-1 ${c.id === current ? 'bg-[var(--info-bg)] shadow-[inset_3px_0_0_var(--primary)]' : ''}`}>
               {renaming === c.id ? (
                 <div className="flex flex-1 px-2 py-2">
                   <RenameField chat={c} onDone={() => setRenaming(null)} />
                 </div>
               ) : (
                 <button type="button" onClick={() => onOpen(c.id)} aria-current={c.id === current ? 'page' : undefined} className="min-w-0 flex-1 rounded-lg px-3 py-2.5 text-left hover:bg-[var(--hover)]">
-                  <span className="block truncate text-sm font-medium text-[var(--foreground)]">{c.title}</span>
+                  <span className={`block truncate text-sm text-[var(--foreground)] ${c.id === current ? 'font-semibold' : 'font-medium'}`}>{c.title}</span>
                   <span className="block text-xs text-[var(--muted)]">
                     {when(c.updatedAt)} · {Math.ceil(c.messages.length / 2)} {c.messages.length > 2 ? 'questions' : 'question'}
                   </span>
                 </button>
               )}
-              <ChatMenu label={c.title} onRename={() => setRenaming(c.id)} onDelete={() => onDelete(c.id)} />
+              <ChatMenu
+                label={c.title}
+                onRename={() => setRenaming(c.id)}
+                onDelete={() => onDelete(c.id)}
+                className={c.id === current ? '' : 'md:opacity-0 md:focus-within:opacity-100 md:group-hover:opacity-100'}
+              />
             </li>
           ))}
         </ul>
@@ -236,7 +275,7 @@ function CopyButton({ question, answer }: { question: string; answer: string }) 
     setTimeout(() => setCopied(false), 1500);
   };
   return (
-    <button type="button" onClick={copy} className="rounded-md px-2 py-1 text-xs font-medium text-[var(--muted)] hover:bg-[var(--hover)] hover:text-[var(--foreground)]" aria-live="polite">
+    <button type="button" onClick={copy} className="min-h-10 rounded-md px-3 text-xs font-medium text-[var(--muted)] hover:bg-[var(--hover)] hover:text-[var(--foreground)] md:min-h-8 md:px-2" aria-live="polite">
       {copied ? '✓ Copied' : 'Copy'}
     </button>
   );
@@ -280,8 +319,8 @@ function Answer({ m, pending, question, status }: { m: StoredMessage; pending?: 
       {!pending && (queries.length > 0 || (m.content && question)) && (
         <div className="mt-1 flex items-start gap-2">
           {queries.length > 0 && (
-        <details className="mt-1 flex-1 text-xs text-[var(--muted)]">
-          <summary className="cursor-pointer select-none">How I found this</summary>
+        <details className="flex-1 text-xs text-[var(--muted)]">
+          <summary className="flex min-h-10 cursor-pointer select-none items-center rounded-md hover:text-[var(--foreground)] md:min-h-8">How I found this</summary>
           <ol className="mt-1 space-y-2">
             {queries.map((q, k) => (
               <li key={k}>
@@ -393,25 +432,30 @@ function Conversation({ chat, chatCount, onCreated, onChats, onNew, onDelete }: 
   return (
     <div className="flex h-full min-h-0 flex-col">
       {/* On a phone: your chats and a new one either side of the chat's name (wider, the list is beside it) */}
-      <div className="mb-3 flex shrink-0 items-center gap-2 border-b border-[var(--border)] pb-2">
-        <button type="button" onClick={onChats} className="-ml-1 shrink-0 rounded-md px-2 py-1.5 text-sm font-medium text-[var(--foreground)] hover:bg-[var(--hover)] md:hidden" aria-label={`Your chats (${chatCount})`}>
-          <span aria-hidden>☰ </span>Chats{chatCount ? ` (${chatCount})` : ''}
+      <div className={`mb-3 flex shrink-0 items-center gap-1 border-b border-[var(--border)] pb-2 ${chat || pending ? '' : 'md:hidden'}`}>
+        <button type="button" onClick={onChats} className="relative -ml-2 flex h-10 w-10 shrink-0 items-center justify-center rounded-md text-[var(--foreground)] hover:bg-[var(--hover)] md:hidden" aria-label={`Your chats (${chatCount})`}>
+          <ChatsIcon />
+          {chatCount > 0 && (
+            <span className="absolute right-0.5 top-0.5 min-w-[1.125rem] rounded-full bg-[var(--neutral-bg)] px-1 text-center text-[10px] font-semibold leading-[1.125rem] text-[var(--neutral-text)]" aria-hidden>
+              {chatCount}
+            </span>
+          )}
         </button>
         {chat && renaming ? (
           <RenameField chat={chat} onDone={() => setRenaming(false)} />
         ) : (
-          <h2 className={`min-w-0 flex-1 truncate text-base font-semibold text-[var(--foreground)] ${chat ? '' : 'invisible md:visible'}`}>{chat?.title ?? 'New chat'}</h2>
+          <h2 className="min-w-0 flex-1 truncate text-base font-semibold text-[var(--foreground)]">{chat?.title ?? ''}</h2>
         )}
         {chat && !renaming && <ChatMenu label={chat.title} onRename={() => setRenaming(true)} onDelete={() => onDelete(chat.id)} />}
         {(chat || pending) && (
-          <button type="button" onClick={onNew} className="-mr-1 shrink-0 rounded-md px-2 py-1.5 text-sm font-medium text-[var(--foreground)] hover:bg-[var(--hover)] md:hidden" aria-label="New chat">
-            <span aria-hidden>＋ </span>New
+          <button type="button" onClick={onNew} className="-mr-2 flex h-10 w-10 shrink-0 items-center justify-center rounded-md text-[var(--foreground)] hover:bg-[var(--hover)] md:hidden" aria-label="New chat">
+            <NewChatIcon className="h-5 w-5" />
           </button>
         )}
       </div>
 
       {/* Only the messages scroll; the chat's name and the question box stay put */}
-      <div className="-mx-2 flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain px-2" aria-live="polite">
+      <div className="ask-scroll -mx-2 flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain px-2" aria-live="polite">
         {/* A new chat: its suggestions just above the question box */}
         {empty && (
           <div className="mt-auto">
@@ -465,11 +509,11 @@ function Conversation({ chat, chatCount, onCreated, onChats, onNew, onDelete }: 
           aria-label="Your question"
           className="max-h-32 min-h-[2.5rem] flex-1 resize-none rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-base text-[var(--foreground)] placeholder:text-[var(--muted)] sm:text-sm"
         />
-        <button type="submit" disabled={busy || !draft.trim()} className="h-10 shrink-0 rounded-lg bg-blue-600 px-4 text-sm font-semibold text-white disabled:opacity-40">
+        <button type="submit" disabled={busy || !draft.trim()} className="h-10 shrink-0 rounded-lg bg-[var(--primary)] px-4 text-sm font-semibold text-white hover:bg-[var(--primary-hover)] disabled:bg-[var(--neutral-bg)] disabled:text-[var(--muted)]">
           Ask
         </button>
       </form>
-      <p className="mt-1 shrink-0 pb-[env(safe-area-inset-bottom)] text-[10px] text-[var(--muted)]">Answers come from an AI reading the league&apos;s data and can be wrong. Check the searches under each answer.</p>
+      <p className="mt-1.5 shrink-0 text-center text-[11px] text-[var(--muted)]">Ask can be wrong. Check the searches under each answer.</p>
     </div>
   );
 }
@@ -527,16 +571,16 @@ export default function AskTab({ chatId, onChat }: { chatId: string | null; onCh
     if (id === chatId) onChat(null);
   };
   return (
-    <div ref={rootRef} className="relative grid gap-6 md:grid-cols-[17rem_minmax(0,1fr)]" style={height ? { height } : undefined}>
-      <aside className={`${listing ? 'flex' : 'hidden'} min-h-0 flex-col md:flex`}>
+    <div ref={rootRef} className="relative grid gap-6 bg-[var(--background)] md:grid-cols-[17rem_minmax(0,1fr)]" style={height ? { height } : undefined}>
+      <aside className={`${listing ? 'flex' : 'hidden'} min-h-0 min-w-0 flex-col md:flex`}>
         {/* On a phone the list has its own screen: the way back to the chat */}
         <div className="mb-3 flex items-center gap-2 border-b border-[var(--border)] pb-2 md:hidden">
-          <button type="button" onClick={() => window.history.back()} className="-ml-1 rounded-md px-2 py-1.5 text-sm font-medium text-[var(--foreground)] hover:bg-[var(--hover)]" aria-label="Back to the chat">
+          <button type="button" onClick={() => window.history.back()} className="-ml-2 min-h-10 rounded-md px-2 text-sm font-medium text-[var(--foreground)] hover:bg-[var(--hover)]" aria-label="Back to the chat">
             ‹ Back
           </button>
           <h2 className="text-base font-semibold text-[var(--foreground)]">Your chats</h2>
         </div>
-        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-24">
+        <div className="ask-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain">
           <ChatList chats={chats} current={open?.id ?? null} onOpen={(id) => onChat(id)} onNew={startNew} onDelete={remove} />
         </div>
       </aside>
@@ -580,7 +624,7 @@ export function AskButton({ onOpen }: { onOpen: () => void }) {
     <button
       type="button"
       onClick={onOpen}
-      className="fixed bottom-[max(1rem,env(safe-area-inset-bottom))] right-4 z-40 flex items-center gap-1.5 rounded-full bg-blue-600 px-4 py-3 text-sm font-semibold text-white shadow-lg hover:bg-blue-700"
+      className="fixed bottom-[max(1rem,env(safe-area-inset-bottom))] right-4 z-40 flex items-center gap-1.5 rounded-full bg-[var(--primary)] px-4 py-2.5 text-sm font-semibold text-white shadow-lg ring-1 ring-black/10 hover:bg-[var(--primary-hover)]"
       aria-label="Ask about the league"
     >
       <span aria-hidden>💬</span> Ask
@@ -621,7 +665,7 @@ export function AskIntro({ onOpen }: { onOpen: () => void }) {
             dismiss();
             onOpen();
           }}
-          className="mt-2 rounded-md bg-blue-600 px-3 py-1.5 text-sm font-semibold text-white hover:bg-blue-700"
+          className="mt-2 rounded-md bg-[var(--primary)] px-3 py-1.5 text-sm font-semibold text-white hover:bg-[var(--primary-hover)]"
         >
           Try it
         </button>

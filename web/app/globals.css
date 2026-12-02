@@ -43,6 +43,9 @@
   --rank-bottom-text: #f8fafc;
   --trade-a: #2563eb;
   --trade-b: #ea580c;
+  /* Solid buttons (white text): the same blue in both themes */
+  --primary: #2563eb;
+  --primary-hover: #1d4ed8;
   color-scheme: light;
 }
 
@@ -268,6 +271,9 @@ tr.mine > td:first-child, tr.mine > th:first-child {
 @media (prefers-reduced-motion: reduce) {
   .football-tumble, .football-hop, .football-shadow { animation: none; }
 }
+
+/* Ask's scrolling panes: a thin scrollbar, no arrow buttons */
+.ask-scroll { scrollbar-width: thin; scrollbar-color: var(--border) transparent; }
 
 /* Ask, waiting for an answer (components/ask/AskTab.tsx): the words shimmer, each new step slides
    in, each search lands as a dot, a smaller football hops, and a dot pulses while the answer writes */

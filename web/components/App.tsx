@@ -370,13 +370,18 @@ export default function App() {
   };
 
   const navRef = useRef<HTMLElement | null>(null);
+  const tabsScrolled = useRef<string | null>(null);
   useEffect(() => {
     const nav = navRef.current;
     const active = nav?.querySelector<HTMLElement>('[aria-current="page"]');
     if (!nav || !active) return;
-    // Only the tab row scrolls, never the page
-    nav.scrollTo({ left: active.offsetLeft - (nav.clientWidth - active.offsetWidth) / 2, behavior: 'smooth' });
-  }, [activeTab]);
+    // Only the tab row scrolls, never the page: the active tab to the middle
+    const left = nav.scrollLeft + active.getBoundingClientRect().left - nav.getBoundingClientRect().left - (nav.clientWidth - active.offsetWidth) / 2;
+    // Straight there when the page opens; gliding when you switch tabs
+    nav.scrollTo({ left, behavior: tabsScrolled.current === activeTab ? 'auto' : tabsScrolled.current ? 'smooth' : 'auto' });
+    tabsScrolled.current = activeTab;
+    // Again once the tabs first draw, and once Ask joins them
+  }, [activeTab, loading, askEnabled]);
 
   const fromHistory = useRef(false);
   const urlSynced = useRef(false);
@@ -556,12 +561,13 @@ export default function App() {
       <Chalkboard />
       {/* Header */}
       <header className="site-header relative bg-[var(--surface-elevated)] shadow-md border-b border-[var(--border)] md:sticky md:top-0 z-40">
-        <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-4 pb-2">
+        {/* On Ask, phones get a slimmer header (no team picker), so the chat has the room */}
+        <div className={`relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 ${activeTab === 'ask' ? 'pt-2 pb-0 md:pt-4 md:pb-2' : 'pt-4 pb-2'}`}>
           {/* Refresh on the left, theme on the right: the title stays centered between them */}
-          <div className="absolute left-4 top-4 sm:left-6 lg:left-8">
+          <div className={`absolute left-4 sm:left-6 lg:left-8 ${activeTab === 'ask' ? 'top-2 md:top-4' : 'top-4'}`}>
             <RefreshButton onRefresh={refreshAll} />
           </div>
-          <div className="absolute right-4 top-4 sm:right-6 lg:right-8">
+          <div className={`absolute right-4 sm:right-6 lg:right-8 ${activeTab === 'ask' ? 'top-2 md:top-4' : 'top-4'}`}>
             <ThemeToggle />
           </div>
           <div className="px-12 text-center sm:px-0">
@@ -572,15 +578,15 @@ export default function App() {
                   alt=""
                   width={44}
                   height={44}
-                  className="rounded-full"
+                  className={`rounded-full ${activeTab === 'ask' ? 'max-md:h-9 max-md:w-9' : ''}`}
                 />
               )}
-              <h1 className="text-2xl font-bold tracking-tight text-[var(--foreground)] sm:text-3xl">
+              <h1 className={`font-bold tracking-tight text-[var(--foreground)] sm:text-3xl ${activeTab === 'ask' ? 'text-xl' : 'text-2xl'}`}>
                 {leagueData?.league?.name || 'Fantasy Football'}
               </h1>
             </HomeLink>
             {/* On phones one row: the year speaks for itself, so its label is for screen readers only there */}
-            <div className="mt-1 flex items-center justify-center gap-x-2 gap-y-2 text-sm text-[var(--muted)] sm:flex-wrap sm:gap-x-4 sm:text-base">
+            <div className={`mt-1 items-center justify-center gap-x-2 gap-y-2 text-sm text-[var(--muted)] sm:flex-wrap sm:gap-x-4 sm:text-base ${activeTab === 'ask' ? 'hidden md:flex' : 'flex'}`}>
               {/* Ask covers every season: no season to pick there */}
               {activeTab !== 'ask' && (
                 <>
@@ -637,7 +643,7 @@ export default function App() {
             {/* Tabs: pills, centered; a row that scrolls sideways on phones */}
             <nav
               ref={navRef}
-              className="flex overflow-x-auto py-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+              className={`flex overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${activeTab === 'ask' ? 'py-2 md:py-3' : 'py-3'}`}
               aria-label="Tabs"
             >
               <div className="tab-pills mx-auto flex gap-1 rounded-full border border-[var(--border)] bg-[var(--surface)] p-1">
@@ -666,7 +672,7 @@ export default function App() {
       {/* Main Content */}
       <MyTeamContext.Provider value={myTeam}>
       <ManagerLinkContext.Provider value={openManager}>
-      <main className={`relative z-[1] max-w-7xl mx-auto px-2 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6 sm:space-y-8 ${activeTab === 'ask' ? 'pb-0 sm:pb-0' : ''}`}>
+      <main className={`relative z-[1] max-w-7xl mx-auto px-2 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6 sm:space-y-8 ${activeTab === 'ask' ? 'pb-0 sm:pb-0' : askEnabled ? 'pb-20 sm:pb-20' : ''}`}>
         {loading ? (
           <div className="flex flex-col items-center py-24 text-[var(--muted)]">
             <FootballSpinner size="sm" />
