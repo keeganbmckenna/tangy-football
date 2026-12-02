@@ -130,7 +130,12 @@ repo's prompt holds a `[[UNHINGED_TONE]]` marker, and the gatekeeper puts the ow
 place on every request, from `~/.config/llama.cpp/unhinged-prompt.txt` on the PC (`GATE_PROMPT_FILE`),
 so editing that file changes the next answer with no restart or deploy. Without the file it uses a
 plain stand-in. Everything Unhinged-specific in the prompt lives in that file, the lines it won't
-cross included. It runs on a model on the owner's
+cross included.
+An Unhinged answer comes in two steps: searching, with the model's thinking on (for good SQL) and a
+tool it must call each round (a search, or `ready_to_write` once it has what it needs); then
+writing, with thinking off, after a `[[UNHINGED_REMINDER]]` message that the gatekeeper fills from
+`~/.config/llama.cpp/unhinged-reminder.txt` (`GATE_REMINDER_FILE`), so the style is the last thing
+it reads after all the data. Text from searching rounds is held back. It runs on a model on the owner's
 own PC (llama.cpp, `Qwen3.8-27B-abliterated-GGUF` by default), never on OpenRouter.
 
 - **Picking it:** a new chat shows Normal | 🌶️ Unhinged, only while the PC is online. The first time

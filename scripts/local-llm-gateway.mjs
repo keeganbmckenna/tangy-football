@@ -40,17 +40,29 @@ const TONE_MARKER = '[[UNHINGED_TONE]]';
 const toneFile = (process.env.GATE_PROMPT_FILE ?? '~/.config/llama.cpp/unhinged-prompt.txt').replace(/^~/, homedir());
 const FALLBACK_TONE = "- Unhinged mode: the league's adult members chose it. Roast the managers hard, with swearing, using the data as ammunition.\n- The only lines: no slurs, nothing sexual involving minors, no real threats, and nothing true about anyone's life outside the league.";
 
+/**
+ * The style reminder: the site sends [[UNHINGED_REMINDER]] as the last message before an answer is
+ * written (after all the data), and it's swapped for this private file's text, read fresh each time
+ */
+const REMINDER_MARKER = '[[UNHINGED_REMINDER]]';
+const reminderFile = (process.env.GATE_REMINDER_FILE ?? '~/.config/llama.cpp/unhinged-reminder.txt').replace(/^~/, homedir());
+const FALLBACK_REMINDER = 'Now write the answer, in the Unhinged voice from your instructions, built on the results above.';
+
+const readOr = (file, fallback) => {
+  try {
+    return readFileSync(file, 'utf8').trim() || fallback;
+  } catch {
+    return fallback;
+  }
+};
+
 function withTone(messages) {
   if (!Array.isArray(messages)) return messages;
-  let tone;
-  try {
-    tone = readFileSync(toneFile, 'utf8').trim();
-  } catch {
-    tone = FALLBACK_TONE;
-  }
-  const swap = (text) => (typeof text === 'string' ? text.split(TONE_MARKER).join(tone) : text);
+  const tone = readOr(toneFile, FALLBACK_TONE);
+  const reminder = readOr(reminderFile, FALLBACK_REMINDER);
+  const swap = (text) => (typeof text === 'string' ? text.split(TONE_MARKER).join(tone).split(REMINDER_MARKER).join(reminder) : text);
   return messages.map((m) => {
-    if (m?.role !== 'system') return m;
+    if (m?.role !== 'system' && m?.role !== 'user') return m;
     if (typeof m.content === 'string') return { ...m, content: swap(m.content) };
     if (Array.isArray(m.content)) return { ...m, content: m.content.map((p) => (p?.type === 'text' ? { ...p, text: swap(p.text) } : p)) };
     return m;
