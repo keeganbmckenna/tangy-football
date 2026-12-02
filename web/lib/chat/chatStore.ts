@@ -28,6 +28,9 @@ export interface StoredMessage {
   debug?: { id?: string; model?: string; cost?: number | null; ms?: number; at?: number; status?: string };
 }
 
+/** Normal (OpenRouter) or Unhinged (the owner's own model): set when a chat starts, never changed */
+export type ChatMode = 'normal' | 'unhinged';
+
 export interface Chat {
   id: string;
   title: string;
@@ -36,6 +39,8 @@ export interface Chat {
   createdAt: number;
   updatedAt: number;
   messages: StoredMessage[];
+  /** Absent in chats from before the modes: normal */
+  mode?: ChatMode;
 }
 
 const KEY = 'tangy-ask-chats-v1';

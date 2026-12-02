@@ -121,6 +121,79 @@ in the last hour; a new chat you started stays new.
 `deepseek/deepseek-v4.1-flash-1017` by default (`CHAT_MODEL` overrides), chosen after running the
 test set below on ten models: it answered all of them, and was among the cheapest.
 
+## Unhinged mode
+
+A second kind of chat, for the league's adults: the same data and tools, with the filter off on
+tone (savage roasts, swearing, crude adult humor; still only about the league, with a few lines it
+won't cross, set in `TONE_RULES` in `web/lib/chat/prompt.ts`). It runs on a model on the owner's
+own PC (llama.cpp, `Qwen3.8-27B-abliterated-GGUF` by default), never on OpenRouter.
+
+- **Picking it:** a new chat shows Normal | 🌶️ Unhinged, only while the PC is online. The first time
+  on a device it asks for the league's passcode (`/api/ask/unlock`; 10 wrong tries an hour per
+  visitor, then it waits). The device keeps it and sends it with each Unhinged question, where it's
+  checked again.
+- **A chat keeps its mode:** Unhinged chats only ever go to the PC and normal ones only to
+  OpenRouter, so nothing Unhinged reaches OpenRouter. They're marked 🌶️ in the list and the header,
+  and their answers show "local" instead of a cost.
+- **When the PC can't answer:** offline, the switch disappears and an Unhinged chat stays readable
+  with its question box replaced by a note; busy (anything running on the GPU, the owner's own use
+  included), the question goes straight back in the box with a note. The site asks the PC's status
+  at most every 15 seconds per server, and the page every minute.
+- **Only when free:** the gatekeeper turns a question away while any slot of the loaded model is
+  working. A different model that's loaded but idle is swapped out for the Unhinged one (llama.cpp's
+  router loads it on demand, about 8 seconds).
+
+On the test set it scored 52 of 53 (it read one "best ever" question as one season) and 22 of 22
+on the hard set, at about 8 seconds a question.
+
+### The gatekeeper and how it's reached
+
+The site (Vercel) reaches the PC through [Tailscale Funnel](https://tailscale.com/kb/1223/funnel),
+which gives one local port a public HTTPS address without opening the router. What it exposes is
+`scripts/local-llm-gateway.mjs`, never llama-server:
+
+- every request needs the gatekeeper's own key (`LOCAL_LLM_KEY` on Vercel), compared in constant
+  time; without it, 401;
+- only `GET /status` and `POST /v1/chat/completions` get through, for one fixed model with an
+  allowed list of fields and a 2 MB cap; llama-server's other models, web UI, MCP tools and
+  endpoints aren't reachable;
+- it listens on 127.0.0.1 only, and reads llama-server's own key from its file.
+
+Browsers never see the address or the key: they talk to the site, and the site's server calls the
+PC. Anyone can reach the Funnel address (it appears in public certificate logs), but nothing gets
+past it without the key. To shut it off: `tailscale funnel --bg 9932 off`, or stop the gatekeeper.
+
+### Setting it up (on the PC)
+
+```bash
+# 1. A key for the gatekeeper (keep it out of the repo)
+openssl rand -base64 32 | tr -d '/+=\n' > ~/.config/llama.cpp/gate-key
+
+# 2. The gatekeeper, as a user service that starts with the PC
+mkdir -p ~/.config/systemd/user
+cat > ~/.config/systemd/user/tangy-gateway.service <<'UNIT'
+[Unit]
+Description=Tangy Football Ask gatekeeper (Unhinged mode)
+After=network-online.target
+
+[Service]
+Environment=GATE_KEY_FILE=%h/.config/llama.cpp/gate-key
+ExecStart=/usr/bin/node %h/projects/fantasy-football/tangy-football/scripts/local-llm-gateway.mjs
+Restart=on-failure
+
+[Install]
+WantedBy=default.target
+UNIT
+systemctl --user daemon-reload && systemctl --user enable --now tangy-gateway
+
+# 3. Funnel it (Funnel must be allowed for the device in the Tailscale admin console)
+tailscale funnel --bg 9932
+tailscale funnel status   # shows the https://<machine>.<tailnet>.ts.net address
+```
+
+Then on Vercel (Production and Preview), set `LOCAL_LLM_URL` to that address, `LOCAL_LLM_KEY` to
+the contents of `gate-key`, and `UNHINGED_PASSCODE` to the passcode for the league, and redeploy.
+
 ## Configuration
 
 | Variable | What it does |
@@ -130,6 +203,7 @@ test set below on ten models: it answered all of them, and was among the cheapes
 | `CHAT_MODEL`, `CHAT_TITLE_MODEL` | The model for answers, and for chat titles (defaults to the same) |
 | `CHAT_PROVIDERS` | Comma-separated OpenRouter providers to use, in order |
 | `CHAT_VISITOR_DAILY_LIMIT`, `CHAT_SITE_DAILY_LIMIT`, `CHAT_DAILY_BUDGET_USD` | The daily limits |
+| `LOCAL_LLM_URL`, `LOCAL_LLM_KEY`, `UNHINGED_PASSCODE` | Unhinged mode: the gatekeeper's address, its key, and the passcode; without all three the mode doesn't exist |
 | `CHAT_API_URL` | Another endpoint in place of OpenRouter's (for testing) |
 | `ASK_DEBUG` | Logs each model call's finish reason and thinking tokens (always on in development) |
 

@@ -39,7 +39,7 @@ export function chatForDebugging(chat: Chat, ctx: DebugContext): string {
   const out: string[] = [
     `# Ask chat for debugging: ${chat.title}`,
     '',
-    `- Chat ${chat.id}, started ${when(chat.createdAt)}, last ${when(chat.updatedAt)}, title from ${chat.titleFrom}`,
+    `- Chat ${chat.id} (${chat.mode ?? 'normal'} mode), started ${when(chat.createdAt)}, last ${when(chat.updatedAt)}, title from ${chat.titleFrom}`,
     `- Site ${ctx.url} (version ${ctx.version})`,
     `- Your team: ${ctx.myUserId ?? 'not picked'}`,
     `- Device: ${ctx.userAgent} (${ctx.viewport})`,
