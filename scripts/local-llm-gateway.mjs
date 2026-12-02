@@ -63,6 +63,8 @@ const send = (res, code, body) => {
 };
 
 createServer(async (req, res) => {
+  // One line per request, for the journal (journalctl --user -u tangy-gateway): never the key
+  res.on('finish', () => console.log(`${req.method} ${req.url} ${res.statusCode}`));
   if (!authorized(req)) return send(res, 401, { error: 'unauthorized' });
   if (req.method === 'GET' && req.url === '/status') return send(res, 200, await status());
   if (req.method !== 'POST' || req.url !== '/v1/chat/completions') return send(res, 404, { error: 'not found' });
