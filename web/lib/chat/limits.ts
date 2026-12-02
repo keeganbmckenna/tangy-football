@@ -20,6 +20,11 @@ export const LIMITS = {
    * follow-up about the last answer, not for an essay or code (the harness cuts it off: REFUSAL)
    */
   ungroundedChars: 400,
+  /**
+   * The same in a chat whose earlier answers came from queries: a follow-up that reworks the last
+   * answer ("make the poem longer", "now as a table") needs no new query, and runs longer
+   */
+  followUpChars: 3000,
   /** A model call is stopped only once it goes this long with nothing coming (still working: it carries on) */
   idleMs: 30_000,
   /** After this long on one question, the next call must answer with what it has */
