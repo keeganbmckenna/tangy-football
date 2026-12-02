@@ -212,7 +212,7 @@ function ChatList({ chats, current, onOpen, onNew, onDelete }: { chats: Chat[]; 
                 </div>
               ) : (
                 <button type="button" onClick={() => onOpen(c.id)} aria-current={c.id === current ? 'page' : undefined} className="min-w-0 flex-1 rounded-lg px-3 py-2.5 text-left hover:bg-[var(--hover)]">
-                  <span className={`block truncate text-sm text-[var(--foreground)] ${c.id === current ? 'font-semibold' : 'font-medium'}`}>{c.mode === 'unhinged' && <span aria-label="Unhinged">🌶️ </span>}{c.title}</span>
+                  <span className={`line-clamp-2 break-words text-sm leading-snug text-[var(--foreground)] ${c.id === current ? 'font-semibold' : 'font-medium'}`}>{c.mode === 'unhinged' && <span aria-label="Unhinged">🌶️ </span>}{c.title}</span>
                   <span className="block text-xs text-[var(--muted)]">
                     {busyIds.has(c.id) ? <span className="ask-shimmer">Answering…</span> : `${when(c.updatedAt)} · ${c.messages.length ? `${Math.ceil(c.messages.length / 2)} ${c.messages.length > 2 ? 'questions' : 'question'}` : 'not answered'}`}
                   </span>

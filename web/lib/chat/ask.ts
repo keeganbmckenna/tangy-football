@@ -354,7 +354,7 @@ export async function answer(opts: {
  * The prompt for a chat's title. As other chat apps do it (Open WebUI's title task, LibreChat's
  * titleConvo): one short call once the first answer is in, a few words naming what was found.
  */
-export const TITLE_PROMPT = `Write a title for this chat about a fantasy football league, 2 to 6 words, naming its subject and, if there is one, the answer (a team, player or record). Sentence case. No quotes, no ending punctuation, no emoji. Reply with the title only.`;
+export const TITLE_PROMPT = `Write a title for this chat about a fantasy football league: 2 to 4 words, 28 characters at most, naming its subject and, if there is one, the answer (a team, player or record). Sentence case. No quotes, no ending punctuation, no emoji. Reply with the title only.`;
 
 /** A model's title, cleaned: one line, no quotes or "Title:", at most 60 characters (null if unusable) */
 export function cleanTitle(raw: string): string | null {
@@ -365,7 +365,8 @@ export function cleanTitle(raw: string): string | null {
     .replace(/\s+/g, ' ')
     .trim();
   if (!t || t.length < 2) return null;
-  return t.length > 60 ? `${t.slice(0, 57).replace(/\s+\S*$/, '')}…` : t;
+  // Short enough for the chat list (two lines at most), cut at a word
+  return t.length > 36 ? `${t.slice(0, 35).replace(/\s+\S*$/, '')}…` : t;
 }
 
 /** A chat's title from its first question and answer: one small call (its cost counts toward the day's budget) */
@@ -393,12 +394,14 @@ export async function titleFor(opts: {
         // has tokens left for the title; it only uses what it needs
         max_tokens: 300,
         temperature: 0.3,
-        // A title needs no thinking: models that think first could spend the budget on it (and write nothing)
+        // A title needs no thinking: models that think first could spend the budget on it (and write
+        // nothing), or the time (the owner's own model: llama.cpp's switch is chat_template_kwargs)
         reasoning: { enabled: false },
+        ...(opts.url ? { chat_template_kwargs: { enable_thinking: false } } : {}),
         usage: { include: true },
         ...providerRouting(opts.model),
       }),
-      signal: AbortSignal.timeout(15_000),
+      signal: AbortSignal.timeout(opts.url ? 30_000 : 15_000),
     });
     if (!res.ok) return null;
     const body = (await res.json()) as { choices?: Array<{ message?: { content?: string } }>; usage?: { cost?: number } };

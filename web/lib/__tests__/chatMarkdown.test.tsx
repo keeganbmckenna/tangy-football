@@ -10,6 +10,20 @@ describe('ChatMarkdown', () => {
     expect(container.querySelector('td.text-right')?.textContent).toBe('214.3');
   });
 
+  it('keeps a poem\'s lines: line breaks, > quotes and ``` blocks', () => {
+    const plain = render(<ChatMarkdown text={'There once was a man\nwho went 0-14'} />).container;
+    expect(plain.querySelectorAll('p br')).toHaveLength(1);
+    const quote = render(<ChatMarkdown text={'Here:\n\n> Line one,\n> line **two**.'} />).container;
+    expect(quote.querySelector('blockquote')?.querySelectorAll('br')).toHaveLength(1);
+    expect(quote.querySelector('blockquote strong')?.textContent).toBe('two');
+    expect(quote.textContent).not.toContain('>');
+    const fenced = render(<ChatMarkdown text={'```\nTwo brothers,\none went lame.\n```\nAfter.'} />).container;
+    expect(fenced.querySelector('pre')?.textContent).toBe('Two brothers,\none went lame.');
+    expect(fenced.textContent).not.toContain('```');
+    // Still streaming, no closing fence yet
+    expect(render(<ChatMarkdown text={'```\nTwo brothers'} />).container.querySelector('pre')?.textContent).toBe('Two brothers');
+  });
+
   it('copes with a table still streaming in (its header before its --- row)', () => {
     for (const partial of ['| Team | Pts |', 'Intro\n\n| Team | Pts |\n|--', '| Team |\n|---|\n| Hogs', '|', '||\n|']) {
       const { container } = render(<ChatMarkdown text={partial} />);
