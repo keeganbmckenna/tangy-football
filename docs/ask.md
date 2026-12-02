@@ -1,0 +1,147 @@
+# Ask: the league chat
+
+The Ask tab answers questions about the league in plain words: records, rivalries, trades,
+waivers, drafts, the playoff race. A language model (through [OpenRouter](https://openrouter.ai))
+writes SQL against a database of everything the site knows, reads the results, and answers with
+tables and links into the site. It never answers from memory: every fact comes from a query.
+
+## How a question is answered
+
+1. The page sends the question, with the chat so far, to `POST /api/ask` (`web/app/api/ask/route.ts`).
+2. The route checks the request came from the site's own pages and is within the daily limits, then
+   opens the league database (`web/lib/chat/server.ts`).
+3. `answer()` (`web/lib/chat/ask.ts`) calls the model with the system prompt (`web/lib/chat/prompt.ts`:
+   the database schema, how the league works, how to link) and three tools (`web/lib/chat/tools.ts`):
+   - `run_sql`: one read-only SELECT on the database (`web/lib/chat/queryWorker.ts`: a worker
+     thread with a time limit; at most 100 rows and 16,000 characters back);
+   - `team_outlook`: a team's playoff picture as the Playoffs tab shows it;
+   - `read_doc`: a section of the site's docs (the README's Features, [odds-models.md](odds-models.md),
+     [data.md](data.md), [league-settings.md](league-settings.md)), bundled at build time into
+     `web/lib/chat/docs.generated.ts` by `web/scripts/build-chat-docs.mjs`.
+4. The model searches as many times as it needs (within the limits below), then writes its answer,
+   which streams to the page as it's written. The page shows what it's doing meanwhile ("Going over
+   the trades", from the tables its latest search used: `web/lib/chat/activity.ts`).
+5. The route checks every link in the answer against the database (the game, manager and season
+   exist) and only those become clickable. A new chat's first answer also gets a short title from
+   the model.
+
+Events stream back as JSON lines (`AskEvent` in `web/lib/chat/ask.ts`): query, text, reset, status,
+links, title, done (with the cost) and error.
+
+## The data
+
+`web/lib/chat/leagueDb.ts` builds an SQLite database (Node's built-in `node:sqlite`, so Node 24):
+
+| What | Tables |
+|---|---|
+| Every Sleeper season, week by week | `seasons`, `managers`, `teams`, `team_seasons`, `games`, `lineups`, `starters`, `players`, `player_weeks` (every NFL player under the league's scoring) |
+| Moves | `transactions` and their players and picks, `trade_sides` and `trade_players` (the site's trade grades), `waiver_pickups`, `faab_spent` |
+| Drafts | `draft_picks`, `draft_results` |
+| Analyses the site shows | `luck`, `all_play` (views), `team_weeks`, `odds_by_week`, `game_win_odds` (each game's win odds through the week), `odds_accuracy_games`, `odds_accuracy_playoffs`, `league_settings` |
+| Before Sleeper (2014-2021) | `legacy_teams`, `legacy_champions`, `manager_careers` |
+| The season being played (`web/lib/chat/currentSeason.ts`) | `odds_now`, `scenarios_now`, `help_now`, `paths_now`, `seeds_now`, `games_left`, `rooting_now`, `brackets_now`, `strength_now`, `rosters_now`, `players_now` (with FantasyCalc market values, for display only, as on the trade tools), `live_now` |
+
+The finished seasons are built ahead of time: `web/scripts/build-ask-db.ts` runs before every build
+(`npm run build`'s prebuild) and writes `web/.ask/history.db` (git-ignored) from the repo's archive
+(`data/sleeper/`) and the pre-built files in `web/public/data/`. It ships with the route
+(`outputFileTracingIncludes` in `web/next.config.ts`). A fresh server copies it and adds only the
+current season, which it rebuilds every 30 minutes or as soon as a week is scored; the season's
+live tables refresh every minute while a week is being played (every 5 otherwise). Without the
+file, the server builds everything itself on the first question (slower). The league's private
+chat exports are never in it.
+
+## Staying on the league
+
+- The prompt keeps the model to this league and has it refuse anything else.
+- The server enforces it too: an answer that runs past 400 characters with no successful search
+  behind it is cut off and replaced with the refusal, so essays, code or general chat can't get
+  through even if the model goes along.
+- A tool call some models write out as text (instead of calling it) is thrown away, and the model
+  is asked to call it properly.
+
+## Limits and cost
+
+Per question (`LIMITS` in `web/lib/chat/limits.ts`):
+
+| Limit | Value |
+|---|---|
+| Model calls | 20; the last must answer with what it has |
+| Searches per call | 15 |
+| Tokens per call (its thinking counts) | 8,000 |
+| Question length | 2,000 characters |
+| Earlier chat sent with a follow-up | 15,000 characters, oldest dropped first with each answer's searches kept (`web/lib/chat/history.ts`); the chat marks where it starts forgetting |
+| A model call | stopped only after 30 seconds with nothing arriving |
+| The whole question | after 200 seconds the next call must answer; stopped at 280 (the route allows 300) |
+| One query | 10 seconds |
+
+A call that runs out of tokens while thinking, with nothing written, gets one more go with thinking
+off, told to answer from what it found.
+
+Per day (`DAILY`, each set by an environment variable): 200 questions a visitor (by IP), 3,000 for
+the site, and $5 of model spend (OpenRouter reports each call's cost). These are kept in server
+memory, so they hold per server instance and reset when one starts; the OpenRouter key's own
+credit limit is the hard cap.
+
+A typical question costs $0.0001 to $0.001 with the default model. The prompt's unchanging part
+comes first so providers can cache it, and the default model is sent to providers that do
+(`PROVIDERS` in `web/lib/chat/ask.ts`), which made each call about 7 times cheaper.
+
+## Stopping
+
+While an answer comes, the Ask button becomes Stop (Escape too). The page drops the request, the
+server stops calling the model, and the log records it as stopped:
+- stopped before any of the answer is written: the question goes back in the box, and a new chat it
+  started is removed;
+- stopped partway: what was written stays, marked Stopped, with its links as plain text;
+- deleting a chat mid-answer stops its answer.
+
+## Links
+
+Answers link to one game (`/?season=2024&week=5&matchup=3`, opening its lineups and how it swung), a
+manager's page (`/?tab=history&manager=…`), or a tab in a season, scrolled to a section
+(`/?tab=draft&season=2023#draft-results`). `web/lib/chat/links.ts` lists the sections an answer
+can point to (`LINK_SECTIONS`, each a section card's id from its title), reads links, and checks
+them. Links open in place, switching the tab and scrolling to the section.
+
+## Chats
+
+Chats are kept in the browser's local storage (`web/lib/chat/chatStore.ts`, up to 50), on that
+device only: rename, delete (with undo) and copy an answer as plain text for a group chat. The
+address bar keeps the open chat (`?tab=ask&chat=…`, `chat=new`, or `chat=list` for the list on
+phones).
+
+## The model
+
+`deepseek/deepseek-v4.1-flash-1017` by default (`CHAT_MODEL` overrides), chosen after running the
+test set below on ten models: it answered all of them, and was among the cheapest.
+
+## Configuration
+
+| Variable | What it does |
+|---|---|
+| `OPENROUTER_API_KEY` | Required; without it Ask is hidden (`GET /api/ask` reports `enabled: false`) |
+| `CHAT_ENABLED` | `false` switches Ask off |
+| `CHAT_MODEL`, `CHAT_TITLE_MODEL` | The model for answers, and for chat titles (defaults to the same) |
+| `CHAT_PROVIDERS` | Comma-separated OpenRouter providers to use, in order |
+| `CHAT_VISITOR_DAILY_LIMIT`, `CHAT_SITE_DAILY_LIMIT`, `CHAT_DAILY_BUDGET_USD` | The daily limits |
+| `CHAT_API_URL` | Another endpoint in place of OpenRouter's (for testing) |
+| `ASK_DEBUG` | Logs each model call's finish reason and thinking tokens (always on in development) |
+
+Locally they go in `web/.env.local`; on Vercel, in the project's environment variables.
+
+## Testing
+
+`web/scripts/chat-eval.ts` is the test set: questions with the SQL that answers them, checked by
+name or number, including multi-step questions and follow-ups.
+
+```bash
+cd web
+npx tsx scripts/chat-eval.ts --truth                      # the answers only, no model
+npx tsx scripts/chat-eval.ts --model <model> [--hard] [--only 3,7] [--repeat N] [--rpm 18]
+npx tsx scripts/chat-eval.ts --site http://localhost:3000 # the current season, through a running site
+```
+
+Unit tests: `web/lib/__tests__/` (`ask.test.ts`, `leagueDb.test.ts`, `siteTables.test.ts`,
+`links.test.ts`, `chatMarkdown.test.tsx`) and `web/lib/chat/activity.test.ts`.
+The route logs one JSON line per question (outcome, model, time, searches, cost; the question only
+when something failed).

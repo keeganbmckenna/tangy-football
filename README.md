@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/keeganbmckenna/tangy-football/actions/workflows/ci.yml/badge.svg)](https://github.com/keeganbmckenna/tangy-football/actions/workflows/ci.yml)
 
-A Next.js web app for our Sleeper fantasy football league: standings, live scoring, playoff odds, weekly and season analytics, draft grades, trade and waiver tools, and the league's full history. Live at https://tangy-football.vercel.app.
+A Next.js web app for our Sleeper fantasy football league: standings, live scoring, playoff odds, weekly and season analytics, draft grades, trade and waiver tools, the league's full history, and Ask, a chat that answers questions about the league from its data. Live at https://tangy-football.vercel.app.
 
 ## Documentation
 
@@ -10,6 +10,7 @@ A Next.js web app for our Sleeper fantasy football league: standings, live scori
 |---|---|
 | [FEATURES.md](FEATURES.md) | A plain-language tour of every tab |
 | [docs/odds-models.md](docs/odds-models.md) | How the playoff, title, trade and live odds are computed, and the evidence for each |
+| [docs/ask.md](docs/ask.md) | The Ask chat: how it answers, its data, limits, cost and configuration |
 | [docs/data.md](docs/data.md) | Data sources, what's archived in the repo and what isn't |
 | [docs/league-settings.md](docs/league-settings.md) | How the league's structure is read from Sleeper |
 | [docs/roadmap.md](docs/roadmap.md) | Ideas not built yet |
@@ -23,7 +24,7 @@ The season picker in the header switches every tab between seasons. Past Sleeper
 
 ### Overview
 - 📖 **Season in Review** (finished seasons) - One manager at a time: finish, record and points rank, best and worst week, MVP, best pickup, best trade by net points, lineup efficiency, luck and close games, and a sparkline of their playoff odds.
-- 🏆 **Division Standings** - Each division's photo from Sleeper, and record, points, games back (GB) and points back (PB) per division, ranked by wins, then points for.
+- 🏆 **Division Standings** - Each division's photo from Sleeper, and record, points, games back (GB) and points back (PB) per division, ranked by wins, then points for. Marks for a clinched playoff spot 🎟️, division 👑 and first-round bye ⏭️ (made, won and got once the season's over), and ❌ for teams eliminated from the playoffs (`useClinches`, from the playoff odds' exact scenarios).
 - 🎯 **Wild Card Race** - The non-division leaders ranked for the remaining playoff spots, with the cutoff line.
 - 🏈 **Weekly Matchups** - Results for any completed week. Tap one for both lineups slot by slot and the benches at the time, with photos, each player's final points, his box score line in short labels (passing, rushing and receiving for everyone who has any, plus every other stat the league scores: kickers' field goals by distance, defenses' takeaways, return yards and points allowed) and his Sleeper projection from before the games (`/api/matchup-players`). While a week is being played it opens on that week (a red-dot button): the Live tab's matchups and lineups, live. Above the results, a strip of the week's awards (high and low score, blowout, closest game, unluckiest loss, luckiest win, most left on the bench, biggest upset, biggest overachiever).
   - **How it swung** - In every matchup's lineups: its win odds through the week, or both teams' scores (a toggle), replayed from nflverse play-by-play on each NFL game's real clock with the Live tab's model (`web/scripts/build-win-history.ts`, pre-built in `web/public/data/win-history/` for every week since 2022). Lines mark the 8 biggest plays (4+ points to one side's starters or a 10%+ odds swing; a defense's kickoff doesn't count); full screen (the chart's top-right button) shows up to 20, listed below a taller chart. A play credits only starters in its game whom it names. Close plays keep their own lines and share one tap area with their count above; tap for the play (without NFL notation like tacklers and penalties), who it helped and how the odds moved, and step through them with the card's arrows. The week in progress comes from odds saved live to Redis (`web/lib/liveHistory.ts`), saved every 30 seconds with only the players each play names, with called-back scores dropped, until the Tuesday replay.
@@ -41,11 +42,16 @@ During the regular season:
 - **Playoff Odds** - 20,000 simulations of the real remaining schedule, giving playoff, division, bye, title and toilet bowl odds, and how this week's win or loss changes them. Each team's expected score combines its best projected lineup (each player worth half his Sleeper projection and half his points per game this season) and its points per game so far, with weights fitted for each week of the season on thousands of other 12-team leagues, plus a per-team uncertainty held for the whole simulated season. Players who are out are discounted by their chance of being back. Details and evidence: [docs/odds-models.md](docs/odds-models.md).
 - **Toilet Bowl If the Season Ended Now** - The six non-playoff teams in the toilet bowl, where the lower score advances.
 - 📅 **Games Ahead** - A team's chance of winning each remaining game (the single-game model the trade tools use) with its expected wins, or every team's as a grid, easiest remaining schedule first.
-- **What Each Team Needs** - Each team's odds now, with a win and with a loss; clinched and eliminated; in the last three weeks, win-and-in scenarios; and the team's biggest rooting interest this week.
+- **What Each Team Needs** - Each team's odds now, with a win and with a loss; clinched and eliminated; in the last three weeks, the likeliest way in spelled out (the fewest wins that get it in, and only the other results that matter), a way in for every team still alive however unlikely, and points races where a tie would go to points for; and the team's biggest rooting interest this week. While a week is played it follows the games, and a finished game shows what happened. The odds never read 0% while a team has a way in, or 100% before it clinches.
 - 🔮 **What If** - Pick winners of any remaining games and the playoff simulation re-runs in the browser with those results fixed, against the same draws without them.
 - 📈 **Odds Week by Week** - A line per team showing how its chance to make the playoffs, get a bye, win the division, win the league, get a toilet bowl bye or lose the toilet bowl (picked from a dropdown) moved from the draft through each completed week. Each point re-runs the odds model with only what was known then: the drafted rosters, then each week's, records so far and that week's projections (`/api/odds-history/{season}`, `web/lib/oddsHistory.ts`). Completed seasons are pre-built JSON in `web/public/data/odds-history/`.
 
-After the regular season, and for past seasons, the **Playoff Bracket** (with placement games), the **Toilet Bowl** and the **Odds Week by Week** chart for the whole season. Tap a game that's been played for both lineups and benches, as in Overview's matchups.
+During the playoffs:
+- **This week** - The playoff week's games with live scores and win odds, and what each decides.
+- 🏆 **Who Wins It All** - Each team still alive ranked by its title odds, and in the toilet bowl by its odds of finishing last, from 20,000 runs of the games left, with the week being played at its live odds (`web/lib/analyze/playoffRun.ts`).
+- The **Playoff Bracket** and **Toilet Bowl** fill in live as games are played.
+
+Once the final is settled, a **champion banner** tops Overview and the Playoffs tab, with the final's score and who lost the toilet bowl. After the regular season, and for past seasons, the **Playoff Bracket** (with placement games), the **Toilet Bowl** and the **Odds Week by Week** chart for the whole season. Tap a game that's been played for both lineups and benches, as in Overview's matchups.
 
 ### Stats
 - 📈 **Weekly Scores** - Every score, colored by win or loss, with season average, average score and margin in wins and losses, and the league's median winning and losing score each week.
@@ -82,9 +88,13 @@ Every season the league has played. Managers are tracked by their Sleeper accoun
 
 Placement games (3rd place, 5th place and so on) never count, since teams often don't set lineups for them.
 
+### Ask
+A chat about the league ([docs/ask.md](docs/ask.md)): ask anything about its history, records, trades, waivers, drafts or the playoff race, and a language model (DeepSeek through OpenRouter) searches a database of everything the site knows and answers with tables and links to the exact game, manager page or section. It answers only about this league. Chats are saved on the device; rename, delete or copy them. Suggestions fit the time of year. While it works it says what it's looking through; Stop (or Escape) abandons an answer. A 💬 Ask button sits at the bottom right of every other tab. Hidden when `OPENROUTER_API_KEY` isn't set.
+
 ### Across the site
+- 🧭 **Jump bar** - Long tabs have a row of links to their sections, pinned as you scroll, highlighting the section you're reading.
 - 🙋 **You** - Pick your team in the header (saved on this device; ✕ clears it) to highlight it in every table and chart, put its matchup first (with it on the left) in Overview and Live, and preselect it in the trade and waiver tools.
-- 🔗 **Shareable links** - The tab and season are in the address bar (`?tab=history&season=2023`), so refresh, back and shared links land on the same view.
+- 🔗 **Shareable links** - The tab and season are in the address bar (`?tab=history&season=2023`), so refresh, back and shared links land on the same view. Links can also open one game (`?season=2024&week=5&matchup=3`), a manager page (`?tab=history&manager=…`), a section (`#draft-results`) or an Ask chat (`?tab=ask&chat=…`).
 - ↕️ **Sortable tables** - Tap a column header to sort best-first, again to reverse, and a third time (or ↺) for the default order.
 - 💡 **Definitions** - Dotted-underlined terms (GB, PB, Core/wk, luck factor…) explain themselves on hover or tap.
 - 📱 **Phones** - The tab row scrolls sideways, wide tables keep the team column pinned, chart popups open and close with a tap, and the site can be added to the home screen with a football icon.
@@ -100,6 +110,7 @@ Placement games (3rd place, 5th place and so on) never count, since teams often 
 ├── web/                          # Next.js web app
 │   ├── app/
 │   │   ├── api/
+│   │   │   ├── ask/              # The Ask chat: answers a question as a stream (docs/ask.md)
 │   │   │   ├── league/           # League, users, rosters, matchups and brackets for a season
 │   │   │   ├── live/             # Current week's matchups (Live tab); history/ reads the week's saved odds
 │   │   │   ├── season-insights/[season]/ # Lineups, best lineups, projections and waiver moves (Rosters, awards, Season in Review)
@@ -108,18 +119,26 @@ Placement games (3rd place, 5th place and so on) never count, since teams often 
 │   │   │   ├── trades/[season]/  # Graded trade history for a season
 │   │   │   ├── odds-history/[season]/ # Each team's odds as of the draft and after every week
 │   │   │   ├── history/          # Every season's games and postseason results (History tab)
+│   │   │   ├── matchup-players/  # A matchup's players: names, projections and box scores
+│   │   │   ├── refresh/          # The header's refresh button: expires the cached league data
 │   │   │   └── draft/[season]/   # Draft data for the season in progress
+│   │   ├── preview/              # Link-preview images (a matchup, a week, a manager, the league)
 │   │   ├── page.tsx              # Main page and tabs (tab and season kept in the address bar)
 │   │   ├── layout.tsx            # Layout, theme bootstrap and theme-colored browser bar
 │   │   ├── manifest.ts           # Web app manifest (add to home screen)
 │   │   ├── apple-icon.png        # iPhone home-screen icon
 │   │   └── icon.tsx              # Favicon from the league avatar
-│   ├── components/               # Tab sections (standings, charts, brackets, Live, playoff picture, draft, trades)
+│   ├── components/               # Tab sections (standings, charts, brackets, Live, playoff picture, draft, trades; ask/ for the Ask tab)
 │   │   └── ui/                   # Shared pieces (cards, sortable headers, pinned team names, definitions, football spinner, chalkboard, home link and easter egg, lazy chart mounting, theme toggle, error boundary)
 │   ├── hooks/                    # Theme, your team, table sorting, chart hover and taps, team colors, shared fetches (odds, odds history, season insights)
-│   ├── scripts/build-win-history.ts # Replays play-by-play timelines into each matchup's win odds and big plays
+│   ├── scripts/
+│   │   ├── build-win-history.ts  # Replays play-by-play timelines into each matchup's win odds and big plays
+│   │   ├── build-ask-db.ts       # Builds the Ask chat's database of finished seasons (before every build)
+│   │   ├── build-chat-docs.mjs   # Bundles the docs the Ask chat can read (before every build)
+│   │   └── chat-eval.ts          # The Ask chat's test set
 │   ├── lib/
 │   │   ├── analyze/              # Analytics: stats, play-all, brackets, playoff odds, live, draft, trades, trade and waiver finders, history
+│   │   ├── chat/                 # The Ask chat: its database, prompt, tools, limits, links and saved chats
 │   │   ├── __tests__/            # Vitest tests
 │   │   ├── config.ts             # League ID and cache durations
 │   │   ├── sleeper.ts            # Shared Sleeper fetch helpers
@@ -133,7 +152,7 @@ Placement games (3rd place, 5th place and so on) never count, since teams often 
 │   │   ├── data/legacyHistory.ts # Seasons before Sleeper (final standings, top three, first names)
 │   │   ├── leagueSettings.ts     # League structure from Sleeper settings (see docs/league-settings.md)
 │   │   ├── tableSort.ts          # Table sorting
-│   │   ├── urlState.ts           # Tab and season in the address bar
+│   │   ├── urlState.ts           # Tab, season, manager and chat in the address bar
 │   │   ├── constants.ts
 │   │   ├── theme.ts
 │   │   └── types.ts
@@ -143,7 +162,7 @@ Placement games (3rd place, 5th place and so on) never count, since teams often 
 ├── scripts/                      # Data maintenance scripts (see scripts/README.md)
 │   └── backtests/                # Model research: backtests, simulators, model export
 ├── data/sleeper/                 # Archived Sleeper data for completed seasons
-├── docs/                         # Odds models, data, league settings, roadmap, API notes
+├── docs/                         # Odds models, the Ask chat, data, league settings, roadmap, API notes
 ├── .github/workflows/            # CI, prediction log, season archive, live ping, win history
 ├── FEATURES.md                   # Plain-language tour of every tab
 └── pyproject.toml, uv.lock       # Python project (uv)
@@ -152,6 +171,8 @@ Placement games (3rd place, 5th place and so on) never count, since teams often 
 ## Getting Started
 
 ### Web App
+
+Requires Node.js 24 (the Ask chat uses its built-in SQLite).
 
 ```bash
 cd web
@@ -195,6 +216,10 @@ NEXT_PUBLIC_LEAGUE_ID=YOUR_LEAGUE_ID
 
 The week in progress's win odds and big plays are saved to Upstash Redis over its HTTP API. Vercel's Upstash integration sets `KV_REST_API_URL` and `KV_REST_API_TOKEN` on the project; for local runs put them in `web/.env.local` (git-ignored). Without them the app works the same, minus the live chart (`web/lib/liveHistory.ts`).
 
+### Ask (OpenRouter)
+
+The Ask tab needs an [OpenRouter](https://openrouter.ai) key in `OPENROUTER_API_KEY` (Vercel's environment variables; `web/.env.local` locally); without it the tab is hidden. The model, providers and daily limits can be changed the same way: see [docs/ask.md](docs/ask.md#configuration). Set a credit limit on the key in OpenRouter: the app's own daily caps are kept per server instance.
+
 ### Caching
 
 Sleeper data is fetched by the app's server routes and cached. Durations are set in `CACHE_CONFIG` in `web/lib/config.ts`:
@@ -216,6 +241,7 @@ Sleeper data is fetched by the app's server routes and cached. Durations are set
 | The week in progress's saved odds (`/api/live/history`) | Shared through the CDN for 60 seconds |
 | League history (all seasons) | 5 minutes, rebuilt as soon as a new week is scored; completed seasons' Sleeper data 1 day |
 | League avatar favicon | 1 hour |
+| Ask's database | Finished seasons built before each deploy; the current season rebuilt every 30 minutes or as soon as a week is scored, its live tables every minute during games (5 otherwise) |
 
 ## Testing and CI
 
@@ -248,12 +274,13 @@ overwrites injury statuses, so they can't be recovered later).
 
 ## Technologies
 
-- **Next.js 16** (App Router) and **React 19**
+- **Next.js 16** (App Router) and **React 19**, on **Node.js 24**
 - **TypeScript 5**
 - **Tailwind CSS 4**
 - **Recharts 3** for charts
 - **Vitest 4** with Testing Library for tests
 - **Sleeper API** (`api.sleeper.app/v1`) for leagues, users, rosters, matchups, transactions, brackets, drafts and weekly player stats (draft grades and the odds model's player values), plus weekly player projections and the NFL schedule from `api.sleeper.com` for playoff odds and trades. The `api.sleeper.com` endpoints aren't part of Sleeper's documented API.
 - **ESPN's scoreboard** (`site.api.espn.com`) for NFL game clocks in the Live tab's win odds. Also undocumented; without it the odds are hidden.
-- **FantasyCalc** (`api.fantasycalc.com`) for redraft trade values in the trade analyzer. Also undocumented; the analyzer works without it.
+- **FantasyCalc** (`api.fantasycalc.com`) for redraft trade values in the trade analyzer (and shown in Ask's answers). Also undocumented; the analyzer works without it.
+- **OpenRouter** for the Ask chat's model (DeepSeek V4.1 Flash by default), with Node's built-in SQLite (`node:sqlite`) for its database
 - **Python 3.13** with numpy, pandas, pyarrow and requests for the data scripts, and PyTorch for the model research's GPU simulators

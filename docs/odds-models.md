@@ -46,6 +46,10 @@ league's pooled week-to-week spread (at least 15 points). Seeding follows Sleepe
 winners first by record, then wild cards; ties on record go to points for. The playoff bracket
 and toilet bowl are played out in the same simulation.
 
+The simulation can miss a path in that needs a long shot, while the exact scenarios (What Each Team
+Needs, below) find it, so the odds are kept within them: a team that isn't eliminated shows at least
+<0.1%, and one that hasn't clinched at most >99.9% (the same for the division).
+
 **Evidence** (`rank_odds.py --weekly --rules ours`; 4,486 crawled 12-team leagues, every week
 from 3, this league's rules, real schedules, each season predicted by a model fitted on the
 others):
@@ -184,6 +188,14 @@ come from nflverse. During the week, the odds the site computes live are saved i
   realistic), run in the browser
   against the same random draws without the picks.
 - **Games Ahead**: the single-game model's win odds for every remaining game.
+- **Who Wins It All** (`lib/analyze/playoffRun.ts`): during the playoffs, every game still to
+  play run 20,000 times for title and last-place odds: a settled game stands, the week being
+  played counts at its live odds, and later rounds use each team's expected score as above.
+- **What Each Team Needs** (`playoffScenarios`, `likeliestPaths` and `pointsRaces` in
+  `playoffOdds.ts`): once 18 or fewer games remain, every combination of results is enumerated
+  (not simulated) to find who has clinched or been eliminated and each team's likeliest way in:
+  the fewest wins that get it in, the other results it needs, and where it would come down to
+  points for. `withinScenarios` keeps the simulated odds inside what's still possible.
 - **The week being played** (`lib/liveWeek.ts`): once its first NFL game kicks off, its games
   use the Live tab's odds everywhere above and in the trade tools. `simulatePlayoffOdds` takes
   them as `live` (each game's projected finals, margin spread and win chance): a's share of the
