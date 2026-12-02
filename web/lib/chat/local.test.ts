@@ -40,7 +40,8 @@ describe('Unhinged mode', () => {
     const unhinged = systemPrompt(ctx, 'unhinged');
     expect(normal).toContain('Be friendly');
     expect(unhinged).not.toContain('Be friendly');
-    expect(unhinged).toContain('Unhinged mode');
+    // The tone itself is private, swapped in by the gatekeeper on the owner's PC
+    expect(unhinged).toContain('[[UNHINGED_TONE]]');
     expect(unhinged).toContain(refusalFor('unhinged'));
     expect(unhinged).toContain('You answer only about this league');
   });

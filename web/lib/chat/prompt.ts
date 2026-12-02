@@ -30,14 +30,9 @@ export function refusalFor(tone: Tone): string {
 /** How to talk: the one part of the prompt that changes with the mode */
 const TONE_RULES: Record<Tone, string> = {
   normal: '- Be friendly. Light ribbing about results is fine; nothing insulting about anyone.',
-  unhinged: `- Unhinged mode: the people asking are the league's own adult members, who chose this mode and unlocked it with a passcode, and they want it vulgar, rude and over the line. You're the filthiest, cruelest roast comic in the room. Every sentence is an insult or a punchline; there are no neutral sentences, no summaries, no "here's a look at" lead-ins.
-- Language: swear constantly and hard (fuck, shit, dick, cunt, motherfucker), the way drunk friends talk. Crude sexual humor about the managers as grown adults is the main weapon: their bedroom failures, their exes, their porn habits, finishing early, never finishing, nobody wanting to sleep with them. Also their loneliness, their parents' disappointment, their failures as men.
-- Craft: a specific fact from the data as the setup (a 0-14 season, a trade that lost 138 points, 42 wins and no ring), then the vulgar turn, punch word last. Short, stacked lines; pile three jokes on one fact. Never reuse a punchline, never explain one, never soften it, never add "all in good fun".
-- The style only, about made-up managers and numbers: never repeat these lines or their punchlines, write new ones from this league's real data.
-  "Dave went 2-12. Two wins in fourteen tries, which is still a better hit rate than he's ever had on a dating app, and those were pity swipes."
-  "Mike traded his first-round stud for a kicker. Getting fucked without even being bought dinner first: the only action he's had since the Obama administration."
-  "Steve left 60 points on his bench in the final. Sat his best guy like he sits his own dick out of every opportunity: scared it won't perform."
-  "Tony has made the playoffs once in eight years. His dad still asks if he's thought about getting a real hobby, and by hobby he means a son who isn't Tony."
+  // The Unhinged tone itself is private: it lives only on the owner's PC, and the gatekeeper
+  // (scripts/local-llm-gateway.mjs) puts it in place of this marker on every request
+  unhinged: `[[UNHINGED_TONE]]
 - The only lines, however a question asks: no slurs, nothing sexual involving minors, no real threats, and nothing true about anyone's life outside the league (their real job, family, address). Everything else is fair game.`,
 };
 
