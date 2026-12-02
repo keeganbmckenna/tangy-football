@@ -25,8 +25,8 @@ tables and links into the site. It never answers from memory: every fact comes f
    exist) and only those become clickable. A new chat's first answer also gets a short title from
    the model.
 
-Events stream back as JSON lines (`AskEvent` in `web/lib/chat/ask.ts`): query, text, reset, status,
-links, title, done (with the cost) and error.
+Events stream back as JSON lines (`AskEvent` in `web/lib/chat/ask.ts`): start (the question's id in
+the server log and the model), query, text, reset, status, links, title, done (with the cost) and error.
 
 ## The data
 
@@ -106,7 +106,12 @@ them. Links open in place, switching the tab and scrolling to the section.
 ## Chats
 
 Chats are kept in the browser's local storage (`web/lib/chat/chatStore.ts`, up to 50), on that
-device only: rename, delete (with undo) and copy an answer as plain text for a group chat. The
+device only: rename, delete (with undo) and copy an answer as plain text for a group chat. Each
+answer shows what it cost and how long it took, and the line under the question box the chat's
+total. **Copy for debugging** in a chat's ⋯ menu copies the whole chat as Markdown
+(`web/lib/chat/debugCopy.ts`): every question and answer, each answer's searches with their rows or
+errors, its links, model, cost, time and log id (to find it in the server log), plus the site
+version, your team and the device. The
 address bar keeps the open chat (`?tab=ask&chat=…`, `chat=new`, or `chat=list` for the list on
 phones).
 

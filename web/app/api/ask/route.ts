@@ -116,6 +116,9 @@ export async function POST(request: Request) {
       };
       const t0 = Date.now();
       const warm = isWarm();
+      // An id to find this question in the server log (a chat copied for debugging carries it)
+      const id = crypto.randomUUID().slice(0, 8);
+      emit({ type: 'start', id, model });
       let t1 = t0;
       let from: string | null = null;
       try {
@@ -159,6 +162,7 @@ export async function POST(request: Request) {
         console.info(
           JSON.stringify({
             ask: outcome,
+            id,
             model,
             databaseMs: t1 - t0,
             database: warm ? 'warm' : from ? 'prebuilt' : 'built here',

@@ -24,6 +24,8 @@ export interface StoredMessage {
   links?: string[];
   /** Stopped by the asker partway: the answer is what was written by then */
   stopped?: boolean;
+  /** For a chat copied for debugging: the question's id in the server log, the model, cost, time taken, when */
+  debug?: { id?: string; model?: string; cost?: number | null; ms?: number; at?: number; status?: string };
 }
 
 export interface Chat {

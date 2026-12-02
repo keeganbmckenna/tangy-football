@@ -7,6 +7,7 @@ import { useMyTeam } from '@/hooks/useMyTeam';
 import { usePlayoffOdds } from '@/hooks/useOddsData';
 import type { AskEvent } from '@/lib/chat/ask';
 import { activityFor } from '@/lib/chat/activity';
+import { chatForDebugging } from '@/lib/chat/debugCopy';
 import { fitHistory, type HistoryMessage } from '@/lib/chat/history';
 import { LIMITS } from '@/lib/chat/limits';
 import {
@@ -80,7 +81,7 @@ const when = (t: number) => {
 };
 
 /** A chat's ⋯ menu: Rename, Delete */
-function ChatMenu({ onRename, onDelete, label, className = '' }: { onRename: () => void; onDelete: () => void; label: string; className?: string }) {
+function ChatMenu({ onRename, onDelete, onCopyDebug, label, className = '' }: { onRename: () => void; onDelete: () => void; onCopyDebug?: () => void; label: string; className?: string }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -127,10 +128,15 @@ function ChatMenu({ onRename, onDelete, label, className = '' }: { onRename: () 
         ⋯
       </button>
       {open && (
-        <div role="menu" style={at} className="fixed z-50 w-36 overflow-hidden rounded-md border border-[var(--border)] bg-[var(--solid-elevated)] py-1 shadow-lg">
+        <div role="menu" style={at} className="fixed z-50 w-48 overflow-hidden rounded-md border border-[var(--border)] bg-[var(--solid-elevated)] py-1 shadow-lg">
           <button type="button" role="menuitem" className={`${item} text-[var(--foreground)]`} onClick={(e) => { e.stopPropagation(); setOpen(false); onRename(); }}>
             Rename
           </button>
+          {onCopyDebug && (
+            <button type="button" role="menuitem" className={`${item} text-[var(--foreground)]`} onClick={(e) => { e.stopPropagation(); setOpen(false); onCopyDebug(); }}>
+              Copy for debugging
+            </button>
+          )}
           <button type="button" role="menuitem" className={`${item} text-red-500`} onClick={(e) => { e.stopPropagation(); setOpen(false); onDelete(); }}>
             Delete
           </button>
@@ -254,6 +260,25 @@ function Suggestions({ onAsk }: { onAsk: (q: string) => void }) {
   );
 }
 
+/** A dollar cost: fractions of a cent to four places ($0.0004), more to three */
+function formatCost(c: number): string {
+  return `$${c.toFixed(c < 0.01 ? 4 : 3)}`;
+}
+
+/** Text onto the clipboard (older browsers: a hidden text area) */
+async function copyText(text: string) {
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    document.body.appendChild(ta);
+    ta.select();
+    document.execCommand('copy');
+    ta.remove();
+  }
+}
+
 /** Copy a question and its answer, ready to paste into the group chat */
 function CopyButton({ question, answer }: { question: string; answer: string }) {
   const [copied, setCopied] = useState(false);
@@ -261,17 +286,7 @@ function CopyButton({ question, answer }: { question: string; answer: string }) 
     // Plain text for a group chat: links as full addresses, no bold markers
     const plain = answer.replace(/\[([^\]]+)\]\((\/[^)\s]*)\)/g, (_, label, href) => `${label} (${window.location.origin}${href})`).replace(/\*\*([^*]+)\*\*/g, '$1');
     const text = `${question}\n\n${plain}\n\n(From Ask on ${window.location.origin})`;
-    try {
-      await navigator.clipboard.writeText(text);
-    } catch {
-      // Older browsers: a hidden text area
-      const ta = document.createElement('textarea');
-      ta.value = text;
-      document.body.appendChild(ta);
-      ta.select();
-      document.execCommand('copy');
-      ta.remove();
-    }
+    await copyText(text);
     setCopied(true);
     setTimeout(() => setCopied(false), 1500);
   };
@@ -333,7 +348,16 @@ function Answer({ m, pending, question, status }: { m: StoredMessage; pending?: 
           </ol>
         </details>
           )}
-          {m.content && question && <span className="ml-auto shrink-0"><CopyButton question={question} answer={m.content} /></span>}
+          <span className="ml-auto flex shrink-0 items-center gap-1">
+            {/* What this answer cost and how long it took (answers from before this was kept show nothing) */}
+            {m.debug?.cost != null && (
+              <span className="text-xs tabular-nums text-[var(--muted)]" title="What this answer cost to work out, and how long it took">
+                {formatCost(m.debug.cost)}
+                {m.debug.ms != null && ` · ${Math.round(m.debug.ms / 1000)} s`}
+              </span>
+            )}
+            {m.content && question && <CopyButton question={question} answer={m.content} />}
+          </span>
         </div>
       )}
     </div>
@@ -371,6 +395,27 @@ function Conversation({ chat, chatCount, onCreated, onWithdrawn, onChats, onNew,
     };
   }, []);
   const stop = () => stopRef.current?.abort();
+  // The whole chat as text for debugging (the chat's ⋯ menu), with a moment's confirmation
+  const [note, setNote] = useState<string | null>(null);
+  useEffect(() => {
+    if (!note) return;
+    const t = setTimeout(() => setNote(null), 2500);
+    return () => clearTimeout(t);
+  }, [note]);
+  const copyForDebugging = async () => {
+    if (!chat) return;
+    await copyText(
+      chatForDebugging(chat, {
+        url: window.location.href,
+        version: process.env.NEXT_PUBLIC_VERCEL_GIT_COMMIT_SHA?.slice(0, 7) ?? 'local',
+        myUserId: me.userId,
+        userAgent: navigator.userAgent,
+        viewport: `${window.innerWidth}x${window.innerHeight}`,
+        remembersFrom: asHistory(chat.messages).from,
+      })
+    );
+    setNote('Copied the whole chat for debugging');
+  };
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ block: 'end', behavior: 'smooth' });
@@ -395,7 +440,8 @@ function Conversation({ chat, chatCount, onCreated, onWithdrawn, onChats, onNew,
     const control = new AbortController();
     stopRef.current = control;
     inFlight.set(chatId, control);
-    const answer: StoredMessage = { role: 'assistant', content: '', queries: [] };
+    const started = Date.now();
+    const answer: StoredMessage = { role: 'assistant', content: '', queries: [], debug: {} };
     setStatus(null);
     setPending({ question: q, answer });
     const show = (f: (a: StoredMessage) => StoredMessage) => setPending((p) => (p ? { ...p, answer: f(p.answer) } : p));
@@ -436,8 +482,14 @@ function Conversation({ chat, chatCount, onCreated, onWithdrawn, onChats, onNew,
             else if (e.type === 'error') {
               finished = true;
               track((a) => ({ ...a, error: e.message }));
-            } else if (e.type === 'done') finished = true;
-            else if (e.type === 'status') setStatus(e.text);
+            } else if (e.type === 'done') {
+              finished = true;
+              track((a) => ({ ...a, debug: { ...a.debug, cost: e.cost } }));
+            } else if (e.type === 'start') track((a) => ({ ...a, debug: { ...a.debug, id: e.id, model: e.model } }));
+            else if (e.type === 'status') {
+              setStatus(e.text);
+              track((a) => ({ ...a, debug: { ...a.debug, status: e.text } }));
+            }
             else if (e.type === 'links') track((a) => ({ ...a, links: e.ok }));
             else if (e.type === 'title') titleChat(chatId, e.title);
           }
@@ -450,6 +502,7 @@ function Conversation({ chat, chatCount, onCreated, onWithdrawn, onChats, onNew,
     }
     inFlight.delete(chatId);
     if (stopRef.current === control) stopRef.current = null;
+    final = { ...final, debug: { ...final.debug, ms: Date.now() - started, at: started } };
     const stopped = control.signal.aborted;
     if (stopped && !final.content.trim()) {
       // Stopped before a word of the answer: the question is taken back, into the box to change or
@@ -473,6 +526,9 @@ function Conversation({ chat, chatCount, onCreated, onWithdrawn, onChats, onNew,
 
   const messages = chat?.messages ?? [];
   const empty = !messages.length && !pending;
+  // The chat's cost so far, from the answers that kept theirs
+  const costs = messages.map((m) => m.debug?.cost).filter((c): c is number => typeof c === 'number');
+  const chatCost = costs.length ? costs.reduce((a, b) => a + b, 0) : null;
   // Messages before this one aren't sent with the next question any more
   const remembersFrom = asHistory(messages).from;
   return (
@@ -492,7 +548,7 @@ function Conversation({ chat, chatCount, onCreated, onWithdrawn, onChats, onNew,
         ) : (
           <h2 className="min-w-0 flex-1 truncate text-base font-semibold text-[var(--foreground)]">{chat?.title ?? ''}</h2>
         )}
-        {chat && !renaming && <ChatMenu label={chat.title} onRename={() => setRenaming(true)} onDelete={() => onDelete(chat.id)} />}
+        {chat && !renaming && <ChatMenu label={chat.title} onRename={() => setRenaming(true)} onDelete={() => onDelete(chat.id)} onCopyDebug={copyForDebugging} />}
         {(chat || pending) && (
           <button type="button" onClick={onNew} className="-mr-2 flex h-10 w-10 shrink-0 items-center justify-center rounded-md text-[var(--foreground)] hover:bg-[var(--hover)] md:hidden" aria-label="New chat">
             <NewChatIcon className="h-5 w-5" />
@@ -566,7 +622,15 @@ function Conversation({ chat, chatCount, onCreated, onWithdrawn, onChats, onNew,
           </button>
         )}
       </form>
-      <p className="mt-1.5 shrink-0 text-center text-[11px] text-[var(--muted)]">Ask can be wrong. Check the searches under each answer.</p>
+      <p className="mt-1.5 shrink-0 text-center text-[11px] text-[var(--muted)]">
+        Ask can be wrong. Check the searches under each answer.
+        {chatCost !== null && <span className="tabular-nums"> · This chat: {formatCost(chatCost)}</span>}
+      </p>
+      {note && (
+        <div role="status" className="fixed bottom-[calc(5.5rem+env(safe-area-inset-bottom))] left-1/2 z-40 -translate-x-1/2 rounded-full bg-[var(--foreground)] px-4 py-2 text-sm text-[var(--background)] shadow-lg">
+          ✓ {note}
+        </div>
+      )}
     </div>
   );
 }
