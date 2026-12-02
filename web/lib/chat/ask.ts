@@ -45,6 +45,8 @@ export interface ChatMessage {
 
 /** What the browser hears as the answer is worked out (one JSON object per line) */
 export type AskEvent =
+  /** First: this question's id in the server log, and the model answering */
+  | { type: 'start'; id: string; model: string }
   | { type: 'query'; sql: string; rows: number; error?: string }
   | { type: 'text'; delta: string }
   /** Throw away the text so far (an answer the harness stopped: REFUSAL follows) */

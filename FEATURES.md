@@ -130,7 +130,8 @@ A chat about the league. Ask anything about its history, records, rivalries, tra
 - **Only this league:** it won't chat about anything else, write essays or code.
 - **Follow-ups:** ask on from an answer ("I meant all time"). In a long chat it says where it stops remembering.
 - **While it works:** a tumbling football and what it's doing ("Going over the trades"), a dot for each search. **Stop** (or Escape) abandons an answer: stopped before it starts writing, your question goes back in the box; stopped partway, what it wrote stays, marked Stopped.
-- **How I found this** under an answer shows its searches; **Copy** copies the question and answer as plain text for the group chat.
+- **How I found this** under an answer shows its searches; **Copy** copies the question and answer as plain text for the group chat. Each answer shows what it cost and how long it took, and the line under the question box the chat's total.
+- **Copy for debugging** (a chat's ⋯ menu) copies the whole chat with every search, cost and timing, to send when something goes wrong.
 - **Your chats** are saved on your device, named by the AI: rename or delete them (with undo). On a phone Ask opens on a new chat, ready to type, with your chats behind the ☰ button; wider, they're listed beside the chat.
 - **Suggestions** for a new chat fit the time of year (the regular season, the playoff race, the playoffs, the offseason), with questions about your team once you've picked it.
 - A 💬 **Ask** button at the bottom right of every other tab opens a new chat.
