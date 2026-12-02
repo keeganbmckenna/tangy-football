@@ -129,7 +129,8 @@ won't cross, set in `TONE_RULES` in `web/lib/chat/prompt.ts`). The tone itself i
 repo's prompt holds a `[[UNHINGED_TONE]]` marker, and the gatekeeper puts the owner's own text in its
 place on every request, from `~/.config/llama.cpp/unhinged-prompt.txt` on the PC (`GATE_PROMPT_FILE`),
 so editing that file changes the next answer with no restart or deploy. Without the file it uses a
-plain stand-in. It runs on a model on the owner's
+plain stand-in. Everything Unhinged-specific in the prompt lives in that file, the lines it won't
+cross included. It runs on a model on the owner's
 own PC (llama.cpp, `Qwen3.8-27B-abliterated-GGUF` by default), never on OpenRouter.
 
 - **Picking it:** a new chat shows Normal | 🌶️ Unhinged, only while the PC is online. The first time

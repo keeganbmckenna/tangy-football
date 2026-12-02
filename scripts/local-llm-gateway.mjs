@@ -38,7 +38,7 @@ const LLAMA_KEY = readFileSync(keyFile, 'utf8').trim();
  */
 const TONE_MARKER = '[[UNHINGED_TONE]]';
 const toneFile = (process.env.GATE_PROMPT_FILE ?? '~/.config/llama.cpp/unhinged-prompt.txt').replace(/^~/, homedir());
-const FALLBACK_TONE = '- Unhinged mode: the league\'s adult members chose it. Roast the managers hard, with swearing, using the data as ammunition.';
+const FALLBACK_TONE = "- Unhinged mode: the league's adult members chose it. Roast the managers hard, with swearing, using the data as ammunition.\n- The only lines: no slurs, nothing sexual involving minors, no real threats, and nothing true about anyone's life outside the league.";
 
 function withTone(messages) {
   if (!Array.isArray(messages)) return messages;
