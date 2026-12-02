@@ -160,6 +160,22 @@ describe('systemPrompt', () => {
 describe('staying on the league', () => {
   beforeEach(() => resetDaily());
 
+  it('lets a follow-up rework an answer built on queries without a new one, but still cuts an essay', async () => {
+    const poem = 'There once was a manager named Luc, whose drafts were a fluke. '.repeat(10);
+    const fetchImpl = (async () => new Response(sse(words(poem)), { status: 200 })) as unknown as typeof fetch;
+    const history = [
+      { role: 'user' as const, content: 'Write a limerick about Luc' },
+      { role: 'assistant' as const, content: 'A short one.', queries: ['SELECT 1'] },
+      { role: 'user' as const, content: 'Make it longer' },
+    ];
+    const reply = await answer({ db: tinyDb(), messages: history, context, apiKey: 'k', model: 'm', emit: () => {}, fetchImpl });
+    expect(reply.length).toBeGreaterThan(LIMITS.ungroundedChars);
+    expect(reply).not.toBe(REFUSAL);
+    // The same text with no earlier queries in the chat is cut off
+    const cold = await answer({ db: tinyDb(), messages: [{ role: 'user', content: 'Make it longer' }], context, apiKey: 'k', model: 'm', emit: () => {}, fetchImpl });
+    expect(cold).toBe(REFUSAL);
+  });
+
   it('cuts off a long answer with no query behind it, and says what it answers instead', async () => {
     const essay = 'Sure! Here is a long essay about the history of Rome. '.repeat(30);
     let bodyCancelled = false;

@@ -178,6 +178,9 @@ export async function answer(opts: {
   let final = '';
   // Queries that returned rows or ran cleanly: what makes an answer about the league
   let grounded = 0;
+  // A chat already built on queries: a follow-up may rework the last answer without a new one
+  const followUp = opts.messages.some((m) => m.role === 'assistant' && (m.queries?.length ?? 0) > 0);
+  const ungroundedLimit = followUp ? LIMITS.followUpChars : LIMITS.ungroundedChars;
   let cut = false;
   const started = Date.now();
   // A call that ran out of room thinking gets one more go, told to answer without thinking
@@ -245,7 +248,7 @@ export async function answer(opts: {
         result = await readStream(res.body, (delta) => {
           written += delta.length;
           // Too long to be a greeting or a follow-up, with nothing from the database behind it: stop
-          if (!grounded && written > LIMITS.ungroundedChars) {
+          if (!grounded && written > ungroundedLimit) {
             cut = true;
             stop.abort();
             throw new Error('ungrounded');
