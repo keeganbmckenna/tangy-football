@@ -22,7 +22,7 @@ function inline(text: string, links?: string[]): ReactNode {
             e.preventDefault();
             navigateTo(href);
           }}
-          className="font-medium text-blue-500 underline underline-offset-2 hover:text-blue-400"
+          className="font-medium text-[var(--info-text)] underline decoration-1 underline-offset-2 hover:decoration-2"
         >
           {label}
         </a>
