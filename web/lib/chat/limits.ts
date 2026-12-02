@@ -33,12 +33,33 @@ export const LIMITS = {
   totalMs: 280_000,
 };
 
+/**
+ * Unhinged chats run on the owner's own GPU (free, a big context), so their limits are far looser:
+ * longer questions and answers, more searching, more of the chat remembered, and no cut-off for an
+ * answer with no query behind it (the prompt still keeps it to the league). Time stays bounded by
+ * the route's 300 s.
+ */
+export const UNHINGED_LIMITS: typeof LIMITS = {
+  ...LIMITS,
+  questionChars: 10_000,
+  rounds: 30,
+  maxTokens: 16_000,
+  ungroundedChars: 50_000,
+  followUpChars: 50_000,
+};
+
+export function limitsFor(tone: 'normal' | 'unhinged' = 'normal'): typeof LIMITS {
+  return tone === 'unhinged' ? UNHINGED_LIMITS : LIMITS;
+}
+
 /** Per day, unless set in the environment */
 export const DAILY = {
   perVisitor: Number(process.env.CHAT_VISITOR_DAILY_LIMIT ?? 200),
   site: Number(process.env.CHAT_SITE_DAILY_LIMIT ?? 3000),
   /** Dollars the site may spend a day (OpenRouter reports each call's cost): a runaway stop, well inside a $20 month */
   budget: Number(process.env.CHAT_DAILY_BUDGET_USD ?? 5),
+  /** Unhinged questions a visitor may ask a day: free, so far more, and outside the site's caps */
+  unhingedPerVisitor: Number(process.env.CHAT_UNHINGED_DAILY_LIMIT ?? 1000),
 };
 
 // ---------------------------------------------------------------------------
@@ -47,16 +68,24 @@ export const DAILY = {
 interface Day {
   date: string;
   visitors: Map<string, number>;
+  unhinged: Map<string, number>;
   questions: number;
   spent: number;
 }
-let day: Day = { date: '', visitors: new Map(), questions: 0, spent: 0 };
+let day: Day = { date: '', visitors: new Map(), unhinged: new Map(), questions: 0, spent: 0 };
 const today = () => new Date().toISOString().slice(0, 10);
-const current = (): Day => (day.date === today() ? day : (day = { date: today(), visitors: new Map(), questions: 0, spent: 0 }));
+const current = (): Day => (day.date === today() ? day : (day = { date: today(), visitors: new Map(), unhinged: new Map(), questions: 0, spent: 0 }));
 
 /** Take one question from today's allowance, or say why not */
-export function admit(visitor: string): string | null {
+export function admit(visitor: string, tone: 'normal' | 'unhinged' = 'normal'): string | null {
   const d = current();
+  // Unhinged: free, so only its own (high) per-visitor cap; the site's questions and dollars aren't touched
+  if (tone === 'unhinged') {
+    const u = d.unhinged.get(visitor) ?? 0;
+    if (u >= DAILY.unhingedPerVisitor) return `That's ${DAILY.unhingedPerVisitor} unhinged questions today. Back tomorrow.`;
+    d.unhinged.set(visitor, u + 1);
+    return null;
+  }
   if (d.spent >= DAILY.budget) return "The Ask bot has used today's budget. It's back tomorrow.";
   if (d.questions >= DAILY.site) return "The Ask bot has answered all it can today. It's back tomorrow.";
   const n = d.visitors.get(visitor) ?? 0;
@@ -72,5 +101,5 @@ export function recordSpend(cost: number) {
 
 /** For tests */
 export function resetDaily() {
-  day = { date: '', visitors: new Map(), questions: 0, spent: 0 };
+  day = { date: '', visitors: new Map(), unhinged: new Map(), questions: 0, spent: 0 };
 }

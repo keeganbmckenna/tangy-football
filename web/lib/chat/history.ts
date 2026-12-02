@@ -24,25 +24,32 @@ export const HISTORY = {
   queryChars: 600,
 };
 
+/** Unhinged chats (the owner's model, about 200,000 tokens of room): far more of the chat goes along */
+export const UNHINGED_HISTORY: typeof HISTORY = { ...HISTORY, budget: 60_000, messageChars: 8_000 };
+
+export function historyFor(tone: 'normal' | 'unhinged' = 'normal'): typeof HISTORY {
+  return tone === 'unhinged' ? UNHINGED_HISTORY : HISTORY;
+}
+
 const sizeOf = (m: HistoryMessage) => m.content.length + (m.queries ?? []).reduce((t, q) => t + q.length, 0);
 
 /** One earlier message trimmed to the limits */
-function trim(m: HistoryMessage): HistoryMessage {
-  const queries = (m.queries ?? []).filter((q) => typeof q === 'string' && q.trim()).slice(-HISTORY.queries).map((q) => q.trim().slice(0, HISTORY.queryChars));
-  return { role: m.role, content: m.content.trim().slice(0, HISTORY.messageChars), ...(m.role === 'assistant' && queries.length ? { queries } : {}) };
+function trim(m: HistoryMessage, limits: typeof HISTORY): HistoryMessage {
+  const queries = (m.queries ?? []).filter((q) => typeof q === 'string' && q.trim()).slice(-limits.queries).map((q) => q.trim().slice(0, limits.queryChars));
+  return { role: m.role, content: m.content.trim().slice(0, limits.messageChars), ...(m.role === 'assistant' && queries.length ? { queries } : {}) };
 }
 
 /**
  * The earlier messages that fit, newest kept first (oldest dropped), and how many were left out.
  * A question is never sent without the answer that followed it, nor an answer without its question.
  */
-export function fitHistory(earlier: HistoryMessage[]): { kept: HistoryMessage[]; dropped: number } {
-  const msgs = earlier.map(trim).filter((m) => m.content || m.queries?.length);
+export function fitHistory(earlier: HistoryMessage[], limits: typeof HISTORY = HISTORY): { kept: HistoryMessage[]; dropped: number } {
+  const msgs = earlier.map((m) => trim(m, limits)).filter((m) => m.content || m.queries?.length);
   let used = 0;
   let start = msgs.length;
   while (start > 0) {
     const next = sizeOf(msgs[start - 1]);
-    if (used + next > HISTORY.budget) break;
+    if (used + next > limits.budget) break;
     used += next;
     start--;
   }

@@ -8,8 +8,8 @@ import { usePlayoffOdds } from '@/hooks/useOddsData';
 import type { AskEvent } from '@/lib/chat/ask';
 import { activityFor } from '@/lib/chat/activity';
 import { chatForDebugging } from '@/lib/chat/debugCopy';
-import { fitHistory, type HistoryMessage } from '@/lib/chat/history';
-import { LIMITS } from '@/lib/chat/limits';
+import { fitHistory, historyFor, type HistoryMessage } from '@/lib/chat/history';
+import { limitsFor } from '@/lib/chat/limits';
 import {
   deleteChat,
   getChat,
@@ -59,7 +59,7 @@ function usePhase(): Phase {
 }
 
 /** A chat's messages as they go to the model: answers with their queries (failed ones and errors left out) */
-function asHistory(messages: StoredMessage[]): { history: HistoryMessage[]; from: number } {
+function asHistory(messages: StoredMessage[], tone: ChatMode = 'normal'): { history: HistoryMessage[]; from: number } {
   const eligible = messages.map((m, i) => ({ m, i })).filter(({ m }) => !m.error && m.content);
   const history = eligible.map(({ m }) => ({
     role: m.role,
@@ -67,7 +67,7 @@ function asHistory(messages: StoredMessage[]): { history: HistoryMessage[]; from
     ...(m.role === 'assistant' ? { queries: (m.queries ?? []).filter((q) => !q.error).map((q) => q.sql) } : {}),
   }));
   // Where what the model still sees begins, in the chat's own messages
-  const { kept } = fitHistory(history);
+  const { kept } = fitHistory(history, historyFor(tone));
   const first = eligible[eligible.length - kept.length];
   return { history, from: kept.length ? first.i : messages.length };
 }
@@ -601,7 +601,7 @@ function Conversation({ chat, chatCount, pcOnline, onCreated, onWithdrawn, onCha
         myUserId: me.userId,
         userAgent: navigator.userAgent,
         viewport: `${window.innerWidth}x${window.innerHeight}`,
-        remembersFrom: asHistory(chat.messages).from,
+        remembersFrom: asHistory(chat.messages, chat.mode).from,
       })
     );
     setNote({ text: 'Copied the whole chat for debugging', ok: true });
@@ -616,7 +616,7 @@ function Conversation({ chat, chatCount, pcOnline, onCreated, onWithdrawn, onCha
     if (!q || busy) return;
     setDraft('');
     // Only what the model will see (the server keeps to the same budget whatever it's sent)
-    const history = fitHistory(asHistory(chat?.messages ?? []).history).kept;
+    const history = fitHistory(asHistory(chat?.messages ?? [], mode).history, historyFor(mode)).kept;
     // A new chat is saved with its first question, named after it until the model's title comes
     let id = chat?.id;
     const startsChat = !id;
@@ -730,7 +730,7 @@ function Conversation({ chat, chatCount, pcOnline, onCreated, onWithdrawn, onCha
   const costs = messages.map((m) => m.debug?.cost).filter((c): c is number => typeof c === 'number');
   const chatCost = costs.length ? costs.reduce((a, b) => a + b, 0) : null;
   // Messages before this one aren't sent with the next question any more
-  const remembersFrom = asHistory(messages).from;
+  const remembersFrom = asHistory(messages, mode).from;
   return (
     <div className="flex h-full min-h-0 flex-col">
       {/* On a phone: your chats and a new one either side of the chat's name (wider, the list is beside it) */}
@@ -813,7 +813,7 @@ function Conversation({ chat, chatCount, pcOnline, onCreated, onWithdrawn, onCha
         <textarea
           ref={inputRef}
           value={draft}
-          onChange={(e) => setDraft(e.target.value.slice(0, LIMITS.questionChars))}
+          onChange={(e) => setDraft(e.target.value.slice(0, limitsFor(mode).questionChars))}
           onKeyDown={(e) => {
             if (e.key === 'Enter' && !e.shiftKey) {
               e.preventDefault();

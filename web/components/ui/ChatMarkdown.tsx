@@ -32,7 +32,8 @@ function inline(text: string, links?: string[]): ReactNode {
         </a>
       );
     }
-    return <Fragment key={i}>{p}</Fragment>;
+    // Markdown escapes (\[Intro\], \*) show as the plain character
+    return <Fragment key={i}>{p.replace(/\\([\\`*_{}[\]()#+\-.!>~|])/g, '$1')}</Fragment>;
   });
 }
 

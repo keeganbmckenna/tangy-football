@@ -2,6 +2,9 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { localConfigured, passcodeLocked, passcodeMissed, passcodeOk } from './local';
 import { refusalFor, systemPrompt, type PromptContext } from './prompt';
+import { admit, cleanMessages, DAILY, LIMITS, resetDaily } from './ask';
+import { UNHINGED_LIMITS } from './limits';
+import { HISTORY, UNHINGED_HISTORY } from './history';
 
 const ctx: PromptContext = { season: '2026', lastScoredWeek: 12, managers: [], myRosterId: null };
 
@@ -40,5 +43,17 @@ describe('Unhinged mode', () => {
     expect(unhinged).toContain('Unhinged mode');
     expect(unhinged).toContain(refusalFor('unhinged'));
     expect(unhinged).toContain('You answer only about this league');
+  });
+
+  it('has far looser limits: longer questions, more remembered, outside the site\'s daily caps', () => {
+    const long = 'x'.repeat(LIMITS.questionChars + 1);
+    expect(cleanMessages([{ role: 'user', content: long }])).toBeNull();
+    expect(cleanMessages([{ role: 'user', content: long }], 'unhinged')).not.toBeNull();
+    expect(UNHINGED_LIMITS.maxTokens).toBeGreaterThan(LIMITS.maxTokens);
+    expect(UNHINGED_HISTORY.budget).toBeGreaterThan(HISTORY.budget);
+    resetDaily();
+    for (let i = 0; i < DAILY.perVisitor + 5; i++) expect(admit('fan', 'unhinged')).toBeNull();
+    // Normal questions still have their own count, untouched by the unhinged ones
+    expect(admit('fan')).toBeNull();
   });
 });
