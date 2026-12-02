@@ -131,7 +131,8 @@ odds_by_week(season TEXT, week INT, roster_id INT, playoffs REAL, bye REAL, cham
 -- Views for common questions:
 -- team_seasons: teams joined with managers (username, first_name) plus point differential.
 -- starters: lineups where started = 1, with the player's name.
--- manager_careers: each manager's Sleeper totals (seasons, wins, losses, ties, points_for, titles, playoff_appearances).
+-- manager_careers: each manager's Sleeper totals only, 2022 on (seasons, wins, losses, ties, points_for, titles, playoff_appearances). Not all-time: for titles ever, use championships.
+-- championships: one row per title, every season 2014 on (season, manager_id, username, first_name, era 'sleeper' or 'before sleeper'); a champion from before Sleeper is matched by username, manager_id NULL when they never joined Sleeper. "How many titles" or "ever won" means count these.
 -- all_play: each team's regular-season week against every other team's score that week (wins, losses, ties).
 -- luck: each team's regular season as the site's Luck card judges it: real wins (ties half) minus expected wins (its all-play win rate times games played); luck > 0 = lucky. Also its record in close games (decided by under 10 points).
 `.trim();
@@ -184,6 +185,13 @@ CREATE VIEW manager_careers AS
   SELECT m.manager_id, m.username, m.first_name, COUNT(*) AS seasons, SUM(t.wins) AS wins, SUM(t.losses) AS losses, SUM(t.ties) AS ties,
     ROUND(SUM(t.points_for), 2) AS points_for, SUM(t.playoff_finish = 1) AS titles, SUM(t.made_playoffs) AS playoff_appearances
   FROM teams t JOIN managers m ON m.manager_id = t.manager_id GROUP BY m.manager_id;
+CREATE VIEW championships AS
+  SELECT s.season, m.manager_id, m.username, m.first_name, 'sleeper' AS era
+    FROM seasons s JOIN managers m ON m.manager_id = s.champion_manager_id
+  UNION ALL
+  SELECT c.season, m.manager_id, c.champion AS username, COALESCE(m.first_name, c.champion) AS first_name, 'before sleeper' AS era
+    FROM legacy_champions c LEFT JOIN managers m ON m.username = c.champion
+    WHERE c.champion IS NOT NULL;
 `;
 
 /** Points under a season's scoring: each stat times its setting (Sleeper's own sums, checked against its lineups) */

@@ -640,66 +640,115 @@ function Conversation({ chat, chatCount, pcOnline, onCreated, onWithdrawn, onCha
       final = f(final);
       show(() => final);
     };
-    try {
-      const res = await fetch('/api/ask', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ messages: [...history, { role: 'user', content: q }], myUserId: me.userId, ...(unhinged ? { mode: 'unhinged', passcode: pass } : {}) }),
-        signal: control.signal,
-      });
-      if (!res.ok || !res.body) {
-        const body = (await res.json().catch(() => null)) as { error?: string; code?: string } | null;
-        // The PC busy or off, or the passcode no longer right: nothing was asked, so the question
-        // goes back in the box (as a Stop before any answer does)
-        if (body?.code === 'busy' || body?.code === 'offline' || body?.code === 'passcode') {
-          if (body.code === 'passcode') {
-            writePass(null);
-            setPass(null);
-          }
-          setNote({ text: body.error ?? 'The unhinged bot is offline right now.', ok: false });
-          withdrawn = true;
-          control.abort();
-        } else track((a) => ({ ...a, error: body?.error ?? 'Something went wrong.' }));
-      } else {
-        let finished = false;
-        const reader = res.body.getReader();
-        const decoder = new TextDecoder();
-        let buffer = '';
-        for (;;) {
-          const { value, done } = await reader.read();
-          if (done) break;
-          buffer += decoder.decode(value, { stream: true });
-          let nl;
-          while ((nl = buffer.indexOf('\n')) >= 0) {
-            const line = buffer.slice(0, nl);
-            buffer = buffer.slice(nl + 1);
-            if (!line.trim()) continue;
-            const e = JSON.parse(line) as AskEvent;
-            if (e.type === 'text') track((a) => ({ ...a, content: a.content + e.delta }));
-            // Text before a query was the model thinking aloud; a reset is the harness stopping an answer
-            else if (e.type === 'query') track((a) => ({ ...a, content: '', queries: [...(a.queries ?? []), { sql: e.sql, rows: e.rows, error: e.error } as StoredQuery] }));
-            else if (e.type === 'reset') track((a) => ({ ...a, content: '' }));
-            else if (e.type === 'error') {
-              finished = true;
-              track((a) => ({ ...a, error: e.message }));
-            } else if (e.type === 'done') {
-              finished = true;
-              track((a) => ({ ...a, debug: { ...a.debug, cost: e.cost } }));
-            } else if (e.type === 'start') track((a) => ({ ...a, debug: { ...a.debug, id: e.id, model: e.model } }));
-            else if (e.type === 'status') {
-              setAnswering(chatId, (p) => ({ ...p, status: e.text }));
-              track((a) => ({ ...a, debug: { ...a.debug, status: e.text } }));
+    // The screen stays on while an answer comes (a phone that locks drops the connection, and with it
+    // the answer); taken again if the page comes back while it's still coming
+    const wake: { lock: WakeLockSentinel | null } = { lock: null };
+    const keepAwake = async () => {
+      try {
+        if (!document.hidden && (!wake.lock || wake.lock.released)) wake.lock = (await navigator.wakeLock?.request('screen')) ?? null;
+      } catch {
+        // Not supported, or refused (low battery mode): the answer just goes on without it
+      }
+    };
+    // Whether the page went to the background during this try (a locked phone, another app)
+    let wentAway = document.hidden;
+    const onVisibility = () => {
+      if (document.hidden) wentAway = true;
+      else keepAwake();
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    keepAwake();
+    for (let attempt = 0; ; attempt++) {
+      let dropped = false;
+      try {
+        const res = await fetch('/api/ask', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ messages: [...history, { role: 'user', content: q }], myUserId: me.userId, ...(unhinged ? { mode: 'unhinged', passcode: pass } : {}) }),
+          signal: control.signal,
+        });
+        if (!res.ok || !res.body) {
+          const body = (await res.json().catch(() => null)) as { error?: string; code?: string } | null;
+          // The PC busy or off, or the passcode no longer right: nothing was asked, so the question
+          // goes back in the box (as a Stop before any answer does)
+          if (body?.code === 'busy' || body?.code === 'offline' || body?.code === 'passcode') {
+            if (body.code === 'passcode') {
+              writePass(null);
+              setPass(null);
             }
-            else if (e.type === 'links') track((a) => ({ ...a, links: e.ok }));
-            else if (e.type === 'title') titleChat(chatId, e.title);
+            setNote({ text: body.error ?? 'The unhinged bot is offline right now.', ok: false });
+            withdrawn = true;
+            control.abort();
+          } else track((a) => ({ ...a, error: body?.error ?? 'Something went wrong.' }));
+        } else {
+          let finished = false;
+          const reader = res.body.getReader();
+          const decoder = new TextDecoder();
+          let buffer = '';
+          for (;;) {
+            const { value, done } = await reader.read();
+            if (done) break;
+            buffer += decoder.decode(value, { stream: true });
+            let nl;
+            while ((nl = buffer.indexOf('\n')) >= 0) {
+              const line = buffer.slice(0, nl);
+              buffer = buffer.slice(nl + 1);
+              if (!line.trim()) continue;
+              const e = JSON.parse(line) as AskEvent;
+              if (e.type === 'text') track((a) => ({ ...a, content: a.content + e.delta }));
+              // Text before a query was the model thinking aloud; a reset is the harness stopping an answer
+              else if (e.type === 'query') track((a) => ({ ...a, content: '', queries: [...(a.queries ?? []), { sql: e.sql, rows: e.rows, error: e.error } as StoredQuery] }));
+              else if (e.type === 'reset') track((a) => ({ ...a, content: '' }));
+              else if (e.type === 'error') {
+                finished = true;
+                track((a) => ({ ...a, error: e.message }));
+              } else if (e.type === 'done') {
+                finished = true;
+                track((a) => ({ ...a, debug: { ...a.debug, cost: e.cost } }));
+              } else if (e.type === 'start') track((a) => ({ ...a, debug: { ...a.debug, id: e.id, model: e.model } }));
+              else if (e.type === 'status') {
+                setAnswering(chatId, (p) => ({ ...p, status: e.text }));
+                track((a) => ({ ...a, debug: { ...a.debug, status: e.text } }));
+              }
+              else if (e.type === 'links') track((a) => ({ ...a, links: e.ok }));
+              else if (e.type === 'title') titleChat(chatId, e.title);
+            }
+          }
+          // Cut off: by the page going to the background (asked again below), or by the server running
+          // out of time (say so, rather than wait forever)
+          if (!finished && !control.signal.aborted) {
+            if (wentAway && attempt === 0) dropped = true;
+            else track((a) => ({ ...a, error: 'That took too long and was cut off. Try again: the next one is faster.' }));
           }
         }
-        // The server stopped before finishing (it ran out of time): say so, rather than wait forever
-        if (!finished) track((a) => ({ ...a, error: 'That took too long and was cut off. Try again: the next one is faster.' }));
+      } catch {
+        if (!control.signal.aborted) {
+          if (wentAway && attempt === 0) dropped = true;
+          else track((a) => ({ ...a, error: "Couldn't reach the Ask bot." }));
+        }
       }
-    } catch {
-      if (!control.signal.aborted) track((a) => ({ ...a, error: "Couldn't reach the Ask bot." }));
+      if (!dropped) break;
+      // The phone locked or the app was left mid-answer, which dropped it: once the page is back,
+      // the same question goes again (Stop meanwhile ends it)
+      final = { ...answer, debug: {} };
+      show(() => final);
+      setAnswering(chatId, (p) => ({ ...p, status: 'Your phone went to sleep and dropped the answer. Asking again…' }));
+      await new Promise<void>((resolve) => {
+        const back = () => {
+          if (document.hidden && !control.signal.aborted) return;
+          document.removeEventListener('visibilitychange', back);
+          resolve();
+        };
+        document.addEventListener('visibilitychange', back);
+        control.signal.addEventListener('abort', back);
+        back();
+      });
+      if (control.signal.aborted) break;
+      wentAway = false;
+      keepAwake();
     }
+    document.removeEventListener('visibilitychange', onVisibility);
+    wake.lock?.release().catch(() => {});
     inFlight.delete(chatId);
     final = { ...final, debug: { ...final.debug, ms: Date.now() - started, at: started } };
     const stopped = control.signal.aborted;
