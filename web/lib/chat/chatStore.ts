@@ -22,6 +22,8 @@ export interface StoredMessage {
   error?: string;
   /** The answer's links the server found point somewhere real (absent in chats saved before: then any well-formed one) */
   links?: string[];
+  /** Stopped by the asker partway: the answer is what was written by then */
+  stopped?: boolean;
 }
 
 export interface Chat {
@@ -45,8 +47,12 @@ function load(): Chat[] {
   try {
     const raw = window.localStorage.getItem(KEY);
     const parsed = raw ? (JSON.parse(raw) as Chat[]) : [];
-    // Drops any chat saved without an id or title (an earlier bug could leave such ghosts)
-    chats = Array.isArray(parsed) ? parsed.filter((c) => c && typeof c.id === 'string' && typeof c.title === 'string' && Array.isArray(c.messages)) : [];
+    // Drops any chat saved without an id or title (an earlier bug could leave such ghosts), and a
+    // new chat left empty (the page closed before its first answer came: nothing was asked)
+    const stale = Date.now() - 10 * 60_000;
+    chats = Array.isArray(parsed)
+      ? parsed.filter((c) => c && typeof c.id === 'string' && typeof c.title === 'string' && Array.isArray(c.messages) && (c.messages.length > 0 || c.updatedAt > stale))
+      : [];
   } catch {
     chats = [];
   }

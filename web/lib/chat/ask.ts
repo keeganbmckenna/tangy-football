@@ -151,6 +151,8 @@ export async function answer(opts: {
   fetchImpl?: typeof fetch;
   /** How the model's queries run (the server's worker with its time limit); in-thread if not given */
   query?: (sql: string) => Promise<QueryResult>;
+  /** The asker stopped it (closed the stream): no more model calls */
+  signal?: AbortSignal;
 }): Promise<string> {
   const query = opts.query ?? ((sql: string) => Promise.resolve(runQuery(opts.db, sql)));
   const { db, apiKey, model, emit } = opts;
@@ -167,6 +169,7 @@ export async function answer(opts: {
   let cut = false;
   try {
     for (let round = 0; round < LIMITS.rounds; round++) {
+      if (opts.signal?.aborted) return final;
       const last = round === LIMITS.rounds - 1;
       const stop = new AbortController();
       const res = await doFetch(OPENROUTER_URL, {
@@ -183,7 +186,7 @@ export async function answer(opts: {
           usage: { include: true },
           ...providerRouting(model),
         }),
-        signal: AbortSignal.any([stop.signal, AbortSignal.timeout(60_000)]),
+        signal: AbortSignal.any([stop.signal, AbortSignal.timeout(60_000), ...(opts.signal ? [opts.signal] : [])]),
       });
       if (!res.ok || !res.body) {
         const detail = await res.text().catch(() => '');
@@ -273,6 +276,8 @@ export async function answer(opts: {
     emit({ type: 'done', cost: known ? spent : null });
     return final;
   } catch (e) {
+    // Stopped by the asker: nobody to tell
+    if (opts.signal?.aborted) return final;
     emit({ type: 'error', message: e instanceof Error ? e.message : 'Something went wrong.' });
     return '';
   }

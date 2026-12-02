@@ -87,11 +87,24 @@ export async function POST(request: Request) {
   const model = process.env.CHAT_MODEL || DEFAULT_MODEL;
 
   const encoder = new TextEncoder();
+  // The asker pressed Stop or left: the stream is cancelled, and the model calls stop with it
+  const stopped = new AbortController();
+  request.signal?.addEventListener('abort', () => stopped.abort());
   const stream = new ReadableStream<Uint8Array>({
+    cancel() {
+      stopped.abort();
+    },
     async start(controller) {
       // What happened, for the server log: one line per question
       const log = { queries: 0, failedQueries: 0, cut: false, error: null as string | null, cost: null as number | null };
-      const send = (e: AskEvent) => controller.enqueue(encoder.encode(`${JSON.stringify(e)}\n`));
+      const send = (e: AskEvent) => {
+        if (stopped.signal.aborted) return;
+        try {
+          controller.enqueue(encoder.encode(`${JSON.stringify(e)}\n`));
+        } catch {
+          // The stream closed under us: the asker has gone
+        }
+      };
       const emit = (e: AskEvent) => {
         if (e.type === 'query') {
           log.queries++;
@@ -120,7 +133,9 @@ export async function POST(request: Request) {
           model,
           emit,
           query: (sql) => queries.run(sql),
+          signal: stopped.signal,
         });
+        if (stopped.signal.aborted) throw new Error('stopped');
         // Which links point somewhere real: only those become clickable
         emit({ type: 'links', ok: checkLinks(reply, linkChecks(db)) });
         // A new chat's first answer: name it (a cheaper model can do this: CHAT_TITLE_MODEL)
@@ -129,11 +144,17 @@ export async function POST(request: Request) {
           if (title) emit({ type: 'title', title });
         }
       } catch (e) {
-        console.error('Ask failed:', e);
-        emit({ type: 'error', message: "Couldn't load the league's data. Try again in a minute." });
+        if (!stopped.signal.aborted) {
+          console.error('Ask failed:', e);
+          emit({ type: 'error', message: "Couldn't load the league's data. Try again in a minute." });
+        }
       }
-      controller.close();
-      const outcome = log.error ? 'error' : log.cut ? 'refused' : 'answered';
+      try {
+        controller.close();
+      } catch {
+        // Already cancelled
+      }
+      const outcome = stopped.signal.aborted ? 'stopped' : log.error ? 'error' : log.cut ? 'refused' : 'answered';
       after(() =>
         console.info(
           JSON.stringify({
