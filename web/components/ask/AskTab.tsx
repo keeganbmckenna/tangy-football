@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import ChatMarkdown from '@/components/ui/ChatMarkdown';
 import Football from '@/components/ui/Football';
 import { useMyTeam } from '@/hooks/useMyTeam';
@@ -195,6 +195,7 @@ function ChatsIcon({ className = 'h-5 w-5' }: { className?: string }) {
 
 function ChatList({ chats, current, onOpen, onNew, onDelete }: { chats: Chat[]; current: string | null; onOpen: (id: string) => void; onNew: () => void; onDelete: (id: string) => void }) {
   const [renaming, setRenaming] = useState<string | null>(null);
+  const busyIds = useAnsweringIds();
   return (
     <nav aria-label="Your chats" className="flex flex-col gap-2">
       <button type="button" onClick={onNew} className="flex items-center justify-center gap-2 rounded-lg border border-[var(--border)] bg-[var(--solid-elevated)] px-4 py-2.5 text-sm font-semibold text-[var(--foreground)] shadow-sm hover:bg-[var(--hover)]">
@@ -213,7 +214,7 @@ function ChatList({ chats, current, onOpen, onNew, onDelete }: { chats: Chat[]; 
                 <button type="button" onClick={() => onOpen(c.id)} aria-current={c.id === current ? 'page' : undefined} className="min-w-0 flex-1 rounded-lg px-3 py-2.5 text-left hover:bg-[var(--hover)]">
                   <span className={`block truncate text-sm text-[var(--foreground)] ${c.id === current ? 'font-semibold' : 'font-medium'}`}>{c.mode === 'unhinged' && <span aria-label="Unhinged">🌶️ </span>}{c.title}</span>
                   <span className="block text-xs text-[var(--muted)]">
-                    {when(c.updatedAt)} · {c.messages.length ? `${Math.ceil(c.messages.length / 2)} ${c.messages.length > 2 ? 'questions' : 'question'}` : 'Asking…'}
+                    {busyIds.has(c.id) ? <span className="ask-shimmer">Answering…</span> : `${when(c.updatedAt)} · ${c.messages.length ? `${Math.ceil(c.messages.length / 2)} ${c.messages.length > 2 ? 'questions' : 'question'}` : 'not answered'}`}
                   </span>
                 </button>
               )}
@@ -486,6 +487,51 @@ function Answer({ m, pending, question, status, local }: { m: StoredMessage; pen
 /** Answers on their way, by chat: deleting a chat stops its answer */
 const inFlight = new Map<string, AbortController>();
 
+/**
+ * Each chat's answer in progress (its question, the answer so far, what it's doing), kept outside
+ * the chat's view: switching to another chat or tab and back finds it still coming, and the list
+ * shows which chats are answering. It lasts as long as the page (a reload stops it).
+ */
+interface Answering {
+  question: string;
+  answer: StoredMessage;
+  status: string | null;
+}
+const answering = new Map<string, Answering>();
+const answeringListeners = new Set<() => void>();
+let answeringVersion = 0;
+
+function setAnswering(id: string, update: ((a: Answering) => Answering) | Answering | null) {
+  const current = answering.get(id);
+  if (update === null) answering.delete(id);
+  else if (typeof update === 'function') {
+    if (!current) return;
+    answering.set(id, update(current));
+  } else answering.set(id, update);
+  answeringVersion++;
+  answeringListeners.forEach((l) => l());
+}
+
+const subscribeAnswering = (l: () => void) => {
+  answeringListeners.add(l);
+  return () => answeringListeners.delete(l);
+};
+
+/** The answer coming for this chat, if any */
+function useAnswering(id: string | null): Answering | null {
+  return useSyncExternalStore(
+    subscribeAnswering,
+    () => (id ? (answering.get(id) ?? null) : null),
+    () => null
+  );
+}
+
+/** Which chats are answering (for the list) */
+function useAnsweringIds(): Set<string> {
+  useSyncExternalStore(subscribeAnswering, () => answeringVersion, () => 0);
+  return new Set(answering.keys());
+}
+
 /** Stop: a square */
 function StopIcon() {
   return (
@@ -504,8 +550,12 @@ function Conversation({ chat, chatCount, pcOnline, onCreated, onWithdrawn, onCha
   const mode: ChatMode = chat ? (chat.mode ?? 'normal') : pcOnline && pass ? newMode : 'normal';
   const unhinged = mode === 'unhinged';
   const [draft, setDraft] = useState('');
-  const [pending, setPending] = useState<{ question: string; answer: StoredMessage } | null>(null);
-  const [status, setStatus] = useState<string | null>(null);
+  // A new chat gets its id when its first question goes; until the view catches up, it's this
+  const [ownId, setOwnId] = useState<string | null>(null);
+  const viewId = chat?.id ?? ownId;
+  const live = useAnswering(viewId);
+  const pending = live ? { question: live.question, answer: live.answer } : null;
+  const status = live?.status ?? null;
   const [renaming, setRenaming] = useState(false);
   const endRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -525,7 +575,6 @@ function Conversation({ chat, chatCount, pcOnline, onCreated, onWithdrawn, onCha
     el.style.overflowY = el.scrollHeight + 2 > 160 ? 'auto' : 'hidden';
   }, [draft]);
   const busy = pending !== null;
-  const stopRef = useRef<AbortController | null>(null);
   const mounted = useRef(true);
   useEffect(() => {
     mounted.current = true;
@@ -533,7 +582,9 @@ function Conversation({ chat, chatCount, pcOnline, onCreated, onWithdrawn, onCha
       mounted.current = false;
     };
   }, []);
-  const stop = () => stopRef.current?.abort();
+  const stop = () => {
+    if (viewId) inFlight.get(viewId)?.abort();
+  };
   // The whole chat as text for debugging (the chat's ⋯ menu), with a moment's confirmation
   const [note, setNote] = useState<{ text: string; ok: boolean } | null>(null);
   useEffect(() => {
@@ -573,17 +624,16 @@ function Conversation({ chat, chatCount, pcOnline, onCreated, onWithdrawn, onCha
       id = newChatId();
       const now = Date.now();
       putChat(id, () => ({ id: id!, title: questionTitle(q), titleFrom: 'question', createdAt: now, updatedAt: now, messages: [], mode }));
+      setOwnId(id);
       onCreated(id);
     }
     const chatId = id;
     const control = new AbortController();
-    stopRef.current = control;
     inFlight.set(chatId, control);
     const started = Date.now();
     const answer: StoredMessage = { role: 'assistant', content: '', queries: [], debug: {} };
-    setStatus(null);
-    setPending({ question: q, answer });
-    const show = (f: (a: StoredMessage) => StoredMessage) => setPending((p) => (p ? { ...p, answer: f(p.answer) } : p));
+    setAnswering(chatId, { question: q, answer, status: null });
+    const show = (f: (a: StoredMessage) => StoredMessage) => setAnswering(chatId, (p) => ({ ...p, answer: f(p.answer) }));
     let final: StoredMessage = answer;
     let withdrawn = false;
     const track = (f: (a: StoredMessage) => StoredMessage) => {
@@ -637,7 +687,7 @@ function Conversation({ chat, chatCount, pcOnline, onCreated, onWithdrawn, onCha
               track((a) => ({ ...a, debug: { ...a.debug, cost: e.cost } }));
             } else if (e.type === 'start') track((a) => ({ ...a, debug: { ...a.debug, id: e.id, model: e.model } }));
             else if (e.type === 'status') {
-              setStatus(e.text);
+              setAnswering(chatId, (p) => ({ ...p, status: e.text }));
               track((a) => ({ ...a, debug: { ...a.debug, status: e.text } }));
             }
             else if (e.type === 'links') track((a) => ({ ...a, links: e.ok }));
@@ -651,7 +701,6 @@ function Conversation({ chat, chatCount, pcOnline, onCreated, onWithdrawn, onCha
       if (!control.signal.aborted) track((a) => ({ ...a, error: "Couldn't reach the Ask bot." }));
     }
     inFlight.delete(chatId);
-    if (stopRef.current === control) stopRef.current = null;
     final = { ...final, debug: { ...final.debug, ms: Date.now() - started, at: started } };
     const stopped = control.signal.aborted;
     if (withdrawn || (stopped && !final.content.trim())) {
@@ -662,15 +711,16 @@ function Conversation({ chat, chatCount, pcOnline, onCreated, onWithdrawn, onCha
         deleteChat(chatId);
         if (mounted.current) onWithdrawn();
       }
-      setPending(null);
-      if (!deleted) setDraft(q);
+      setAnswering(chatId, null);
+      // Back in the box, if this chat is still the one on screen
+      if (!deleted && mounted.current) setDraft(q);
       inputRef.current?.focus();
       return;
     }
     // Stopped partway: what was written stays, marked, its links left as plain text (not checked)
     const saved: StoredMessage = stopped ? { ...final, stopped: true, links: [], error: undefined } : final;
     updateChat(chatId, (c) => ({ ...c, updatedAt: Date.now(), messages: [...c.messages, { role: 'user', content: q }, saved] }));
-    setPending(null);
+    setAnswering(chatId, null);
     inputRef.current?.focus();
   };
 
