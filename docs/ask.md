@@ -161,7 +161,7 @@ which gives one local port a public HTTPS address without opening the router. Wh
 
 Browsers never see the address or the key: they talk to the site, and the site's server calls the
 PC. Anyone can reach the Funnel address (it appears in public certificate logs), but nothing gets
-past it without the key. To shut it off: `tailscale funnel --bg 9932 off`, or stop the gatekeeper.
+past it without the key. To shut it off: `tailscale funnel --https=443 off`, or stop the gatekeeper.
 
 ### Setting it up (on the PC)
 
