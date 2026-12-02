@@ -10,12 +10,25 @@ import { timingSafeEqual } from 'node:crypto';
 
 export const LOCAL_MODEL = 'Qwen3.8-27B-abliterated-GGUF';
 
+/** The settings, trimmed (a value pasted into Vercel can carry a space or line break) */
+const base = () => (process.env.LOCAL_LLM_URL ?? '').trim().replace(/\/+$/, '');
+const key = () => (process.env.LOCAL_LLM_KEY ?? '').trim();
+
 export function localConfigured(): boolean {
-  return !!(process.env.LOCAL_LLM_URL && process.env.LOCAL_LLM_KEY && process.env.UNHINGED_PASSCODE);
+  return !!(base() && key() && process.env.UNHINGED_PASSCODE?.trim());
 }
 
 export function localEndpoint(): { url: string; key: string } {
-  return { url: `${process.env.LOCAL_LLM_URL!.replace(/\/$/, '')}/v1/chat/completions`, key: process.env.LOCAL_LLM_KEY! };
+  return { url: `${base()}/v1/chat/completions`, key: key() };
+}
+
+/** The address's host only, for the log */
+function safeHost(): string {
+  try {
+    return new URL(base()).host;
+  } catch {
+    return 'invalid address';
+  }
 }
 
 export type LocalStatus = 'free' | 'busy' | 'offline';
@@ -28,16 +41,18 @@ export async function localStatus(fresh = false): Promise<LocalStatus> {
   if (!fresh && cached && Date.now() - cached.at < 15_000) return cached.status;
   let status: LocalStatus = 'offline';
   try {
-    const res = await fetch(`${process.env.LOCAL_LLM_URL!.replace(/\/$/, '')}/status`, {
-      headers: { Authorization: `Bearer ${process.env.LOCAL_LLM_KEY}` },
+    const res = await fetch(`${base()}/status`, {
+      headers: { Authorization: `Bearer ${key()}` },
       signal: AbortSignal.timeout(2500),
       cache: 'no-store',
     });
     if (res.ok) {
       const body = (await res.json()) as { online?: boolean; free?: boolean };
       status = body.online ? (body.free ? 'free' : 'busy') : 'offline';
-    }
-  } catch {
+    } else console.warn(JSON.stringify({ unhingedStatus: res.status, host: safeHost() }));
+  } catch (e) {
+    // Why it couldn't be reached (never the key): a bad address, DNS, or the PC off
+    console.warn(JSON.stringify({ unhingedStatus: 'unreachable', host: safeHost(), error: e instanceof Error ? `${e.name}: ${e.message}`.slice(0, 200) : String(e) }));
     status = 'offline';
   }
   cached = { at: Date.now(), status };
