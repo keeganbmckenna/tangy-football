@@ -30,6 +30,32 @@ const MODEL = process.env.GATE_MODEL ?? 'Qwen3.8-27B-abliterated-GGUF';
 const LLAMA = process.env.LLAMA_URL ?? 'http://127.0.0.1:9931';
 const keyFile = (process.env.LLAMA_KEY_FILE ?? '~/.config/llama.cpp/api-key').replace(/^~/, homedir());
 const LLAMA_KEY = readFileSync(keyFile, 'utf8').trim();
+
+/**
+ * Unhinged mode's tone, kept private on this PC (never in the public repo or on Vercel): the site's
+ * system prompt carries a marker, swapped here for the file's text on every request, so editing
+ * the file changes the next answer with no restart or deploy. Without the file, a plain stand-in.
+ */
+const TONE_MARKER = '[[UNHINGED_TONE]]';
+const toneFile = (process.env.GATE_PROMPT_FILE ?? '~/.config/llama.cpp/unhinged-prompt.txt').replace(/^~/, homedir());
+const FALLBACK_TONE = '- Unhinged mode: the league\'s adult members chose it. Roast the managers hard, with swearing, using the data as ammunition.';
+
+function withTone(messages) {
+  if (!Array.isArray(messages)) return messages;
+  let tone;
+  try {
+    tone = readFileSync(toneFile, 'utf8').trim();
+  } catch {
+    tone = FALLBACK_TONE;
+  }
+  const swap = (text) => (typeof text === 'string' ? text.split(TONE_MARKER).join(tone) : text);
+  return messages.map((m) => {
+    if (m?.role !== 'system') return m;
+    if (typeof m.content === 'string') return { ...m, content: swap(m.content) };
+    if (Array.isArray(m.content)) return { ...m, content: m.content.map((p) => (p?.type === 'text' ? { ...p, text: swap(p.text) } : p)) };
+    return m;
+  });
+}
 const llamaHeaders = { Authorization: `Bearer ${LLAMA_KEY}` };
 
 /** The request fields passed on; anything else (other models, server options) is dropped */
@@ -88,6 +114,7 @@ createServer(async (req, res) => {
 
   const forward = { model: MODEL };
   for (const k of ALLOWED) if (k in body) forward[k] = body[k];
+  forward.messages = withTone(forward.messages);
   const stop = new AbortController();
   res.on('close', () => stop.abort());
   try {
