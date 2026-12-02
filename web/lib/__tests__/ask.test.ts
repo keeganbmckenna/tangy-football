@@ -97,6 +97,28 @@ describe('answer', () => {
     expect(bodies[1]).toMatchObject({ reasoning: { enabled: false }, tool_choice: 'none' });
   });
 
+  it('Unhinged: searches with tools required, then writes with thinking off after the private reminder', async () => {
+    const bodies: Array<{ tool_choice: string; tools: Array<{ function: { name: string } }>; chat_template_kwargs?: unknown; messages: Array<{ role: string; content: unknown }> }> = [];
+    const ready = [{ choices: [{ delta: { tool_calls: [{ index: 0, id: 'r1', function: { name: 'ready_to_write', arguments: '{}' } }] } }] }];
+    const fetchImpl = (async (_url: string, init: RequestInit) => {
+      bodies.push(JSON.parse(String(init.body)));
+      if (bodies.length === 1) return new Response(sse(toolCall('SELECT 1')));
+      // A draft written alongside ready_to_write: never shown
+      if (bodies.length === 2) return new Response(sse([...words('A draft.'), ...ready]));
+      return new Response(sse(words('The real roast.')));
+    }) as unknown as typeof fetch;
+    const events: AskEvent[] = [];
+    const reply = await answer({ db: tinyDb(), messages: [{ role: 'user', content: 'Roast Luc' }], context, apiKey: 'k', model: 'm', emit: (e) => events.push(e), fetchImpl, tone: 'unhinged' });
+    expect(reply).toBe('The real roast.');
+    expect(bodies[0].tool_choice).toBe('required');
+    expect(bodies[0].tools.map((t) => t.function.name)).toContain('ready_to_write');
+    expect(bodies[2].tool_choice).toBe('none');
+    expect(bodies[2].chat_template_kwargs).toEqual({ enable_thinking: false });
+    expect(bodies[2].messages[bodies[2].messages.length - 1]).toEqual({ role: 'user', content: '[[UNHINGED_REMINDER]]' });
+    const shown = events.filter((e) => e.type === 'text').map((e) => (e as { delta: string }).delta).join('');
+    expect(shown).toBe('The real roast.');
+  });
+
   it('stops calling the model once the asker stops it, and reports no error', async () => {
     const stop = new AbortController();
     let calls = 0;

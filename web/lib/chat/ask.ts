@@ -146,6 +146,16 @@ export async function readStream(
   return { text, toolCalls: calls.filter(Boolean), cost, finish, reasoningTokens };
 }
 
+/** Unhinged mode's way to end the searching: the answer is then written with thinking off */
+const READY_TOOL = {
+  type: 'function' as const,
+  function: {
+    name: 'ready_to_write',
+    description: 'Call this once your searches have found what the answer needs. The answer is written next, with no more searching.',
+    parameters: { type: 'object', properties: {} },
+  },
+};
+
 /**
  * Answer the conversation's last question: the model queries until it can answer (or runs out of
  * rounds, when it must answer with what it has). Events go to emit as they happen.
@@ -185,6 +195,17 @@ export async function answer(opts: {
   const ungroundedLimit = followUp ? LIMITS.followUpChars : LIMITS.ungroundedChars;
   let cut = false;
   const started = Date.now();
+  // Unhinged answers come in two steps: searching (thinking on, for good SQL; the model says when it's
+  // ready with ready_to_write), then writing (thinking off, so it doesn't talk itself into playing it
+  // safe), with the owner's private style reminder as the last thing it reads ([[UNHINGED_REMINDER]],
+  // filled in by the gatekeeper on the owner's PC)
+  const split = opts.tone === 'unhinged';
+  let writing = false;
+  const startWriting = () => {
+    if (writing) return;
+    writing = true;
+    messages.push({ role: 'user', content: '[[UNHINGED_REMINDER]]' });
+  };
   // A call that ran out of room thinking gets one more go, told to answer without thinking
   let extra = 0;
   let noThinking = false;
@@ -199,8 +220,9 @@ export async function answer(opts: {
       if (opts.signal?.aborted) return final;
       const elapsed = Date.now() - started;
       // The last call answers: out of searches, out of time, or a second go after running out of room
-      const last = round >= LIMITS.rounds - 1 || noThinking || elapsed > LIMITS.wrapUpMs;
-      if (last && round > 0) answerNow(elapsed > LIMITS.wrapUpMs ? "That's all the time for this question." : "That's all the searching for this question.");
+      const last = round >= LIMITS.rounds - 1 || noThinking || elapsed > LIMITS.wrapUpMs || writing;
+      if (last && round > 0 && !writing) answerNow(elapsed > LIMITS.wrapUpMs ? "That's all the time for this question." : "That's all the searching for this question.");
+      if (split && last) startWriting();
       const stop = new AbortController();
       // Stopped only when nothing has come for a while (still streaming: it carries on), or at the
       // question's overall limit
@@ -217,8 +239,9 @@ export async function answer(opts: {
         body: JSON.stringify({
           model,
           messages,
-          tools: TOOLS,
-          tool_choice: last ? 'none' : 'auto',
+          tools: split && !last ? [...TOOLS, READY_TOOL] : TOOLS,
+          // Unhinged searching rounds must call a tool (a search, or ready_to_write): no answer written with thinking on
+          tool_choice: last ? 'none' : split ? 'required' : 'auto',
           max_tokens: LIMITS.maxTokens,
           temperature: opts.tone === 'unhinged' ? 0.8 : 0.2,
           // Unhinged (llama.cpp on the owner's PC): looser for comedy, min_p keeping it coherent at the
@@ -226,7 +249,8 @@ export async function answer(opts: {
           ...(opts.tone === 'unhinged' ? { min_p: 0.05, dry_multiplier: 0.8, dry_base: 1.75, dry_allowed_length: 2 } : {}),
           stream: true,
           usage: { include: true },
-          ...(noThinking ? { reasoning: { enabled: false } } : {}),
+          ...(noThinking || writing ? { reasoning: { enabled: false } } : {}),
+          ...(writing ? { chat_template_kwargs: { enable_thinking: false } } : {}),
           ...providerRouting(model),
         }),
         signal: AbortSignal.any([
@@ -247,6 +271,10 @@ export async function answer(opts: {
         throw new Error(res.status === 402 ? 'The Ask bot is out of credit for now.' : `The model service failed (${res.status}). ${detail.slice(0, 200)}`);
       }
       let written = 0;
+      // An Unhinged searching round's text is held back (a draft written alongside ready_to_write
+      // would flash up and vanish); shown only if the round turns out to be the answer
+      const holdBack = split && !last;
+      let held = '';
       let result: Awaited<ReturnType<typeof readStream>>;
       try {
         result = await readStream(res.body, (delta) => {
@@ -257,7 +285,8 @@ export async function answer(opts: {
             stop.abort();
             throw new Error('ungrounded');
           }
-          emit({ type: 'text', delta });
+          if (holdBack) held += delta;
+          else emit({ type: 'text', delta });
         }, poke);
       } catch (e) {
         if (!cut) throw idle.signal.aborted && !opts.signal?.aborted ? new Error('The model service stopped responding. Try again.') : e;
@@ -305,8 +334,19 @@ export async function answer(opts: {
         recordSpend(cost);
       }
       const calls = toolCalls.filter((c) => ['run_sql', 'read_doc', 'team_outlook'].includes(c.function.name)).slice(0, LIMITS.queriesPerRound);
-      if (!calls.length || last) break;
-      messages.push({ role: 'assistant', content: text || null, tool_calls: calls.map((c) => ({ ...c, type: 'function' as const })) });
+      const ready = split && toolCalls.find((c) => c.function.name === READY_TOOL.function.name);
+      if (last || (!calls.length && !ready)) {
+        if (held) emit({ type: 'text', delta: held });
+        break;
+      }
+      // What it searched (and its ready_to_write), then each result, as the next call reads them
+      const asked = ready ? [...calls, ready] : calls;
+      messages.push({ role: 'assistant', content: text || null, tool_calls: asked.map((c) => ({ ...c, type: 'function' as const })) });
+      if (ready) messages.push({ role: 'tool', tool_call_id: ready.id, content: 'Write the answer now.' });
+      if (ready && !calls.length) {
+        startWriting();
+        continue;
+      }
       for (const c of calls) {
         let args: { sql?: unknown; doc?: unknown; section?: unknown; roster_id?: unknown } = {};
         try {
@@ -338,6 +378,7 @@ export async function answer(opts: {
         emit({ type: 'query', sql, rows: result.ok ? result.rows.length : 0, ...(result.ok ? {} : { error: result.error }) });
         messages.push({ role: 'tool', tool_call_id: c.id, content: JSON.stringify(result) });
       }
+      if (ready) startWriting();
     }
     // Out of rounds with nothing written: say so rather than leave the answer blank
     if (!final.trim() && !cut) {
