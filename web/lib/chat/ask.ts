@@ -390,7 +390,9 @@ export async function answer(opts: {
   } catch (e) {
     // Stopped by the asker: nobody to tell
     if (opts.signal?.aborted) return final;
-    emit({ type: 'error', message: e instanceof Error ? e.message : 'Something went wrong.' });
+    // The question's overall time ran out mid-call: say so plainly (not "aborted due to timeout")
+    const timedOut = e instanceof Error && e.name === 'TimeoutError';
+    emit({ type: 'error', message: timedOut ? 'That ran out of time before it finished. Try asking it more narrowly.' : e instanceof Error ? e.message : 'Something went wrong.' });
     return '';
   }
 }
