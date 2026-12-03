@@ -73,6 +73,8 @@ const llamaHeaders = { Authorization: `Bearer ${LLAMA_KEY}` };
 /** The request fields passed on; anything else (other models, server options) is dropped */
 const ALLOWED = ['messages', 'tools', 'tool_choice', 'max_tokens', 'temperature', 'stream', 'reasoning', 'stop', 'top_p', 'chat_template_kwargs', 'min_p', 'top_k'];
 const MAX_BODY = 2_000_000;
+/** The most tokens one request may generate (the site asks for 8,000 at most) */
+const MAX_TOKENS = 8000;
 
 function authorized(req) {
   const given = Buffer.from((req.headers.authorization ?? '').replace(/^Bearer /, ''));
@@ -119,10 +121,47 @@ const send = (res, code, body) => {
   res.end(JSON.stringify(body));
 };
 
+/**
+ * Who sent a request: Funnel adds the sender's address to the end of X-Forwarded-For (anything before
+ * it, the sender could have written themselves); without the header, it's this PC
+ */
+const sender = (req) => String(req.headers['x-forwarded-for'] ?? req.socket.remoteAddress ?? '?').split(',').pop().trim().slice(0, 64);
+
+/**
+ * Wrong keys: an address that fails the key 10 times in 10 minutes is refused outright for an hour
+ * (scanners try hundreds of paths; a real caller has the key)
+ */
+const FAILS_ALLOWED = 10;
+const FAIL_WINDOW_MS = 10 * 60_000;
+const BLOCK_MS = 60 * 60_000;
+const fails = new Map(); // address -> { n, since, blockedUntil }
+function blocked(addr) {
+  const f = fails.get(addr);
+  return !!f && f.blockedUntil > Date.now();
+}
+function failed(addr) {
+  const now = Date.now();
+  const f = fails.get(addr);
+  const next = f && now - f.since < FAIL_WINDOW_MS ? { ...f, n: f.n + 1 } : { n: 1, since: now, blockedUntil: 0 };
+  if (next.n >= FAILS_ALLOWED && !(next.blockedUntil > now)) {
+    next.blockedUntil = now + BLOCK_MS;
+    console.log(`BLOCKED ${addr} for an hour after ${next.n} wrong keys`);
+  }
+  fails.set(addr, next);
+  // Forget the old ones
+  if (fails.size > 1000) for (const [k, v] of fails) if (now - v.since > FAIL_WINDOW_MS && v.blockedUntil < now) fails.delete(k);
+}
+
 createServer(async (req, res) => {
-  // One line per request, for the journal (journalctl --user -u tangy-gateway): never the key
-  res.on('finish', () => console.log(`${req.method} ${req.url} ${res.statusCode}`));
-  if (!authorized(req)) return send(res, 401, { error: 'unauthorized' });
+  const addr = sender(req);
+  // One line per request, for the journal (journalctl --user -u tangy-gateway): who, what, how it
+  // went; never the key
+  res.on('finish', () => console.log(`${req.method} ${String(req.url).slice(0, 200)} ${res.statusCode} ${addr}`));
+  if (blocked(addr)) return send(res, 429, { error: 'blocked' });
+  if (!authorized(req)) {
+    failed(addr);
+    return send(res, 401, { error: 'unauthorized' });
+  }
   if (req.method === 'GET' && req.url === '/status') return send(res, 200, await status());
   if (req.method === 'POST' && req.url === '/cancel') {
     const id = askId(req);
@@ -154,6 +193,8 @@ createServer(async (req, res) => {
   const forward = { model: MODEL };
   for (const k of ALLOWED) if (k in body) forward[k] = body[k];
   forward.messages = withTone(forward.messages);
+  // However much a request asks for, one answer can't hold the GPU long
+  forward.max_tokens = Math.min(Number(forward.max_tokens) || MAX_TOKENS, MAX_TOKENS);
   // DRY makes the model mangle what it has to copy exactly (column names, ids, links): never passed
   // on, whatever a request asks
   for (const k of ['dry_multiplier', 'dry_base', 'dry_allowed_length', 'dry_penalty_last_n']) delete forward[k];
