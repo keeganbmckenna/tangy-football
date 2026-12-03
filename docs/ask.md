@@ -185,7 +185,8 @@ which gives one local port a public HTTPS address without opening the router. Wh
 - an address that fails the key 10 times in 10 minutes is refused outright for an hour (scanners
   hunting for `/.env` and the like find the address within a day; none get past the key);
 - no request generates more than 8,000 tokens, whatever it asks for;
-- the service is sandboxed by systemd: read-only home and system, no new privileges, a memory cap.
+- the service is sandboxed by systemd: the home folder hidden except the script's folder and
+  `~/.config/llama.cpp` (both read-only), a read-only system, no new privileges, a memory cap.
 
 Browsers never see the address or the key: they talk to the site, and the site's server calls the
 PC. Anyone can reach the Funnel address (it appears in public certificate logs), but nothing gets
@@ -212,7 +213,8 @@ NoNewPrivileges=yes
 PrivateUsers=yes
 PrivateTmp=yes
 ProtectSystem=strict
-ProtectHome=read-only
+ProtectHome=tmpfs
+BindReadOnlyPaths=%h/projects/fantasy-football/tangy-football/scripts %h/.config/llama.cpp
 ProtectKernelTunables=yes
 ProtectKernelModules=yes
 ProtectKernelLogs=yes
