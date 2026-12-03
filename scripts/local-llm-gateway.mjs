@@ -71,7 +71,7 @@ function withTone(messages) {
 const llamaHeaders = { Authorization: `Bearer ${LLAMA_KEY}` };
 
 /** The request fields passed on; anything else (other models, server options) is dropped */
-const ALLOWED = ['messages', 'tools', 'tool_choice', 'max_tokens', 'temperature', 'stream', 'reasoning', 'stop', 'top_p', 'chat_template_kwargs', 'min_p', 'dry_multiplier', 'dry_base', 'dry_allowed_length', 'dry_penalty_last_n'];
+const ALLOWED = ['messages', 'tools', 'tool_choice', 'max_tokens', 'temperature', 'stream', 'reasoning', 'stop', 'top_p', 'chat_template_kwargs', 'min_p', 'top_k'];
 const MAX_BODY = 2_000_000;
 
 function authorized(req) {
@@ -154,9 +154,15 @@ createServer(async (req, res) => {
   const forward = { model: MODEL };
   for (const k of ALLOWED) if (k in body) forward[k] = body[k];
   forward.messages = withTone(forward.messages);
-  // llama-server only takes 0 or more here ("-1 = the whole context" in llama.cpp's docs is refused):
-  // a negative value becomes a window longer than any answer
-  if (typeof forward.dry_penalty_last_n === 'number' && forward.dry_penalty_last_n < 0) forward.dry_penalty_last_n = 32768;
+  // DRY makes the model mangle what it has to copy exactly (column names, ids, links): never passed
+  // on, whatever a request asks
+  for (const k of ['dry_multiplier', 'dry_base', 'dry_allowed_length', 'dry_penalty_last_n']) delete forward[k];
+  // A searching step (it must call a tool) thinks first: Qwen's recommended thinking settings (a low
+  // temperature sends its thinking into endless repetition)
+  if (forward.tool_choice === 'required') {
+    delete forward.min_p;
+    Object.assign(forward, { temperature: 0.6, top_p: 0.95, top_k: 20 });
+  }
   const stop = new AbortController();
   res.on('close', () => stop.abort());
   if (id) {
