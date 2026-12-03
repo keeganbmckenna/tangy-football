@@ -16,6 +16,7 @@ import { TOOL_MARKUP, TOOLS, readDoc, teamOutlook } from '@/lib/chat/tools';
 export { DAILY, LIMITS, admit, recordSpend, resetDaily, REFUSAL, systemPrompt, TOOL_MARKUP, readDoc, teamOutlook };
 export type { PromptContext };
 import { fitHistory, historyFor, withQueries } from '@/lib/chat/history';
+import { repeatStart } from '@/lib/chat/repeats';
 
 /**
  * Which providers serve a model, in order: a prompt's cached start only helps when the next call
@@ -248,7 +249,7 @@ export async function answer(opts: {
           temperature: opts.tone === 'unhinged' ? 0.8 : 0.2,
           // Unhinged (llama.cpp on the owner's PC): looser for comedy, min_p keeping it coherent at the
           // higher temperature and DRY against reused punchlines; the facts still come from queries
-          ...(opts.tone === 'unhinged' ? { min_p: 0.05, dry_multiplier: 0.8, dry_base: 1.75, dry_allowed_length: 2 } : {}),
+          ...(opts.tone === 'unhinged' ? { min_p: 0.05, dry_multiplier: 0.8, dry_base: 1.75, dry_allowed_length: 2, dry_penalty_last_n: -1 } : {}),
           stream: true,
           usage: { include: true },
           ...(noThinking || writing ? { reasoning: { enabled: false } } : {}),
@@ -279,10 +280,23 @@ export async function answer(opts: {
       // would flash up and vanish); shown only if the round turns out to be the answer
       const holdBack = split && !last;
       let held = '';
+      // The round's text so far, and where it was cut if the model started looping (repeating a
+      // paragraph it already wrote): what came before stays as the answer
+      let sofar = '';
+      let looped: string | null = null;
       let result: Awaited<ReturnType<typeof readStream>>;
       try {
         result = await readStream(res.body, (delta) => {
           written += delta.length;
+          sofar += delta;
+          if (delta.includes('\n')) {
+            const at = repeatStart(sofar);
+            if (at !== null) {
+              looped = sofar.slice(0, at).trimEnd();
+              stop.abort();
+              throw new Error('looped');
+            }
+          }
           // Too long to be a greeting or a follow-up, with nothing from the database behind it: stop
           if (!grounded && written > ungroundedLimit) {
             cut = true;
@@ -293,6 +307,13 @@ export async function answer(opts: {
           else emit({ type: 'text', delta });
         }, poke);
       } catch (e) {
+        if (looped !== null) {
+          // Stuck in a loop: what was written before the repeating is the answer
+          if (!holdBack) emit({ type: 'reset' });
+          final = looped;
+          emit({ type: 'text', delta: final });
+          break;
+        }
         if (!cut) throw idle.signal.aborted && !opts.signal?.aborted ? new Error('The model service stopped responding. Try again.') : e;
         emit({ type: 'reset' });
         final = refusalFor(opts.tone ?? 'normal');

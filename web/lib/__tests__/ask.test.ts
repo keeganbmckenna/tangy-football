@@ -119,6 +119,20 @@ describe('answer', () => {
     expect(shown).toBe('The real roast.');
   });
 
+  it('cuts an answer that starts repeating its paragraphs back to before the repeat, and stops the model', async () => {
+    const p1 = 'The Ol\' Factory is 1-11, the worst record in the league, and the whole bloodline knows it by now.';
+    const p2 = 'Five seasons, one title, and a toilet bowl loss sitting right next to the ring in the trophy case.';
+    const looping = [p1, p2, p1, p2, p1, p2].join('\n\n') + '\n\n';
+    let aborted = false;
+    const fetchImpl = (async (_url: string, init: RequestInit) => {
+      init.signal?.addEventListener('abort', () => (aborted = true));
+      return new Response(sse([{ choices: [{ delta: { content: looping } }] }]));
+    }) as unknown as typeof fetch;
+    const reply = await answer({ db: tinyDb(), messages: [{ role: 'user', content: 'Roast Luc' }], context, apiKey: 'k', model: 'm', emit: () => {}, fetchImpl, tone: 'unhinged' });
+    expect(reply).toBe([p1, p2].join('\n\n'));
+    expect(aborted).toBe(true);
+  });
+
   it('ends quietly when the owner\'s PC says the answer was stopped, sending the answer\'s id', async () => {
     const sent: Array<Record<string, string>> = [];
     const fetchImpl = (async (_url: string, init: RequestInit) => {
