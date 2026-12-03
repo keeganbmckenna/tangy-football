@@ -248,8 +248,9 @@ export async function answer(opts: {
           max_tokens: LIMITS.maxTokens,
           temperature: opts.tone === 'unhinged' ? 0.8 : 0.2,
           // Unhinged (llama.cpp on the owner's PC): looser for comedy, min_p keeping it coherent at the
-          // higher temperature and DRY against reused punchlines; the facts still come from queries
-          ...(opts.tone === 'unhinged' ? { min_p: 0.05, dry_multiplier: 0.8, dry_base: 1.75, dry_allowed_length: 2, dry_penalty_last_n: -1 } : {}),
+          // higher temperature and DRY against reused punchlines, looking back further than any answer
+          // runs (llama-server refuses -1); the facts still come from queries
+          ...(opts.tone === 'unhinged' ? { min_p: 0.05, dry_multiplier: 0.8, dry_base: 1.75, dry_allowed_length: 2, dry_penalty_last_n: 32768 } : {}),
           stream: true,
           usage: { include: true },
           ...(noThinking || writing ? { reasoning: { enabled: false } } : {}),
