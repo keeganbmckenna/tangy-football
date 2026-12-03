@@ -154,6 +154,9 @@ createServer(async (req, res) => {
   const forward = { model: MODEL };
   for (const k of ALLOWED) if (k in body) forward[k] = body[k];
   forward.messages = withTone(forward.messages);
+  // llama-server only takes 0 or more here ("-1 = the whole context" in llama.cpp's docs is refused):
+  // a negative value becomes a window longer than any answer
+  if (typeof forward.dry_penalty_last_n === 'number' && forward.dry_penalty_last_n < 0) forward.dry_penalty_last_n = 32768;
   const stop = new AbortController();
   res.on('close', () => stop.abort());
   if (id) {
