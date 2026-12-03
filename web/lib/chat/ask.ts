@@ -175,6 +175,8 @@ export async function answer(opts: {
   /** Where the model is (OpenRouter unless given: the owner's own, for Unhinged chats) */
   url?: string;
   tone?: Tone;
+  /** Sent with each model call (Unhinged: the answer's id, so Stop can cancel it on the owner's PC) */
+  headers?: Record<string, string>;
 }): Promise<string> {
   // The tone's limits: Unhinged (the owner's GPU) gets far looser ones
   const LIMITS = limitsFor(opts.tone ?? 'normal');
@@ -235,7 +237,7 @@ export async function answer(opts: {
       poke();
       const res = await doFetch(opts.url ?? OPENROUTER_URL, {
         method: 'POST',
-        headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
+        headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json', ...opts.headers },
         body: JSON.stringify({
           model,
           messages,
@@ -266,6 +268,8 @@ export async function answer(opts: {
       });
       if (!res.ok || !res.body) {
         const detail = await res.text().catch(() => '');
+        // Stopped by the asker (the owner's PC has been told): end quietly with what's written
+        if (res.status === 409 && detail.includes('stopped')) return final;
         // The owner's PC turned busy (or went away) between calls
         if (res.status === 503 && /busy|offline/.test(detail)) throw new Error(detail.includes('busy') ? 'The unhinged bot got busy partway. Try again in a minute.' : 'The unhinged bot went offline partway.');
         throw new Error(res.status === 402 ? 'The Ask bot is out of credit for now.' : `The model service failed (${res.status}). ${detail.slice(0, 200)}`);
@@ -428,12 +432,14 @@ export async function titleFor(opts: {
   fetchImpl?: typeof fetch;
   /** Where the model is (OpenRouter unless given) */
   url?: string;
+  /** Sent with the call (Unhinged: the answer's id, so a stopped answer gets no title call either) */
+  headers?: Record<string, string>;
 }): Promise<string | null> {
   const doFetch = opts.fetchImpl ?? fetch;
   try {
     const res = await doFetch(opts.url ?? OPENROUTER_URL, {
       method: 'POST',
-      headers: { Authorization: `Bearer ${opts.apiKey}`, 'Content-Type': 'application/json' },
+      headers: { Authorization: `Bearer ${opts.apiKey}`, 'Content-Type': 'application/json', ...opts.headers },
       body: JSON.stringify({
         model: opts.model,
         messages: [

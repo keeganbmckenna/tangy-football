@@ -59,6 +59,22 @@ export async function localStatus(fresh = false): Promise<LocalStatus> {
   return status;
 }
 
+/** Stop an answer on the owner's PC: it ends what's running and turns away the answer's later calls */
+export async function cancelLocal(id: string): Promise<boolean> {
+  if (!localConfigured()) return false;
+  try {
+    const res = await fetch(`${base()}/cancel`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${key()}`, 'X-Ask-Id': id },
+      signal: AbortSignal.timeout(3000),
+      cache: 'no-store',
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
 export function passcodeOk(given: unknown): boolean {
   const want = process.env.UNHINGED_PASSCODE;
   if (!want || typeof given !== 'string') return false;

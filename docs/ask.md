@@ -135,7 +135,13 @@ An Unhinged answer comes in two steps: searching, with the model's thinking on (
 tool it must call each round (a search, or `ready_to_write` once it has what it needs); then
 writing, with thinking off, after a `[[UNHINGED_REMINDER]]` message that the gatekeeper fills from
 `~/.config/llama.cpp/unhinged-reminder.txt` (`GATE_REMINDER_FILE`), so the style is the last thing
-it reads after all the data. Text from searching rounds is held back. It runs on a model on the owner's
+it reads after all the data. Text from searching rounds is held back.
+
+Stopping an Unhinged answer: Vercel keeps an answer's request running after the page lets go, so
+the page's Stop also calls `/api/ask/stop` (with the passcode), which tells the gatekeeper
+(`POST /cancel`) to end what's running for that answer, by the id each call carries (`X-Ask-Id`),
+and to turn away its later calls. Unhinged calls are capped at 8,000 tokens, so a model stuck in a
+loop can't hold the GPU for long. It runs on a model on the owner's
 own PC (llama.cpp, `Qwen3.8-27B-abliterated-GGUF` by default), never on OpenRouter.
 
 - **Picking it:** a new chat shows Normal | 🌶️ Unhinged, only while the PC is online. The first time
