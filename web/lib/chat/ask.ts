@@ -204,6 +204,7 @@ export async function answer(opts: {
   // filled in by the gatekeeper on the owner's PC)
   const split = opts.tone === 'unhinged';
   let writing = false;
+  let pushedToSearch = false;
   const startWriting = () => {
     if (writing) return;
     writing = true;
@@ -246,11 +247,13 @@ export async function answer(opts: {
           // Unhinged searching rounds must call a tool (a search, or ready_to_write): no answer written with thinking on
           tool_choice: last ? 'none' : split ? 'required' : 'auto',
           max_tokens: LIMITS.maxTokens,
-          temperature: opts.tone === 'unhinged' ? 0.8 : 0.2,
-          // Unhinged (llama.cpp on the owner's PC): looser for comedy, min_p keeping it coherent at the
-          // higher temperature and DRY against reused punchlines, looking back further than any answer
-          // runs (llama-server refuses -1); the facts still come from queries
-          ...(opts.tone === 'unhinged' ? { min_p: 0.05, dry_multiplier: 0.8, dry_base: 1.75, dry_allowed_length: 2, dry_penalty_last_n: 32768 } : {}),
+          // Normal (OpenRouter): a low temperature for precise SQL. Unhinged (Qwen on the owner's PC):
+          // its searching runs Qwen's recommended thinking settings (a low temperature sends its
+          // thinking into endless repetition until the token cap), and its writing runs looser for
+          // comedy, min_p keeping it coherent. No DRY anywhere: it made the model mangle what it must
+          // copy exactly (column names, ids, links); a looping answer is caught by repeatStart instead
+          temperature: opts.tone === 'unhinged' ? (writing ? 0.8 : 0.6) : 0.2,
+          ...(opts.tone === 'unhinged' ? (writing ? { min_p: 0.05 } : { top_p: 0.95, top_k: 20 }) : {}),
           stream: true,
           usage: { include: true },
           ...(noThinking || writing ? { reasoning: { enabled: false } } : {}),
@@ -361,6 +364,14 @@ export async function answer(opts: {
       }
       const calls = toolCalls.filter((c) => ['run_sql', 'read_doc', 'team_outlook'].includes(c.function.name)).slice(0, LIMITS.queriesPerRound);
       const ready = split && toolCalls.find((c) => c.function.name === READY_TOOL.function.name);
+      // Unhinged skipped the searching altogether (it can write instead of calling a tool, told not
+      // to or not): once, its words are dropped and it's told to search first
+      if (split && !last && !calls.length && !ready && grounded === 0 && !pushedToSearch) {
+        pushedToSearch = true;
+        messages.push({ role: 'assistant', content: text || null });
+        messages.push({ role: 'user', content: 'Search the data first: call run_sql (or another tool) now, then ready_to_write when you have what the answer needs.' });
+        continue;
+      }
       if (last || (!calls.length && !ready)) {
         if (held) emit({ type: 'text', delta: held });
         break;
