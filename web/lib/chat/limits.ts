@@ -46,6 +46,9 @@ export const UNHINGED_LIMITS: typeof LIMITS = {
   maxTokens: 16_000,
   ungroundedChars: 50_000,
   followUpChars: 50_000,
+  // The owner's GPU thinks before every search (20-40 s each) and takes about a minute to write, so it
+  // must start writing well before the route's limit
+  wrapUpMs: 150_000,
 };
 
 export function limitsFor(tone: 'normal' | 'unhinged' = 'normal'): typeof LIMITS {
