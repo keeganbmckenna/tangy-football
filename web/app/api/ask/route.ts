@@ -158,13 +158,14 @@ export async function POST(request: Request) {
           signal: stopped.signal,
           url: endpoint.url,
           tone: unhinged ? 'unhinged' : 'normal',
+          ...(unhinged ? { headers: { 'X-Ask-Id': id } } : {}),
         });
         if (stopped.signal.aborted) throw new Error('stopped');
         // Which links point somewhere real: only those become clickable
         emit({ type: 'links', ok: checkLinks(reply, linkChecks(db)) });
         // A new chat's first answer: name it (a cheaper model can do this: CHAT_TITLE_MODEL)
         if (messages.length === 1 && reply) {
-          const title = await titleFor({ question: messages[0].content, answer: reply, apiKey: endpoint.key, url: endpoint.url, model: unhinged ? model : process.env.CHAT_TITLE_MODEL || model });
+          const title = await titleFor({ question: messages[0].content, answer: reply, apiKey: endpoint.key, url: endpoint.url, model: unhinged ? model : process.env.CHAT_TITLE_MODEL || model, ...(unhinged ? { headers: { 'X-Ask-Id': id } } : {}) });
           if (title) emit({ type: 'title', title });
         }
       } catch (e) {

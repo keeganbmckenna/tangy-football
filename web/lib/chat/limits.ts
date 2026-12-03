@@ -43,7 +43,8 @@ export const UNHINGED_LIMITS: typeof LIMITS = {
   ...LIMITS,
   questionChars: 10_000,
   rounds: 30,
-  maxTokens: 16_000,
+  // Enough for long answers; a model stuck in a loop stops within two minutes
+  maxTokens: 8_000,
   ungroundedChars: 50_000,
   followUpChars: 50_000,
   // The owner's GPU thinks before every search (20-40 s each) and takes about a minute to write, so it

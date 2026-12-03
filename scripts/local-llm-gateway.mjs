@@ -95,6 +95,25 @@ async function status() {
   }
 }
 
+/**
+ * Stopping: the site can't count on its connection here closing when someone presses Stop (Vercel
+ * keeps the request running), so it says so: POST /cancel {id} ends everything running for that
+ * answer (X-Ask-Id on each request) and turns away its later calls for ten minutes
+ */
+const running = new Map(); // answer id -> Set of AbortControllers
+const cancelled = new Map(); // answer id -> when
+const CANCELLED_FOR_MS = 10 * 60_000;
+const askId = (req) => {
+  const id = String(req.headers['x-ask-id'] ?? '');
+  return /^[0-9a-f-]{8,36}$/.test(id) ? id : null;
+};
+function cancel(id) {
+  cancelled.set(id, Date.now());
+  for (const c of running.get(id) ?? []) c.abort();
+  running.delete(id);
+  for (const [k, at] of cancelled) if (Date.now() - at > CANCELLED_FOR_MS) cancelled.delete(k);
+}
+
 const send = (res, code, body) => {
   res.writeHead(code, { 'Content-Type': 'application/json' });
   res.end(JSON.stringify(body));
@@ -105,7 +124,15 @@ createServer(async (req, res) => {
   res.on('finish', () => console.log(`${req.method} ${req.url} ${res.statusCode}`));
   if (!authorized(req)) return send(res, 401, { error: 'unauthorized' });
   if (req.method === 'GET' && req.url === '/status') return send(res, 200, await status());
+  if (req.method === 'POST' && req.url === '/cancel') {
+    const id = askId(req);
+    if (!id) return send(res, 400, { error: 'no id' });
+    cancel(id);
+    return send(res, 200, { ok: true });
+  }
   if (req.method !== 'POST' || req.url !== '/v1/chat/completions') return send(res, 404, { error: 'not found' });
+  const id = askId(req);
+  if (id && cancelled.has(id)) return send(res, 409, { error: 'stopped' });
 
   let size = 0;
   const chunks = [];
@@ -129,6 +156,10 @@ createServer(async (req, res) => {
   forward.messages = withTone(forward.messages);
   const stop = new AbortController();
   res.on('close', () => stop.abort());
+  if (id) {
+    if (!running.has(id)) running.set(id, new Set());
+    running.get(id).add(stop);
+  }
   try {
     const up = await fetch(`${LLAMA}/v1/chat/completions`, {
       method: 'POST',
@@ -140,7 +171,9 @@ createServer(async (req, res) => {
     if (up.body) for await (const c of up.body) res.write(c);
     res.end();
   } catch {
-    if (!res.headersSent) send(res, 502, { error: 'model failed' });
+    if (!res.headersSent) send(res, stop.signal.aborted && id && cancelled.has(id) ? 409 : 502, { error: stop.signal.aborted ? 'stopped' : 'model failed' });
     else res.end();
+  } finally {
+    running.get(id)?.delete(stop);
   }
 }).listen(PORT, '127.0.0.1', () => console.log(`gateway on 127.0.0.1:${PORT} for ${MODEL}`));

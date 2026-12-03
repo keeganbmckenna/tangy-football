@@ -50,7 +50,7 @@ describe('Unhinged mode', () => {
     const long = 'x'.repeat(LIMITS.questionChars + 1);
     expect(cleanMessages([{ role: 'user', content: long }])).toBeNull();
     expect(cleanMessages([{ role: 'user', content: long }], 'unhinged')).not.toBeNull();
-    expect(UNHINGED_LIMITS.maxTokens).toBeGreaterThan(LIMITS.maxTokens);
+    expect(UNHINGED_LIMITS.rounds).toBeGreaterThan(LIMITS.rounds);
     expect(UNHINGED_HISTORY.budget).toBeGreaterThan(HISTORY.budget);
     resetDaily();
     for (let i = 0; i < DAILY.perVisitor + 5; i++) expect(admit('fan', 'unhinged')).toBeNull();

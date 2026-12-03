@@ -119,6 +119,18 @@ describe('answer', () => {
     expect(shown).toBe('The real roast.');
   });
 
+  it('ends quietly when the owner\'s PC says the answer was stopped, sending the answer\'s id', async () => {
+    const sent: Array<Record<string, string>> = [];
+    const fetchImpl = (async (_url: string, init: RequestInit) => {
+      sent.push(init.headers as Record<string, string>);
+      return new Response('{"error":"stopped"}', { status: 409 });
+    }) as unknown as typeof fetch;
+    const events: AskEvent[] = [];
+    await answer({ db: tinyDb(), messages: [{ role: 'user', content: 'Roast Luc' }], context, apiKey: 'k', model: 'm', emit: (e) => events.push(e), fetchImpl, tone: 'unhinged', headers: { 'X-Ask-Id': 'abcd1234' } });
+    expect(sent[0]['X-Ask-Id']).toBe('abcd1234');
+    expect(events.some((e) => e.type === 'error')).toBe(false);
+  });
+
   it('stops calling the model once the asker stops it, and reports no error', async () => {
     const stop = new AbortController();
     let calls = 0;

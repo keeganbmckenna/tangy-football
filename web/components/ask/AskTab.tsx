@@ -583,7 +583,14 @@ function Conversation({ chat, chatCount, pcOnline, onCreated, onWithdrawn, onCha
     };
   }, []);
   const stop = () => {
-    if (viewId) inFlight.get(viewId)?.abort();
+    if (!viewId) return;
+    inFlight.get(viewId)?.abort();
+    // Unhinged: the server doesn't always notice the page letting go, so tell it, and through it the
+    // owner's PC, to stop working on this answer
+    const id = answering.get(viewId)?.answer.debug?.id;
+    if (unhinged && id && pass) {
+      fetch('/api/ask/stop', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, passcode: pass }) }).catch(() => {});
+    }
   };
   // The whole chat as text for debugging (the chat's ⋯ menu), with a moment's confirmation
   const [note, setNote] = useState<{ text: string; ok: boolean } | null>(null);
