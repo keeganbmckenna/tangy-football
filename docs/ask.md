@@ -179,7 +179,13 @@ which gives one local port a public HTTPS address without opening the router. Wh
 - only `GET /status` and `POST /v1/chat/completions` get through, for one fixed model with an
   allowed list of fields and a 2 MB cap; llama-server's other models, web UI, MCP tools and
   endpoints aren't reachable;
-- it listens on 127.0.0.1 only, and reads llama-server's own key from its file.
+- it listens on 127.0.0.1 only, and reads llama-server's own key from its file;
+- it logs each request with the sender's address (the last entry of `X-Forwarded-For`, which Funnel
+  writes; anything before it the sender could forge): `journalctl --user -u tangy-gateway`;
+- an address that fails the key 10 times in 10 minutes is refused outright for an hour (scanners
+  hunting for `/.env` and the like find the address within a day; none get past the key);
+- no request generates more than 8,000 tokens, whatever it asks for;
+- the service is sandboxed by systemd: read-only home and system, no new privileges, a memory cap.
 
 Browsers never see the address or the key: they talk to the site, and the site's server calls the
 PC. Anyone can reach the Funnel address (it appears in public certificate logs), but nothing gets
@@ -202,6 +208,24 @@ After=network-online.target
 Environment=GATE_KEY_FILE=%h/.config/llama.cpp/gate-key
 ExecStart=/usr/bin/node %h/projects/fantasy-football/tangy-football/scripts/local-llm-gateway.mjs
 Restart=on-failure
+NoNewPrivileges=yes
+PrivateUsers=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=read-only
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+MemoryMax=512M
 
 [Install]
 WantedBy=default.target
