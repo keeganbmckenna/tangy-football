@@ -147,6 +147,14 @@ export async function readStream(
   return { text, toolCalls: calls.filter(Boolean), cost, finish, reasoningTokens };
 }
 
+const THINK_END = '</think>';
+
+/** An answer without any draft a model wrote before closing its thinking (</think>) */
+export function afterThinking(text: string): string {
+  const at = text.lastIndexOf(THINK_END);
+  return at < 0 ? text : text.slice(at + THINK_END.length).replace(/^\s+/, '');
+}
+
 /** Unhinged mode's way to end the searching: the answer is then written with thinking off */
 const READY_TOOL = {
   type: 'function' as const,
@@ -293,6 +301,18 @@ export async function answer(opts: {
         result = await readStream(res.body, (delta) => {
           written += delta.length;
           sofar += delta;
+          // A draft before a </think> (a model that thinks in its answer when thinking is off): the
+          // answer starts after it, and what was shown of the draft goes
+          const thinkEnd = sofar.lastIndexOf(THINK_END);
+          if (thinkEnd >= 0) {
+            sofar = sofar.slice(thinkEnd + THINK_END.length).replace(/^\s+/, '');
+            if (holdBack) held = sofar;
+            else {
+              emit({ type: 'reset' });
+              if (sofar) emit({ type: 'text', delta: sofar });
+            }
+            return;
+          }
           if (delta.includes('\n')) {
             const at = repeatStart(sofar);
             if (at !== null) {
@@ -327,7 +347,7 @@ export async function answer(opts: {
       clearTimeout(idleTimer);
       const { text, toolCalls, cost } = result;
       if (process.env.ASK_DEBUG || process.env.NODE_ENV === 'development') console.info(JSON.stringify({ round, finish: result.finish, reasoningTokens: result.reasoningTokens, chars: text.length, calls: toolCalls.length }));
-      final = text;
+      final = afterThinking(text);
       // Ran out of room while thinking, with nothing written: once more, thinking off, told to answer
       if (!text.trim() && !toolCalls.length && result.finish === 'length' && !noThinking) {
         if (cost !== null) {

@@ -133,6 +133,21 @@ describe('answer', () => {
     expect(aborted).toBe(true);
   });
 
+  it('drops a draft the model wrote before closing its thinking, from what\'s shown and what\'s kept', async () => {
+    const fetchImpl = (async () =>
+      new Response(sse([{ choices: [{ delta: { content: 'Draft roast, first try.\n\n</th' } }] }, { choices: [{ delta: { content: 'ink>\n\nThe real roast.' } }] }]))) as unknown as typeof fetch;
+    const events: AskEvent[] = [];
+    const reply = await answer({ db: tinyDb(), messages: [{ role: 'user', content: 'Hi' }], context, apiKey: 'k', model: 'm', emit: (e) => events.push(e), fetchImpl });
+    expect(reply).toBe('The real roast.');
+    // What the page shows after the last reset
+    let shown = '';
+    for (const e of events) {
+      if (e.type === 'reset') shown = '';
+      if (e.type === 'text') shown += e.delta;
+    }
+    expect(shown).toBe('The real roast.');
+  });
+
   it('ends quietly when the owner\'s PC says the answer was stopped, sending the answer\'s id', async () => {
     const sent: Array<Record<string, string>> = [];
     const fetchImpl = (async (_url: string, init: RequestInit) => {
