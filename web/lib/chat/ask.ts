@@ -240,11 +240,11 @@ export async function answer(opts: {
       // question's overall limit
       const idle = new AbortController();
       let idleTimer: ReturnType<typeof setTimeout> | undefined;
-      const poke = () => {
+      const poke = (ms = LIMITS.idleMs) => {
         clearTimeout(idleTimer);
-        idleTimer = setTimeout(() => idle.abort(), LIMITS.idleMs);
+        idleTimer = setTimeout(() => idle.abort(), ms);
       };
-      poke();
+      poke(round === 0 ? LIMITS.firstWaitMs : LIMITS.idleMs);
       const res = await doFetch(opts.url ?? OPENROUTER_URL, {
         method: 'POST',
         headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json', ...opts.headers },
