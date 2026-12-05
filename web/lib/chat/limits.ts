@@ -27,6 +27,8 @@ export const LIMITS = {
   followUpChars: 3000,
   /** A model call is stopped only once it goes this long with nothing coming (still working: it carries on) */
   idleMs: 30_000,
+  /** The same for a question's first call: it may have to wait for the model to load */
+  firstWaitMs: 30_000,
   /** After this long on one question, the next call must answer with what it has */
   wrapUpMs: 200_000,
   /** And at this, it stops for good (the route's own limit is 300 s) */
@@ -50,6 +52,9 @@ export const UNHINGED_LIMITS: typeof LIMITS = {
   // The owner's GPU thinks before every search (20-40 s each) and takes about a minute to write, so it
   // must start writing well before the route's limit
   wrapUpMs: 150_000,
+  // Its first call may wait while the PC loads the model from disk (about a minute when the files
+  // aren't cached)
+  firstWaitMs: 120_000,
 };
 
 export function limitsFor(tone: 'normal' | 'unhinged' = 'normal'): typeof LIMITS {

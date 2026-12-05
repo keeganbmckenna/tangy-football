@@ -70,7 +70,7 @@ Per question (`LIMITS` in `web/lib/chat/limits.ts`):
 | Tokens per call (its thinking counts) | 8,000 |
 | Question length | 2,000 characters |
 | Earlier chat sent with a follow-up | 15,000 characters, oldest dropped first with each answer's searches kept (`web/lib/chat/history.ts`); the chat marks where it starts forgetting |
-| A model call | stopped only after 30 seconds with nothing arriving |
+| A model call | stopped only after 30 seconds with nothing arriving (an Unhinged question's first call: 2 minutes, while the PC may be loading the model) |
 | The whole question | after 200 seconds the next call must answer; stopped at 280 (the route allows 300) |
 | One query | 10 seconds |
 
