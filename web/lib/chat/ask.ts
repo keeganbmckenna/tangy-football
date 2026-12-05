@@ -147,6 +147,10 @@ export async function readStream(
   return { text, toolCalls: calls.filter(Boolean), cost, finish, reasoningTokens };
 }
 
+/** The writing step's own rule: the searching is over */
+const WRITING_RULE =
+  "The searching is over: write the whole answer now from the results above, then stop. Don't offer, promise or pretend to run more queries, and don't keep going after it's said.";
+
 const THINK_END = '</think>';
 
 /** An answer without any draft a model wrote before closing its thinking (</think>) */
@@ -216,7 +220,9 @@ export async function answer(opts: {
   const startWriting = () => {
     if (writing) return;
     writing = true;
-    messages.push({ role: 'user', content: '[[UNHINGED_REMINDER]]' });
+    // Plus what the writing step can't do: it has no searches left, so it ends once it's answered
+    // instead of offering (or pretending) to run more
+    messages.push({ role: 'user', content: `[[UNHINGED_REMINDER]]\n\n${WRITING_RULE}` });
   };
   // A call that ran out of room thinking gets one more go, told to answer without thinking
   let extra = 0;

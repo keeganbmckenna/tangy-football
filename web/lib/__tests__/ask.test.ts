@@ -114,7 +114,9 @@ describe('answer', () => {
     expect(bodies[0].tools.map((t) => t.function.name)).toContain('ready_to_write');
     expect(bodies[2].tool_choice).toBe('none');
     expect(bodies[2].chat_template_kwargs).toEqual({ enable_thinking: false });
-    expect(bodies[2].messages[bodies[2].messages.length - 1]).toEqual({ role: 'user', content: '[[UNHINGED_REMINDER]]' });
+    const writeAsk = bodies[2].messages[bodies[2].messages.length - 1];
+    expect(writeAsk.role).toBe('user');
+    expect(writeAsk.content).toMatch(/^\[\[UNHINGED_REMINDER\]\]\n\nThe searching is over/);
     const shown = events.filter((e) => e.type === 'text').map((e) => (e as { delta: string }).delta).join('');
     expect(shown).toBe('The real roast.');
   });

@@ -95,6 +95,9 @@ server stops calling the model, and the log records it as stopped:
 - stopped partway: what was written stays, marked Stopped, with its links as plain text;
 - deleting a chat mid-answer stops its answer.
 
+An answer that ends in an error shows Try again: the failed question and its error are removed
+and the same question is asked again.
+
 ## Links
 
 Answers link to one game (`/?season=2024&week=5&matchup=3`, opening its lineups and how it swung), a
@@ -141,7 +144,9 @@ Stopping an Unhinged answer: Vercel keeps an answer's request running after the 
 the page's Stop also calls `/api/ask/stop` (with the passcode), which tells the gatekeeper
 (`POST /cancel`) to end what's running for that answer, by the id each call carries (`X-Ask-Id`),
 and to turn away its later calls. Unhinged calls are capped at 8,000 tokens, so a model stuck in a
-loop can't hold the GPU for long. It runs on a model on the owner's
+loop can't hold the GPU for long. A loop is also cut as it starts (`repeatStart`): a long paragraph
+written again, or a run of short ones repeating (6 copies among 10 paragraphs: "Go.", "**DONE.**").
+The writing step is told the searching is over, so it doesn't offer or pretend to run more queries. It runs on a model on the owner's
 own PC (llama.cpp, `Qwen4-35B-A3B-Uncensored-GGUF` by default, set by the gatekeeper's `GATE_MODEL`),
 never on OpenRouter.
 

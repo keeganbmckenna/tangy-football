@@ -442,7 +442,7 @@ function ModeSwitch({ mode, onMode, pass, onPass }: { mode: ChatMode; onMode: (m
   );
 }
 
-function Answer({ m, pending, question, status, local }: { m: StoredMessage; pending?: boolean; question?: string; status?: string | null; local?: boolean }) {
+function Answer({ m, pending, question, status, local, onRetry }: { m: StoredMessage; pending?: boolean; question?: string; status?: string | null; local?: boolean; onRetry?: () => void }) {
   const queries = m.queries ?? [];
   return (
     <div className="text-sm leading-relaxed text-[var(--foreground)]">
@@ -452,6 +452,11 @@ function Answer({ m, pending, question, status, local }: { m: StoredMessage; pen
       {/* Still writing: a dot pulsing where the next words come */}
       {pending && m.content && <span className="ask-writing mt-1 inline-block h-2 w-2 rounded-full bg-[var(--foreground)]" aria-hidden />}
       {m.error && <p className="text-red-500">{m.error}</p>}
+      {m.error && onRetry && (
+        <button type="button" onClick={onRetry} className="mt-2 flex min-h-10 items-center gap-1.5 rounded-md border border-[var(--border)] px-3 text-sm text-[var(--foreground)] hover:bg-[var(--hover)] md:min-h-8">
+          <span aria-hidden>↻</span> Try again
+        </button>
+      )}
       {m.stopped && <p className="mt-1 text-xs italic text-[var(--muted)]">Stopped</p>}
       {!pending && (queries.length > 0 || (m.content && question)) && (
         <div className="mt-1 flex items-start gap-2">
@@ -618,12 +623,15 @@ function Conversation({ chat, chatCount, pcOnline, onCreated, onWithdrawn, onCha
     endRef.current?.scrollIntoView({ block: 'end', behavior: 'smooth' });
   }, [chat?.messages.length, pending?.answer.content, pending?.answer.queries?.length]);
 
-  const ask = async (question: string) => {
+  const ask = async (question: string, opts: { retry?: boolean } = {}) => {
     const q = question.trim();
     if (!q || busy) return;
-    setDraft('');
+    if (!opts.retry) setDraft('');
+    // Asked again after an error: the failed question and its error go, and it's asked as new
+    const before = opts.retry ? (chat?.messages ?? []).slice(0, -2) : (chat?.messages ?? []);
+    if (opts.retry && chat) updateChat(chat.id, (c) => ({ ...c, messages: c.messages.slice(0, -2) }));
     // Only what the model will see (the server keeps to the same budget whatever it's sent)
-    const history = fitHistory(asHistory(chat?.messages ?? [], mode).history, historyFor(mode)).kept;
+    const history = fitHistory(asHistory(before, mode).history, historyFor(mode)).kept;
     // A new chat is saved with its first question, named after it until the model's title comes
     let id = chat?.id;
     const startsChat = !id;
@@ -840,7 +848,13 @@ function Conversation({ chat, chatCount, pcOnline, onCreated, onWithdrawn, onCha
             {m.role === 'user' ? (
               <div className={`ml-auto w-fit max-w-[85%] whitespace-pre-wrap rounded-2xl rounded-br-sm px-3 py-2 text-sm text-[var(--foreground)] ${unhinged ? 'bg-orange-500/15' : 'bg-[var(--info-bg)]'}`}>{m.content}</div>
             ) : (
-              <Answer m={m} local={unhinged} question={messages[i - 1]?.role === 'user' ? messages[i - 1].content : undefined} />
+              <Answer
+                m={m}
+                local={unhinged}
+                question={messages[i - 1]?.role === 'user' ? messages[i - 1].content : undefined}
+                // A failed last answer can be asked again, as is
+                onRetry={m.error && i === messages.length - 1 && messages[i - 1]?.role === 'user' && !busy ? () => ask(messages[i - 1].content, { retry: true }) : undefined}
+              />
             )}
           </div>
         ))}
