@@ -8,7 +8,7 @@
  */
 import { timingSafeEqual } from 'node:crypto';
 
-export const LOCAL_MODEL = 'Qwen3.8-27B-abliterated-GGUF';
+export const LOCAL_MODEL = 'Qwen4-35B-A3B-Uncensored-GGUF';
 
 /** The settings, trimmed (a value pasted into Vercel can carry a space or line break) */
 const base = () => (process.env.LOCAL_LLM_URL ?? '').trim().replace(/\/+$/, '');

@@ -13,7 +13,7 @@
  *   GATE_KEY=... LLAMA_KEY_FILE=~/.config/llama.cpp/api-key node scripts/local-llm-gateway.mjs
  *
  * Settings (environment): GATE_KEY or GATE_KEY_FILE (required), GATE_PORT (9932), GATE_MODEL
- * (Qwen3.8-27B-abliterated-GGUF), LLAMA_URL (http://127.0.0.1:9931), LLAMA_KEY_FILE.
+ * (Qwen4-35B-A3B-Uncensored-GGUF), LLAMA_URL (http://127.0.0.1:9931), LLAMA_KEY_FILE.
  */
 import { createServer } from 'node:http';
 import { readFileSync } from 'node:fs';
@@ -26,7 +26,7 @@ if (GATE_KEY.length < 24) {
   process.exit(1);
 }
 const PORT = Number(process.env.GATE_PORT ?? 9932);
-const MODEL = process.env.GATE_MODEL ?? 'Qwen3.8-27B-abliterated-GGUF';
+const MODEL = process.env.GATE_MODEL ?? 'Qwen4-35B-A3B-Uncensored-GGUF';
 const LLAMA = process.env.LLAMA_URL ?? 'http://127.0.0.1:9931';
 const keyFile = (process.env.LLAMA_KEY_FILE ?? '~/.config/llama.cpp/api-key').replace(/^~/, homedir());
 const LLAMA_KEY = readFileSync(keyFile, 'utf8').trim();
