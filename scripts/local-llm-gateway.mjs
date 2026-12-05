@@ -186,7 +186,14 @@ createServer(async (req, res) => {
   } catch {
     return send(res, 400, { error: 'bad json' });
   }
-  const s = await status();
+  // llama-server takes a moment to mark a slot free after an answer ends, and an answer's next step
+  // (or a follow-up) comes right after: if it looks busy, look again for up to 3 seconds before
+  // turning the request away
+  let s = await status();
+  for (let i = 0; i < 12 && s.online && !s.free; i++) {
+    await new Promise((r) => setTimeout(r, 250));
+    s = await status();
+  }
   if (!s.online) return send(res, 503, { error: 'offline' });
   if (!s.free) return send(res, 503, { error: 'busy' });
 
