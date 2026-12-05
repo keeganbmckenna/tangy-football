@@ -18,4 +18,19 @@ describe('repeatStart', () => {
     expect(repeatStart([para(1), para(1)].join('\n\n'))).toBeNull();
     expect(repeatStart([para(1), para(2), ''].join('\n\n'))).toBeNull();
   });
+
+  it('finds a loop of short paragraphs, cutting where the copies begin', () => {
+    const intro = [para(1), 'Say the word.', 'Go.', '**GO.**', '*(Still waiting.)*'];
+    const loop = ['Go.', '*(Running.)*', '**DONE.**', 'Go.', '*(running)*', 'Done.', '**Go.**', 'RUNNING.'];
+    const text = [...intro, ...loop, ''].join('\n\n');
+    const at = repeatStart(text);
+    expect(at).not.toBeNull();
+    // The first copy is the second "Go." (the "**GO.**" right after the first one)
+    expect(text.slice(0, at!).trim()).toBe([para(1), 'Say the word.', 'Go.'].join('\n\n'));
+  });
+
+  it("leaves an answer alone that repeats a short line now and then", () => {
+    const parts = [para(1), '---', para(2), '---', para(3), '---', para(4), 'Yes.', para(5), 'Yes.', para(6), '---', ''];
+    expect(repeatStart(parts.join('\n\n'))).toBeNull();
+  });
 });
