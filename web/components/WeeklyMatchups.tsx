@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import LiveTab from '@/components/LiveTab';
 import { useMatchupLineups } from '@/components/useMatchupLineups';
-import { OddsBar, SideName, SideScore } from '@/components/ui/MatchupSides';
+import { OddsBar, SideName, EditMark, SideScore } from '@/components/ui/MatchupSides';
 import { usePlayoffOdds } from '@/hooks/useOddsData';
 import { getTeamName } from '@/lib/analyze/teamIdentity';
 import { myMatchupFirst } from '@/lib/analyze/myMatchup';
@@ -230,7 +230,7 @@ export default function WeeklyMatchups({ matchups, lastScoredWeek, leagueData, l
               className={`block w-full rounded-lg border px-3 py-2.5 text-left transition-colors hover:bg-[var(--hover)] disabled:hover:bg-transparent ${matchup.team1.rosterId === me.rosterId ? 'border-[var(--accent)]' : 'border-[var(--border)]'}`}
             >
               <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2">
-                <SideScore name={matchup.team1.name} avatarUrl={teamAvatarUrl(leagueData, matchup.team1.rosterId)} align="left" score={matchup.team1.points.toFixed(2)} faded={matchup.winner === 'team2'} />
+                <SideScore name={matchup.team1.name} avatarUrl={teamAvatarUrl(leagueData, matchup.team1.rosterId)} align="left" score={<>{matchup.team1.points.toFixed(2)}<EditMark score={matchup.team1.points} edit={matchup.team1.edit} /></>} faded={matchup.winner === 'team2'} />
                 {/* The result in the middle: who won is the trophy and the faded score, so just the margin here */}
                 <div className="text-center text-[10px] font-semibold uppercase leading-tight text-[var(--muted)]">
                   {lineups.isLoading(game(matchup)) ? (
@@ -246,7 +246,7 @@ export default function WeeklyMatchups({ matchups, lastScoredWeek, leagueData, l
                     'vs'
                   )}
                 </div>
-                <SideScore name={matchup.team2.name} avatarUrl={teamAvatarUrl(leagueData, matchup.team2.rosterId)} align="right" score={matchup.team2.points.toFixed(2)} faded={matchup.winner === 'team1'} />
+                <SideScore name={matchup.team2.name} avatarUrl={teamAvatarUrl(leagueData, matchup.team2.rosterId)} align="right" score={<>{matchup.team2.points.toFixed(2)}<EditMark score={matchup.team2.points} edit={matchup.team2.edit} /></>} faded={matchup.winner === 'team1'} />
               </div>
               <div className="mt-1.5 flex gap-3">
                 <SideName name={matchup.team1.name} username={matchup.team1.username} align="left" won={matchup.winner === 'team1'} />

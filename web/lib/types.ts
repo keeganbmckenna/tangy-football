@@ -35,7 +35,12 @@ export interface SleeperRoster {
 export interface SleeperMatchup {
   roster_id: number;
   matchup_id: number;
+  /** The team's score, with a commissioner's edit applied (lib/scoreEdits.ts) */
   points: number;
+  /** Set when the commissioner set the score by hand (Sleeper's field) */
+  custom_points?: number | null;
+  /** The lineup's own score, when the commissioner's edit replaced it */
+  points_original?: number;
   players_points?: Record<string, number>;
   starters?: string[];
   players?: string[];
@@ -208,12 +213,16 @@ export interface WeekMatchup {
     username: string;
     points: number;
     rosterId: number;
+    /** How far a commissioner's edit moved the score (lib/scoreEdits.ts) */
+    edit?: number;
   };
   team2: {
     name: string;
     username: string;
     points: number;
     rosterId: number;
+    /** How far a commissioner's edit moved the score (lib/scoreEdits.ts) */
+    edit?: number;
   };
   winner?: 'team1' | 'team2' | 'tie';
 }

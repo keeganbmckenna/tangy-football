@@ -3,6 +3,7 @@
  * and trade analyzer routes so both start from the same numbers.
  */
 
+import { scoreEditsFor } from '@/lib/scoreEdits';
 import { rostersUrl } from '@/lib/sleeper';
 import { backBy, INJURED, missedStreak } from './analyze/availability';
 import { SLEEPER_CONFIG, CACHE_CONFIG, cacheFor, divisionRecordTiebreak, type Tiebreak } from '@/lib/config';
@@ -27,7 +28,7 @@ const POSITIONS = ['QB', 'RB', 'WR', 'TE', 'K', 'DEF'];
 export const fetchJson = async <T,>(url: string, revalidate: number | false): Promise<T> => {
   const response = await fetch(url, revalidate === false ? { cache: 'no-store' } : cacheFor(revalidate));
   if (!response.ok) throw new Error(`Sleeper request failed (${response.status}): ${url}`);
-  return response.json() as Promise<T>;
+  return scoreEditsFor(url, (await response.json()) as T);
 };
 
 export interface ProjectedPlayer {

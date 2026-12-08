@@ -9,6 +9,20 @@ import TeamAvatar from '@/components/ui/TeamAvatar';
 import { RESULT_DOT_COLORS } from '@/lib/constants';
 import { percent } from '@/lib/format';
 
+/**
+ * A score the commissioner set by hand: a small pencil after it, its note on hover or tap
+ * (lib/scoreEdits.ts). edit is how far the edit moved it from the lineup's own points.
+ */
+export function EditMark({ score, edit }: { score: number; edit?: number }) {
+  if (!edit) return null;
+  const note = `Score set by the commissioner: ${score.toFixed(2)} (the lineup scored ${(score - edit).toFixed(2)})`;
+  return (
+    <span role="img" aria-label={note} title={note} className="ml-0.5 cursor-help align-super text-[0.7em] font-normal text-[var(--muted)]">
+      ✎
+    </span>
+  );
+}
+
 export function SideScore({ name, avatarUrl, align, score, sub, faded = false }: {
   name: string;
   avatarUrl: string | null;

@@ -1,5 +1,6 @@
 'use client';
 
+import { EditMark } from '@/components/ui/MatchupSides';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import Image from 'next/image';
@@ -40,6 +41,8 @@ export interface MatchupSide {
   /** The team's photo */
   avatarUrl?: string | null;
   score: number;
+  /** How far a commissioner's edit moved the score from the lineup's points (lib/scoreEdits.ts) */
+  edit?: number;
   /** Whether any starter has kicked off: until one has, the score shows as a dash (as Sleeper does). Absent: yes */
   started?: boolean;
   /** Projected final points */
@@ -273,6 +276,7 @@ export default function MatchupDetail({ title, a, b, slots, projLabel = 'proj', 
         {s.username && <div className="truncate text-xs text-[var(--muted)]">@{s.username}</div>}
         <div className={`flex items-baseline gap-1.5 text-xl font-bold tabular-nums sm:text-2xl ${right ? 'flex-row-reverse' : ''} ${final && !won ? 'text-[var(--muted)]' : 'text-[var(--foreground)]'}`}>
           {s.started === false ? <span className="text-[var(--muted)]" title="No starter has played yet">–</span> : <LiveScore value={s.score} align={right ? 'right' : 'left'} />}
+          <EditMark score={s.score} edit={s.edit} />
           {won && <span role="img" aria-label="Won" className="text-base leading-none">🏆</span>}
         </div>
         {s.sub && <div className="text-xs tabular-nums text-[var(--muted)]">{s.sub}</div>}
@@ -348,6 +352,22 @@ export default function MatchupDetail({ title, a, b, slots, projLabel = 'proj', 
               <col />
             </colgroup>
             {rows('s', a.starters, b.starters, (i) => SLOT_LABEL[slots[i]] ?? slots[i] ?? '')}
+            {/* A score the commissioner set by hand: the difference, so the starters add up to it */}
+            {(a.edit || b.edit) && (
+              <tbody className="border-t border-[var(--border)]">
+                <tr>
+                  {[a, b].map((s, i) => (
+                    <td key={i} colSpan={i ? 1 : 2} className={`py-2 text-xs ${i ? 'pr-1.5 text-right' : 'pl-1.5'} text-[var(--muted)]`}>
+                      {s.edit ? (
+                        <>
+                          Commissioner adjustment <span className="font-semibold tabular-nums text-[var(--foreground)]">{s.edit > 0 ? '+' : '−'}{Math.abs(s.edit).toFixed(2)}</span>
+                        </>
+                      ) : null}
+                    </td>
+                  ))}
+                </tr>
+              </tbody>
+            )}
             {(benchA.length > 0 || benchB.length > 0) && (
               <>
                 <tbody className="border-t border-[var(--border)]">

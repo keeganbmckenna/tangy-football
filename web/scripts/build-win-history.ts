@@ -14,6 +14,7 @@
  * shared NFL week log instead (lib/winReplay.ts) until its file is built here.
  */
 
+import { scoreEditsFor } from '../lib/scoreEdits';
 import { mkdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -52,7 +53,7 @@ interface Timeline {
 const getJson = async <T>(url: string): Promise<T> => {
   const res = await fetch(url);
   if (!res.ok) throw new Error(`${res.status} ${url}`);
-  return res.json() as Promise<T>;
+  return scoreEditsFor(url, (await res.json()) as T);
 };
 
 async function leagueFor(season: string): Promise<SleeperLeague> {

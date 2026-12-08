@@ -4,6 +4,7 @@
  * link previews (lib/sharePreview.ts), which build their cards on the server.
  */
 
+import { withScoreEdits } from '@/lib/scoreEdits';
 import { SLEEPER_CONFIG, CACHE_CONFIG, cacheFor, FRESH_TAG } from '@/lib/config';
 import { buildLeagueChain, rostersUrl } from '@/lib/sleeper';
 import type { LeagueData, SleeperUser, SleeperRoster, SleeperMatchup, SleeperBracketMatchup } from '@/lib/types';
@@ -67,7 +68,7 @@ export async function loadLeagueData(seasonParam?: string | null): Promise<Leagu
           revalidate: isCurrentWeek ? CACHE_CONFIG.currentWeek : CACHE_CONFIG.completedWeek,
           ...(week === lastScoredWeek ? { tags: [FRESH_TAG] } : {}),
         },
-      }).then(res => res.json())
+      }).then(res => res.json()).then(withScoreEdits)
     );
   }
   const matchupsArray = await Promise.all(matchupPromises);

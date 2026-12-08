@@ -6,6 +6,9 @@ import type {
 } from '../types';
 import { calculateTeamStats } from './teamStats';
 import { getAvatarUrl, getTeamName } from './teamIdentity';
+import { bracketSeeds } from './playoffGames';
+import { seedTeams } from './playoffOdds';
+import { divisionRecordTiebreak } from '../config';
 
 export type PlacementValue = number;
 
@@ -15,6 +18,8 @@ export interface BracketTeamView {
   username: string;
   avatarUrl: string | null;
   seed: number | null;
+  /** The seed the league's rules give, where Sleeper's bracket seeds the team differently (a commissioner's edit) */
+  ruleSeed?: number;
   byeLabel?: string;
   isBye?: boolean;
   score: number | null;
@@ -185,13 +190,46 @@ const getWinnerFromScores = (team1Score: number | null, team2Score: number | nul
   return { winner: team2Id, loser: team1Id };
 };
 
-const buildSeedMap = (data: LeagueData, settings: LeagueSettings) => {
+/**
+ * Each team's seed: in the championship bracket, where Sleeper's bracket placed it (a commissioner
+ * can reorder it, ffbrains research/sleeper/RULES.md); otherwise by the league's rules (division
+ * winners first, the league's division tiebreak) and then the standings. Also the rule seeds of the
+ * teams Sleeper's bracket seeds differently.
+ */
+type SeedMap = { seeds: Record<number, number>; ruleSeeds: Record<number, number> };
+
+export const buildSeedMap = (data: LeagueData, settings: LeagueSettings): { seeds: Record<number, number>; ruleSeeds: Record<number, number> } => {
   const regularSeasonWeek = Math.min(data.lastScoredWeek, settings.regularSeasonEnd);
   const stats = calculateTeamStats(data, regularSeasonWeek);
-  return stats.reduce((acc: Record<number, number>, team) => {
-    acc[team.rosterId] = team.standing;
-    return acc;
-  }, {});
+  const seeds: Record<number, number> = Object.fromEntries(stats.map((t) => [t.rosterId, t.standing]));
+  const leagueSettings = data.league.settings ?? {};
+  const hasDivisions = (leagueSettings.divisions ?? 0) > 0;
+  const byRules = seedTeams(
+    stats.map((t) => ({
+      rosterId: t.rosterId,
+      teamName: t.teamName,
+      username: t.username,
+      division: hasDivisions ? (t.division ?? 0) : 0,
+      wins: t.wins,
+      losses: t.losses,
+      ties: t.ties,
+      pointsFor: t.totalPoints,
+      divWins: t.divisionRecord?.wins,
+      divLosses: t.divisionRecord?.losses,
+      divTies: t.divisionRecord?.ties,
+    })),
+    { playoffTeams: leagueSettings.playoff_teams ?? 6, hasDivisions, byes: 2, divisionRecordTiebreak: hasDivisions && divisionRecordTiebreak(data.league.season) }
+  ).seeds;
+  // The playoff teams by the rules, then everyone else in standings order
+  const rest = stats.filter((t) => !byRules.includes(t.rosterId)).sort((x, y) => x.standing - y.standing);
+  [...byRules, ...rest.map((t) => t.rosterId)].forEach((rosterId, i) => (seeds[rosterId] = i + 1));
+  const ruleSeeds: Record<number, number> = {};
+  for (const [id, seed] of Object.entries(bracketSeeds(data.winnersBracket ?? []))) {
+    const rosterId = Number(id);
+    if (seeds[rosterId] !== seed) ruleSeeds[rosterId] = seeds[rosterId];
+    seeds[rosterId] = seed;
+  }
+  return { seeds, ruleSeeds };
 };
 
 const buildTeamView = (
@@ -199,7 +237,7 @@ const buildTeamView = (
   data: LeagueData,
   score: number | null,
   winnerRosterId: number | null,
-  seedByRosterId: Record<number, number>,
+  seedMap: SeedMap,
   byeLabel?: string,
 ): BracketTeamView => {
   if (!rosterId) {
@@ -224,7 +262,8 @@ const buildTeamView = (
     name: teamInfo.name,
     username: teamInfo.username,
     avatarUrl: getAvatarUrl(user),
-    seed: seedByRosterId[rosterId] ?? null,
+    seed: seedMap.seeds[rosterId] ?? null,
+    ...(seedMap.ruleSeeds[rosterId] !== undefined && { ruleSeed: seedMap.ruleSeeds[rosterId] }),
     byeLabel,
     score,
     isWinner: winnerRosterId !== null && rosterId === winnerRosterId,
@@ -323,7 +362,7 @@ const buildBracketData = (
   settings: LeagueSettings,
   kind: 'winners' | 'losers',
   weeklyMatchups: Record<number, WeekMatchupInfo[]>,
-  seedByRosterId: Record<number, number>,
+  seedByRosterId: SeedMap,
 ): { rounds: BracketRoundView[]; placements: BracketGameView[] } => {
   if (!bracket?.length) {
     return { rounds: [] as BracketRoundView[], placements: [] as BracketGameView[] };
@@ -508,7 +547,7 @@ const buildPlacementGame = (
   rosterA: number | null,
   rosterB: number | null,
   targetRound: number,
-  seedByRosterId: Record<number, number>,
+  seedByRosterId: SeedMap,
 ) => {
   const legsPerRound = getLegsPerRound(data);
   const { weekStart, weeks } = getRoundWeeks(settings.playoffStart, targetRound, legsPerRound);

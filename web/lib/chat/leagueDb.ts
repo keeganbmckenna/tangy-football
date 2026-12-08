@@ -6,6 +6,7 @@
  * Opened read-only for queries: only one SELECT at a time, results capped.
  */
 
+import { scoreEdit } from '@/lib/scoreEdits';
 import { DatabaseSync } from 'node:sqlite';
 import { bestLineupPoints } from '@/lib/analyze/playoffOdds';
 import { bracketResults, postseasonKind } from '@/lib/analyze/history';
@@ -98,7 +99,8 @@ teams(season TEXT, roster_id INT, manager_id TEXT, team_name TEXT, wins INT, los
 
 -- One row per team per game (each game appears twice, once from each side). kind: 'regular', 'playoff', 'placement' (playoff-bracket games for 3rd/5th...), 'toilet' (toilet bowl), 'consolation'.
 -- "Points left on the bench" for a game is max_points - points (how far short of its best lineup it fell).
-games(season TEXT, week INT, roster_id INT, manager_id TEXT, opponent_roster_id INT, opponent_manager_id TEXT, points REAL, opponent_points REAL, result TEXT /*'W','L','T'*/, kind TEXT, max_points REAL /*that week's best possible lineup*/, matchup_id INT /*Sleeper's matchup number that week: for a link to the game*/)
+-- points is the official score: a commissioner can set a score by hand, and commissioner_adjustment is then how far that moved it from the lineup's own points (NULL when not edited).
+games(season TEXT, week INT, roster_id INT, manager_id TEXT, opponent_roster_id INT, opponent_manager_id TEXT, points REAL, opponent_points REAL, result TEXT /*'W','L','T'*/, kind TEXT, max_points REAL /*that week's best possible lineup*/, matchup_id INT /*Sleeper's matchup number that week: for a link to the game*/, commissioner_adjustment REAL)
 
 -- Every player on every team's roster each week the team played a game: started = 1 for the lineup, 0 for the bench (bench players' own points: started = 0). slot is the lineup slot ('QB','RB','WR','TE','FLEX','K','DEF', ...) or 'BN'.
 lineups(season TEXT, week INT, roster_id INT, manager_id TEXT, player_id TEXT, position TEXT, slot TEXT, started INT, points REAL)
@@ -141,7 +143,7 @@ const DDL = `
 CREATE TABLE seasons(season TEXT, teams INT, playoff_week_start INT, playoff_teams INT, last_scored_week INT, complete INT, champion_manager_id TEXT, runner_up_manager_id TEXT, last_place_manager_id TEXT, scoring TEXT);
 CREATE TABLE managers(manager_id TEXT PRIMARY KEY, username TEXT, first_name TEXT);
 CREATE TABLE teams(season TEXT, roster_id INT, manager_id TEXT, team_name TEXT, wins INT, losses INT, ties INT, points_for REAL, points_against REAL, max_points REAL, regular_season_rank INT, made_playoffs INT, playoff_finish INT, last_place INT);
-CREATE TABLE games(season TEXT, week INT, roster_id INT, manager_id TEXT, opponent_roster_id INT, opponent_manager_id TEXT, points REAL, opponent_points REAL, result TEXT, kind TEXT, max_points REAL, matchup_id INT);
+CREATE TABLE games(season TEXT, week INT, roster_id INT, manager_id TEXT, opponent_roster_id INT, opponent_manager_id TEXT, points REAL, opponent_points REAL, result TEXT, kind TEXT, max_points REAL, matchup_id INT, commissioner_adjustment REAL);
 CREATE TABLE lineups(season TEXT, week INT, roster_id INT, manager_id TEXT, player_id TEXT, position TEXT, slot TEXT, started INT, points REAL);
 CREATE TABLE players(player_id TEXT PRIMARY KEY, name TEXT, position TEXT, nfl_team TEXT);
 CREATE TABLE player_weeks(season TEXT, week INT, player_id TEXT, position TEXT, nfl_team TEXT, opponent TEXT, points REAL, ${STAT_COLUMNS.map(([c]) => `${c} REAL`).join(', ')}, rostered_by_roster_id INT, started INT);
@@ -244,7 +246,7 @@ export function addSeason(db: DatabaseSync, s: SeasonSource, firstNames: Record<
   const ins = {
     season: insert(db, 'seasons', 10),
     team: insert(db, 'teams', 14),
-    game: insert(db, 'games', 12),
+    game: insert(db, 'games', 13),
     lineup: insert(db, 'lineups', 9),
     playerWeek: insert(db, 'player_weeks', 9 + STAT_COLUMNS.length),
     txn: insert(db, 'transactions', 7),
@@ -344,7 +346,7 @@ export function addSeason(db: DatabaseSync, s: SeasonSource, firstNames: Record<
         const kind = w < playoffStart ? 'regular' : postseasonKind(w - playoffStart + 1, [x.roster_id, y.roster_id], s.winners, s.losers);
         for (const [a, b] of [[x, y], [y, x]] as const) {
           const result = a.points > b.points ? 'W' : a.points < b.points ? 'L' : 'T';
-          ins.game.run(season, w, a.roster_id, owner.get(a.roster_id) ?? null, b.roster_id, owner.get(b.roster_id) ?? null, a.points, b.points, result, kind, maxPoints.get(a.roster_id) ?? null, a.matchup_id ?? null);
+          ins.game.run(season, w, a.roster_id, owner.get(a.roster_id) ?? null, b.roster_id, owner.get(b.roster_id) ?? null, a.points, b.points, result, kind, maxPoints.get(a.roster_id) ?? null, a.matchup_id ?? null, scoreEdit(a) || null);
         }
       }
     });

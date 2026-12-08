@@ -1,5 +1,6 @@
 import { LeagueData, SleeperMatchup, WeekMatchup } from '../types';
 import { getTeamName } from './teamIdentity';
+import { scoreEdit } from '../scoreEdits';
 
 /**
  * Organizes matchup data by week with team names and results
@@ -53,12 +54,14 @@ export function getWeeklyMatchups(data: LeagueData): Record<number, WeekMatchup[
             username: team1.username,
             points: team1Data.points,
             rosterId: team1Data.roster_id,
+            ...(scoreEdit(team1Data) && { edit: scoreEdit(team1Data) }),
           },
           team2: {
             name: team2.name,
             username: team2.username,
             points: team2Data.points,
             rosterId: team2Data.roster_id,
+            ...(scoreEdit(team2Data) && { edit: scoreEdit(team2Data) }),
           },
           winner,
         });

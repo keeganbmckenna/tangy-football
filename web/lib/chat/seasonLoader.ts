@@ -5,6 +5,7 @@
  * with its caches (lib/chat/leagueSources.ts); scripts/build-ask-db.ts uses it as it is.
  */
 
+import { withScoreEdits } from '@/lib/scoreEdits';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { LEGACY_CHAMPIONS, LEGACY_SEASONS, MANAGER_FIRST_NAMES } from '@/lib/data/legacyHistory';
@@ -119,7 +120,7 @@ export async function fetchSeasonSource(league: SleeperLeague, io: SleeperIo): P
   const draft = drafts.find((d) => d.status === 'complete') ?? drafts[0] ?? null;
   const scored = league.settings?.last_scored_leg ?? 0;
   const [matchups, transactions, stats, draftPicks] = await Promise.all([
-    pooled(weeks.map((w) => () => io.json<SleeperMatchup[]>(`${SLEEPER_API}/league/${id}/matchups/${w}`, complete || w <= scored))),
+    pooled(weeks.map((w) => () => io.json<SleeperMatchup[]>(`${SLEEPER_API}/league/${id}/matchups/${w}`, complete || w <= scored).then(withScoreEdits))),
     pooled(weeks.map((w) => () => io.json<SleeperTransaction[]>(`${SLEEPER_API}/league/${id}/transactions/${w}`, complete).catch(() => []))),
     pooled(weeks.map((w) => () => io.weekStats(league.season, w, complete || w < lastScored).catch(() => [] as StatRow[]))),
     draft ? io.json<SleeperDraftPick[]>(`${SLEEPER_API}/draft/${draft.draft_id}/picks`, complete).catch(() => []) : Promise.resolve([]),

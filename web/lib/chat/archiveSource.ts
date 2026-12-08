@@ -4,6 +4,7 @@
  * (scripts/chat-eval.ts): the same tables as the live site, from files instead of Sleeper.
  */
 
+import { withScoreEdits } from '@/lib/scoreEdits';
 import { readFileSync, existsSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import path from 'node:path';
@@ -36,7 +37,7 @@ export function archivedSeason(season: string, dir = ARCHIVE_DIR): SeasonSource 
     rosters: load('rosters.json.gz'),
     winners: load('winners_bracket.json.gz'),
     losers: load('losers_bracket.json.gz'),
-    matchups: weeks.map((w) => load(`matchups/${w}.json.gz`)),
+    matchups: weeks.map((w) => withScoreEdits(load(`matchups/${w}.json.gz`))),
     transactions: weeks.map((w) => (existsSync(path.join(base, 'transactions', `${w}.json.gz`)) ? load(`transactions/${w}.json.gz`) : [])),
     draftPicks: existsSync(path.join(base, 'draft_picks.json.gz')) ? load('draft_picks.json.gz') : [],
     draftType: draft?.type ?? null,

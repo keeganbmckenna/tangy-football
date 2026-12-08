@@ -8,6 +8,7 @@ import { getTeamName, teamAvatarUrl } from '@/lib/analyze/teamIdentity';
 import { useMyTeam } from '@/hooks/useMyTeam';
 import { formatStatLine } from '@/lib/analyze/statLine';
 import type { LeagueData } from '@/lib/types';
+import { scoreEdit } from '@/lib/scoreEdits';
 
 export interface LineupTeam {
   rosterId: number;
@@ -81,6 +82,7 @@ export function useMatchupLineups(leagueData: LeagueData | null | undefined) {
       username: leagueData ? getTeamName(team.rosterId, leagueData).username : undefined,
       avatarUrl: teamAvatarUrl(leagueData, team.rosterId),
       score: team.points,
+      edit: scoreEdit(sm) || undefined,
       sub: projected > 0 ? `projected ${projected.toFixed(1)}` : undefined,
       starters: starters.map((id) => (!id || id === '0' ? null : player(id))),
       bench: (sm.players ?? []).filter((id) => !starters.includes(id)).map(player).sort((x, y) => y.points - x.points),

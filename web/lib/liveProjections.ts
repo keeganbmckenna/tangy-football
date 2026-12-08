@@ -4,6 +4,7 @@
  * /api/live and by the win-probability history (scripts/build-win-history.ts).
  */
 
+import { scoreEditsFor } from '@/lib/scoreEdits';
 import { SLEEPER_CONFIG, CACHE_CONFIG } from '@/lib/config';
 import type { SleeperMatchup } from '@/lib/types';
 import { currentStatus, defenseExpected, injuryAdjusted, leaguePoints, playerSpreadRatio, type LiveGame, type LiveProjection } from '@/lib/analyze/live';
@@ -17,7 +18,7 @@ export const fetchJson = async <T,>(url: string, revalidate: number | false = CA
   if (!response.ok) {
     throw new Error(`Request failed (${response.status}): ${url}`);
   }
-  return response.json() as Promise<T>;
+  return scoreEditsFor(url, (await response.json()) as T);
 };
 
 // Projections (with injury statuses) are too big for the fetch cache: kept here a couple of minutes

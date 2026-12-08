@@ -16,6 +16,8 @@ export interface BoardTeam {
   avatarUrl?: string | null;
   /** Leave out where seeds aren't known (no bubble); null shows a dash */
   seed?: number | null;
+  /** The seed the league's rules give, where the commissioner seeded the team differently in Sleeper */
+  ruleSeed?: number;
   /** Small line under the name (record, odds); defaults to @username */
   caption?: string | null;
   score?: number | null;
@@ -63,8 +65,16 @@ function Slot({ team, decided }: { team: BoardTeam; decided: boolean }) {
     <div className={`flex items-center gap-2 ${lost ? 'opacity-60' : ''}`}>
       {/* No bubble at all where seeds aren't known (seed left out); null is an unseeded team */}
       {team.seed !== undefined && (
-        <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[var(--neutral-bg)] text-[10px] font-bold text-[var(--foreground)]">
+        <span
+          className={`relative flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[var(--neutral-bg)] text-[10px] font-bold text-[var(--foreground)] ${team.ruleSeed !== undefined ? 'cursor-help ring-1 ring-[var(--muted)]' : ''}`}
+          {...(team.ruleSeed !== undefined && {
+            role: 'img',
+            title: `Seeded ${team.seed} by the commissioner in Sleeper (${team.ruleSeed} by the league's rules)`,
+            'aria-label': `Seed ${team.seed}, set by the commissioner (${team.ruleSeed} by the league's rules)`,
+          })}
+        >
           {team.seed ?? '–'}
+          {team.ruleSeed !== undefined && <span aria-hidden className="absolute -right-1 -top-1.5 text-[9px] font-normal text-[var(--muted)]">✎</span>}
         </span>
       )}
       <TeamAvatar url={team.avatarUrl} name={team.name} />

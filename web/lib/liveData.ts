@@ -3,6 +3,7 @@
  * public scoreboard, and fantasy points computed from Sleeper's live player stats.
  */
 
+import { scoreEditsFor } from '@/lib/scoreEdits';
 import { driveFor, gameRemaining, withLivePoints, type LiveGame } from './analyze/live';
 import { pickStats, type StatLine } from './analyze/statLine';
 import { SLEEPER_CONFIG } from './config';
@@ -18,7 +19,7 @@ const fetchJson = async <T,>(url: string, revalidate: number | false): Promise<T
   const signal = AbortSignal.timeout(UPSTREAM_TIMEOUT_MS);
   const response = await fetch(url, revalidate === false ? { cache: 'no-store', signal } : { next: { revalidate }, signal });
   if (!response.ok) throw new Error(`Request failed (${response.status}): ${url}`);
-  return response.json() as Promise<T>;
+  return scoreEditsFor(url, (await response.json()) as T);
 };
 
 interface EspnEvent {

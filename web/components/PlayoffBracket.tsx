@@ -16,6 +16,7 @@ const toBoardTeam = (t: BracketTeamView): BoardTeam =>
         username: t.username,
         avatarUrl: t.avatarUrl,
         seed: t.seed ?? null,
+        ruleSeed: t.ruleSeed,
         score: t.score,
         won: t.isWinner,
       };
