@@ -7,7 +7,7 @@
 
 import { unstable_cache } from 'next/cache';
 import { SLEEPER_CONFIG, CACHE_CONFIG } from '@/lib/config';
-import { buildLeagueChain } from '@/lib/sleeper';
+import { buildLeagueChain, rostersUrl } from '@/lib/sleeper';
 import { fetchJson } from '@/lib/oddsData';
 import { getAvatarUrl, getTeamName } from '@/lib/analyze/teamIdentity';
 import { bracketResults, postseasonKind, type HistoryData, type HistoryGame, type HistorySeason } from '@/lib/analyze/history';
@@ -29,7 +29,7 @@ async function seasonHistory(league: SleeperLeague) {
 
   const [users, rosters, winners, losers, weeks] = await Promise.all([
     fetchJson<SleeperUser[]>(`${baseUrl}/league/${id}/users`, cache),
-    fetchJson<SleeperRoster[]>(`${baseUrl}/league/${id}/rosters`, cache),
+    fetchJson<SleeperRoster[]>(rostersUrl(baseUrl, league), cache),
     bracket('winners_bracket', !!league.bracket_id),
     bracket('losers_bracket', !!league.loser_bracket_id),
     Promise.all(

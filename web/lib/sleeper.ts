@@ -5,6 +5,14 @@
 import { CACHE_CONFIG, cacheFor } from '@/lib/config';
 import type { SleeperLeague } from '@/lib/types';
 
+/**
+ * A league's rosters, keyed on its last scored week. The records in them change only when Sleeper
+ * scores a week, and a cached copy past its time is served once more, so without the key the
+ * standings could show last week's records next to the newly scored week (Sleeper ignores the query).
+ */
+export const rostersUrl = (baseUrl: string, league: Pick<SleeperLeague, 'league_id' | 'settings'>) =>
+  `${baseUrl}/league/${league.league_id}/rosters?scored=${league.settings?.last_scored_leg ?? 0}`;
+
 export const fetchLeague = async (baseUrl: string, leagueId: string) => {
   const response = await fetch(`${baseUrl}/league/${leagueId}`, cacheFor(CACHE_CONFIG.leagueData));
 

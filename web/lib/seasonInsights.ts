@@ -4,6 +4,7 @@
  * the starters' projections) and the season's waiver and free-agent moves.
  */
 
+import { rostersUrl } from '@/lib/sleeper';
 import { SLEEPER_CONFIG, CACHE_CONFIG } from '@/lib/config';
 import type { SleeperLeague, SleeperMatchup, SleeperRoster, SleeperTransaction } from '@/lib/types';
 import { fetchJson, weekProjections } from '@/lib/oddsData';
@@ -27,7 +28,7 @@ export async function buildSeasonInsights(league: SleeperLeague): Promise<Season
         fetchJson<SleeperTransaction[]>(`${baseUrl}/league/${id}/transactions/${i + 1}`, revalidate(i + 1)).catch(() => [] as SleeperTransaction[])
       )
     ),
-    fetchJson<SleeperRoster[]>(`${baseUrl}/league/${id}/rosters`, CACHE_CONFIG.leagueData),
+    fetchJson<SleeperRoster[]>(rostersUrl(baseUrl, league), CACHE_CONFIG.leagueData),
   ]);
 
   // Names and positions: each player's latest projection row
