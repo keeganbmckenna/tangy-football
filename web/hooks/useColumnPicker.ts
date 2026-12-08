@@ -42,16 +42,20 @@ function read(id: string, columns: PickableColumn[]): string[] {
  * each column from its own width as before.
  */
 export function useColumnPicker(id: string, columns: PickableColumn[], sortedBy: string[] = []): ColumnPicker {
-  const [shown, setShown] = useState<string[]>(() => read(id, columns));
+  // Keyed by id: a table that switches to another id (a setting changed) reads that one's picks
+  const [picked, setPicked] = useState<{ id: string; shown: string[] }>(() => ({ id, shown: read(id, columns) }));
+  if (picked.id !== id) setPicked({ id, shown: read(id, columns) });
+  const shown = picked.id === id ? picked.shown : read(id, columns);
   const toggle = (key: string) =>
-    setShown((cols) => {
+    setPicked((p) => {
+      const cols = p.id === id ? p.shown : read(id, columns);
       const next = cols.includes(key) ? cols.filter((k) => k !== key) : [...cols, key];
       try {
         window.localStorage.setItem(storageKey(id), JSON.stringify(next));
       } catch {
         // Not remembered (private browsing): it still toggles
       }
-      return next;
+      return { id, shown: next };
     });
   const col = (key: string) => {
     const column = columns.find((c) => c.key === key);

@@ -65,6 +65,8 @@ const DIVISION_COLUMNS: PickableColumn[] = [
   { key: 'maxPf', label: 'Max PF', from: 'md' },
 ];
 const MAX_PF_TIP = "Max points: what the team's best possible lineup would have scored every week so far. The gap to Points is what its lineup choices left on the bench";
+/** With the division-record tiebreak: the division record shows on phones from the start */
+const DIVISION_COLUMNS_TIEBREAK = DIVISION_COLUMNS.map((c) => (c.key === 'divRecord' ? { ...c, phoneDefault: true } : c));
 /** The same for the overall standings (leagues without divisions): no division record */
 const OVERALL_COLUMNS = DIVISION_COLUMNS.filter((c) => c.key !== 'divRecord');
 
@@ -93,6 +95,8 @@ interface PlayoffRaceProps {
   playoffOdds?: Record<number, number> | null;
   /** Playoff spots, divisions and byes clinched (or, after the season, got) */
   clinches?: Clinches | null;
+  /** Division ties go to division record (the league's rule, lib/config.ts): its column shows on phones too, from the start */
+  divisionTiebreak?: boolean;
 }
 
 interface TeamRowProps {
@@ -278,8 +282,10 @@ function DivisionCard({
   cols,
   odds,
   clinches,
+  divisionTiebreak,
 }: {
   division: DivisionStanding;
+  divisionTiebreak?: boolean;
   clinches?: Clinches | null;
   annotations?: Map<number, StandingAnnotation>;
   avatar?: string;
@@ -306,7 +312,15 @@ function DivisionCard({
               {odds !== undefined && (
                 <th className={`${cols.col('odds')} px-4 py-2 text-left text-xs font-medium text-[var(--muted)] uppercase w-20`}><Term tip="Playoff odds: the chance of making the playoffs, from the model on the Playoffs tab">Odds</Term></th>
               )}
-              <th className={`${cols.col('divRecord')} px-4 py-2 text-left text-xs font-medium text-[var(--muted)] uppercase w-20`}><Term tip="Division record: wins and losses in regular-season games against this division's other teams. Standings ties are broken by points, not by this">Div</Term></th>
+              <th className={`${cols.col('divRecord')} px-4 py-2 text-left text-xs font-medium text-[var(--muted)] uppercase w-20`}><Term
+                  tip={
+                    divisionTiebreak
+                      ? "Division record: wins and losses in regular-season games against this division's other teams. A tie on record for the division goes to this, then to points"
+                      : "Division record: wins and losses in regular-season games against this division's other teams. Standings ties are broken by points, not by this"
+                  }
+                >
+                  Div
+                </Term></th>
               <th className={`${cols.col('streak')} px-4 py-2 text-left text-xs font-medium text-[var(--muted)] uppercase w-16`}><Term tip="Streak: the current run of wins (W) or losses (L) in a row">Strk</Term></th>
               <th className="px-4 py-2 text-left text-xs font-medium text-[var(--muted)] uppercase w-24"><Short short="Pts" long="Points" /></th>
               <th className={`${cols.col('pa')} px-4 py-2 text-left text-xs font-medium text-[var(--muted)] uppercase w-24`}><Term tip="Points against: what this team's opponents have scored against it">PA</Term></th>
@@ -477,11 +491,13 @@ function WildCardCard({
   );
 }
 
-export default function PlayoffRace({ divisions, wildCard, standings, playoffTeams, annotations, divisionAvatars, playoffOdds, clinches }: PlayoffRaceProps) {
-  // One picker for every division card, so adding a column on a phone adds it to all of them
+export default function PlayoffRace({ divisions, wildCard, standings, playoffTeams, annotations, divisionAvatars, playoffOdds, clinches, divisionTiebreak = false }: PlayoffRaceProps) {
+  // One picker for every division card, so adding a column on a phone adds it to all of them. With
+  // the division-record tiebreak, the division record decides standings, so it shows from the start
+  // (its own remembered picks: a choice made without the tiebreak doesn't hide it)
   const divisionCols = useColumnPicker(
-    'division-standings',
-    playoffOdds !== undefined ? [ODDS_COLUMN, ...DIVISION_COLUMNS] : DIVISION_COLUMNS
+    divisionTiebreak ? 'division-standings-tiebreak' : 'division-standings',
+    [...(playoffOdds !== undefined ? [ODDS_COLUMN] : []), ...(divisionTiebreak ? DIVISION_COLUMNS_TIEBREAK : DIVISION_COLUMNS)]
   );
   return (
     <div className="space-y-6">
@@ -493,7 +509,7 @@ export default function PlayoffRace({ divisions, wildCard, standings, playoffTea
             <ColumnChips picker={divisionCols} />
           </div>
           {divisions.map((division) => (
-            <DivisionCard key={division.division} division={division} annotations={annotations} avatar={divisionAvatars?.[division.division]} cols={divisionCols} odds={playoffOdds} clinches={clinches} />
+            <DivisionCard key={division.division} division={division} annotations={annotations} avatar={divisionAvatars?.[division.division]} cols={divisionCols} odds={playoffOdds} clinches={clinches} divisionTiebreak={divisionTiebreak} />
           ))}
         </div>
       ) : (

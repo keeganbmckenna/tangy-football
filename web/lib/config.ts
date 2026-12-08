@@ -24,6 +24,24 @@ export const SLEEPER_CONFIG = {
 } as const;
 
 /**
+ * The league's own rules that Sleeper doesn't have (the commissioner sets the bracket by them)
+ */
+export const LEAGUE_RULES = {
+  /**
+   * From this season on, a tie on record for a division goes to division record, then points for
+   * (Sleeper goes straight to points for). Wild cards still go to points for. null turns it off.
+   */
+  divisionRecordTiebreakFrom: 2026 as number | null,
+};
+
+/** How ties on record are broken: the league's own rules, or Sleeper's (points for for every tie) */
+export type Tiebreak = 'league' | 'points';
+
+/** Whether a season breaks division ties by division record (LEAGUE_RULES) */
+export const divisionRecordTiebreak = (season: string | number | undefined): boolean =>
+  LEAGUE_RULES.divisionRecordTiebreakFrom !== null && Number(season) >= LEAGUE_RULES.divisionRecordTiebreakFrom;
+
+/**
  * Application metadata
  */
 export const APP_CONFIG = {

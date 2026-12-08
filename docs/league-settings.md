@@ -38,6 +38,7 @@ The playoff odds, trade analyzer, waiver finder and history don't use `getLeague
 
 ## Assumptions
 
-- **Seeding:** division winners are seeded first, then wild cards. Ties on record go to points for.
+- **Seeding:** division winners are seeded first, then wild cards. Ties on record go to points for, which is how Sleeper seeds its bracket.
+- **Division tiebreak (the league's own rule, from 2026):** a tie on record for a division goes to division record, then points for. Wild cards still go to points for, and division winners are still seeded among themselves by record, then points for. Sleeper doesn't have this rule, so the commissioner sets the bracket by it. The switch is `LEAGUE_RULES.divisionRecordTiebreakFrom` in `web/lib/config.ts` (`null` turns it off). It reaches everything that ranks teams through `PlayoffFormat.divisionRecordTiebreak` (set by `playoffFormat`) and `calculateDivisionStandings`. Each team's division record goes along as `divWins`, `divLosses` and `divTies`, and the remaining division games count in the simulation, the exact scenarios and What If. With the rule on, the division cards show the Div column on phones from the start. The header's settings menu (the gear) lets a viewer pick Sleeper's tiebreaks instead (saved on their device; the Playoffs tab then loads `/api/playoff-odds?tiebreak=points`). The odds history, trade tools and Ask chat always use the league's rule.
 - **Byes:** the top 2 seeds get first-round byes. This is the bracket shape this league uses, and it's assumed rather than read from Sleeper (`playoffFormat` sets `byes: 2`).
 - **Toilet bowl:** the lower score advances, so the final's "winner" in Sleeper's losers bracket is the team that loses the toilet bowl.

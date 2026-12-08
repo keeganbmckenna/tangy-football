@@ -46,7 +46,8 @@ import { FootballSpinner } from '@/components/ui/Football';
 import Chalkboard from '@/components/ui/Chalkboard';
 import HomeLink from '@/components/ui/HomeLink';
 import { ErrorBoundary } from '@/components/ui/ErrorBoundary';
-import ThemeToggle from '@/components/ui/ThemeToggle';
+import SettingsMenu from '@/components/ui/SettingsMenu';
+import { useDivisionRecordTiebreak } from '@/hooks/useTiebreak';
 import RefreshButton from '@/components/ui/RefreshButton';
 import JumpBar from '@/components/ui/JumpBar';
 import { broadcastRefresh } from '@/hooks/useRefresh';
@@ -189,11 +190,20 @@ export default function App() {
   const [weeklyRankings, setWeeklyRankings] = useState<Record<string, number[]>>({});
   const [playEveryoneData, setPlayEveryoneData] = useState<PlayEveryoneStats[]>([]);
   const [scheduleLuckSimulation, setScheduleLuckSimulation] = useState<ScheduleLuckSimulation | null>(null);
-  const [divisions, setDivisions] = useState<DivisionStanding[]>([]);
-  const [wildCard, setWildCard] = useState<WildCardStanding[]>([]);
   const [postseasonBrackets, setPostseasonBrackets] = useState<PostseasonBrackets | null>(null);
 
   const leagueSettings = leagueData ? getLeagueSettings(leagueData.league) : null;
+
+  // Division standings and the wild card race, by the tiebreaks this viewer has picked (the settings menu)
+  const divisionTiebreak = useDivisionRecordTiebreak(leagueData?.league.season);
+  const { divisions, wildCard } = useMemo((): { divisions: DivisionStanding[]; wildCard: WildCardStanding[] } => {
+    if (!leagueData || !teamStats.length) return { divisions: [], wildCard: [] };
+    const settings = getLeagueSettings(leagueData.league);
+    const hasDivisions = settings.divisions > 0;
+    const divisionStandings = hasDivisions ? calculateDivisionStandings(teamStats, divisionTiebreak) : [];
+    const wildCardSpots = hasDivisions ? Math.max(settings.playoffTeams - settings.divisions, 0) : 0;
+    return { divisions: divisionStandings, wildCard: wildCardSpots > 0 ? calculateWildCardStandings(teamStats, settings.playoffTeams) : [] };
+  }, [leagueData, teamStats, divisionTiebreak]);
   // Seasons before Sleeper: final standings, brackets or just the final (lib/data/legacyHistory.ts)
   const legacySeasons = PRE_SLEEPER_SEASONS;
   const isLegacySeason = legacySeasons.includes(selectedSeason);
@@ -265,19 +275,6 @@ export default function App() {
       setWeeklyRankings(calculateWeeklyRankings(stats, regularSeasonWeekCap));
       setPlayEveryoneData(calculatePlayEveryoneStats(stats, regularSeasonWeekCap));
       setScheduleLuckSimulation(simulateScheduleLuck(stats, 20000, regularSeasonWeekCap));
-
-      // Calculate division standings and wild card race
-      const hasDivisions = leagueSettings.divisions > 0;
-      const divisionStandings = hasDivisions ? calculateDivisionStandings(stats) : [];
-      setDivisions(divisionStandings);
-
-      const wildCardSpots = hasDivisions
-        ? Math.max(leagueSettings.playoffTeams - leagueSettings.divisions, 0)
-        : 0;
-      const wildCardStandings = wildCardSpots > 0
-        ? calculateWildCardStandings(stats, leagueSettings.playoffTeams)
-        : [];
-      setWildCard(wildCardStandings);
 
       setLoading(false);
       return true;
@@ -547,6 +544,7 @@ export default function App() {
           standings={teamStats}
           playoffTeams={leagueSettings?.playoffTeams ?? teamStats.length}
           divisionAvatars={leagueData?.divisionAvatars}
+          divisionTiebreak={divisionTiebreak}
         />
       </section>
     </ErrorBoundary>
@@ -576,12 +574,12 @@ export default function App() {
       <header className="site-header relative bg-[var(--surface-elevated)] shadow-md border-b border-[var(--border)] md:sticky md:top-0 z-40">
         {/* On Ask, phones get a slimmer header (no team picker), so the chat has the room */}
         <div className={`relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 ${activeTab === 'ask' ? 'pt-2 pb-0 md:pt-4 md:pb-2' : 'pt-4 pb-2'}`}>
-          {/* Refresh on the left, theme on the right: the title stays centered between them */}
+          {/* Refresh on the left, settings on the right: the title stays centered between them */}
           <div className={`absolute left-4 sm:left-6 lg:left-8 ${activeTab === 'ask' ? 'top-2 md:top-4' : 'top-4'}`}>
             <RefreshButton onRefresh={refreshAll} />
           </div>
           <div className={`absolute right-4 sm:right-6 lg:right-8 ${activeTab === 'ask' ? 'top-2 md:top-4' : 'top-4'}`}>
-            <ThemeToggle />
+            <SettingsMenu />
           </div>
           <div className="px-12 text-center sm:px-0">
             <HomeLink onHome={goHome}>

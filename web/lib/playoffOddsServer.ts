@@ -6,7 +6,7 @@
  */
 
 import { unstable_cache } from 'next/cache';
-import { SLEEPER_CONFIG, CACHE_CONFIG, FRESH_TAG } from '@/lib/config';
+import { SLEEPER_CONFIG, CACHE_CONFIG, FRESH_TAG, divisionRecordTiebreak, type Tiebreak } from '@/lib/config';
 import type { SleeperLeague } from '@/lib/types';
 import { fetchJson, loadOddsInputs } from '@/lib/oddsData';
 import {
@@ -35,7 +35,7 @@ import type { PlayoffRun } from '@/lib/analyze/playoffRun';
 
 
 // Bump when the model or response shape changes: cached results outlive deploys
-const CACHE_VERSION = 'v30'; // v30: paths keep only the results a team needs
+const CACHE_VERSION = 'v31'; // v31: division records and the division-record tiebreak
 
 type Built = PlayoffOddsResponse & { runBase: PlayoffRunBase | null };
 
@@ -62,8 +62,8 @@ function pathsFor(
   });
 }
 
-async function build(league: SleeperLeague): Promise<Built> {
-  const inputs = await loadOddsInputs(league);
+async function build(league: SleeperLeague, tiebreak: Tiebreak): Promise<Built> {
+  const inputs = await loadOddsInputs(league, tiebreak);
   const { format, teams, remaining, lastScoredWeek, regularSeasonEnd, playoffWeekStart, hasToiletBowl } = inputs;
   // The fitted model (fittedStrength); the earlier one only without projections
   const { meanByWeek, spread } = inputs.fitted ?? inputs;
@@ -141,12 +141,13 @@ async function build(league: SleeperLeague): Promise<Built> {
 }
 
 /** The brackets' odds, with the week being played at its live odds once a game has kicked off */
-async function playoffRun(league: SleeperLeague, base: PlayoffRunBase): Promise<PlayoffRun> {
+async function playoffRun(league: SleeperLeague, base: PlayoffRunBase, tiebreak: Tiebreak): Promise<PlayoffRun> {
   const live = base.week > base.lastScoredWeek ? await liveWeekOdds(league) : null;
   const games = live?.week === base.week ? live.games : null;
   return unstable_cache(async () => runPlayoffs(base, games), [
     'playoff-run',
     CACHE_VERSION,
+    tiebreak,
     league.league_id,
     String(base.lastScoredWeek),
     String(base.week),
@@ -155,14 +156,14 @@ async function playoffRun(league: SleeperLeague, base: PlayoffRunBase): Promise<
 }
 
 /** The odds with the week being played's games at their live odds, once one has kicked off */
-async function withLive(league: SleeperLeague, base: PlayoffOddsResponse): Promise<PlayoffOddsResponse['live']> {
+async function withLive(league: SleeperLeague, base: PlayoffOddsResponse, tiebreak: Tiebreak): Promise<PlayoffOddsResponse['live']> {
   const model = base.model;
   const live = model ? await liveWeekOdds(league) : null;
   if (!model || !live || !model.remaining.some((g) => g.week === live.week)) return null;
   const run = unstable_cache(
     async () =>
       simulatePlayoffOdds(base.teams, model.remaining, base.format, model.meanByWeek, model.spread, 20000, 2026, base.playoffWeekStart, base.toiletBracket.length > 0, model.teamSpread, undefined, live.games),
-    ['playoff-odds-live', CACHE_VERSION, league.league_id, String(live.week), live.fetchedAt]
+    ['playoff-odds-live', CACHE_VERSION, tiebreak, league.league_id, String(live.week), live.fetchedAt]
   );
   // The exact scenarios as the week is played: its finished games counted as results
   const settled = withFinishedLive(base.teams, model.remaining, live.games, live.week);
@@ -198,18 +199,20 @@ async function withLive(league: SleeperLeague, base: PlayoffOddsResponse): Promi
  * elimination scenarios. Cached until the next week is scored (and at most
  * CACHE_CONFIG.playoffOdds seconds, so roster moves feed the projections).
  */
-export async function getPlayoffOdds(): Promise<PlayoffOddsResponse> {
+export async function getPlayoffOdds(asked: Tiebreak = 'league'): Promise<PlayoffOddsResponse> {
   const { leagueId, baseUrl } = SLEEPER_CONFIG;
   const league = await fetchJson<SleeperLeague>(`${baseUrl}/league/${leagueId}`, CACHE_CONFIG.leagueData);
   const lastScored = league.settings?.last_scored_leg ?? 0;
-  const cached = unstable_cache(() => build(league), ['playoff-odds', CACHE_VERSION, league.league_id, String(lastScored)], {
+  // A season without the league's own tiebreak is the same either way: one copy
+  const tiebreak: Tiebreak = divisionRecordTiebreak(league.season) ? asked : 'league';
+  const cached = unstable_cache(() => build(league, tiebreak), ['playoff-odds', CACHE_VERSION, tiebreak, league.league_id, String(lastScored)], {
     revalidate: CACHE_CONFIG.playoffOdds,
     tags: [FRESH_TAG],
   });
   const { runBase, ...base } = await cached();
   return {
     ...base,
-    live: base.status === 'in_progress' ? await withLive(league, base) : null,
-    run: runBase ? await playoffRun(league, runBase) : null,
+    live: base.status === 'in_progress' ? await withLive(league, base, tiebreak) : null,
+    run: runBase ? await playoffRun(league, runBase, tiebreak) : null,
   };
 }

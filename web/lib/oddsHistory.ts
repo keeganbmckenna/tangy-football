@@ -156,7 +156,7 @@ export async function buildOddsHistory(league: SleeperLeague): Promise<OddsHisto
       lineups[w] = Object.fromEntries(rosters.map((r) => [r.roster_id, bestLineupPoints(roster.get(r.roster_id) ?? [], v, rosterPositions)]));
     }
     const teams: OddsTeam[] = rosters.map((r) => {
-      const rec = record(matchups, r.roster_id, k);
+      const rec = record(matchups, r.roster_id, k, division);
       return { rosterId: r.roster_id, teamName: '', username: '', division: division.get(r.roster_id) ?? 0, ...rec };
     });
     const weeklyScores = Object.fromEntries(rosters.map((r) => [r.roster_id, record(matchups, r.roster_id, k).scores]));
@@ -210,7 +210,7 @@ export async function buildOddsHistory(league: SleeperLeague): Promise<OddsHisto
       teamName: '',
       username: '',
       division: division.get(r.roster_id) ?? 0,
-      ...record(matchups, r.roster_id, regularSeasonEnd),
+      ...record(matchups, r.roster_id, regularSeasonEnd, division),
     }));
     const { seeds } = seedTeams(finalTeams, format);
     const toiletBowl = hasToiletBowl && (settings.playoff_type ?? 0) === 0;

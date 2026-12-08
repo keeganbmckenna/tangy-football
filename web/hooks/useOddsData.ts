@@ -5,6 +5,7 @@ import type { PlayoffOddsResponse } from '@/lib/analyze/playoffOdds';
 import type { OddsHistoryResponse } from '@/lib/oddsHistory';
 import { fetchFirst, forgetShared, useSharedFetch } from '@/hooks/useSharedFetch';
 import { onRefresh } from '@/hooks/useRefresh';
+import { useTiebreak } from '@/hooks/useTiebreak';
 
 /** While a week is being played the odds follow its games: reload this often (the Live tab's model refreshes every 30s) */
 const LIVE_REFRESH_MS = 60_000;
@@ -61,18 +62,21 @@ function useGeneration(active: boolean): number {
  */
 export const usePlayoffOdds = (enabled = true) => {
   const g = useGeneration(enabled);
+  // The tiebreaks this viewer picked (the settings menu): Sleeper's has its own copy
+  const points = useTiebreak() === 'points';
+  const key = points ? 'playoff-odds@points' : 'playoff-odds@league';
   const result = useSharedFetch<PlayoffOddsResponse>(
-    enabled ? (g ? `playoff-odds:${g}` : 'playoff-odds') : null,
-    () => fetchFirst(['/api/playoff-odds'], 'playoff odds'),
-    'playoff-odds'
+    enabled ? (g ? `${key}:${g}` : key) : null,
+    () => fetchFirst([points ? '/api/playoff-odds?tiebreak=points' : '/api/playoff-odds'], 'playoff odds'),
+    key
   );
   const status = result.data?.status;
   const live = !!result.data?.live;
   useEffect(() => {
     if (status) refreshEvery = status === 'in_progress' ? (live ? LIVE_REFRESH_MS : IDLE_REFRESH_MS) : null;
     // Earlier reloads' responses aren't needed again
-    if (g) forgetShared('playoff-odds', `playoff-odds:${g}`);
-  }, [status, live, g]);
+    if (g) forgetShared(key, `${key}:${g}`);
+  }, [status, live, g, key]);
   return result;
 };
 

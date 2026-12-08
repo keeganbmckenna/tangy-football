@@ -823,13 +823,13 @@ export interface LiveStandings {
  * Playoff picture for ranked teams, built the same way as the Overview tab:
  * division leaders, then the wild card race among everyone else.
  */
-function playoffPicture(teams: TeamStats[], playoffTeams: number, hasDivisions: boolean) {
+function playoffPicture(teams: TeamStats[], playoffTeams: number, hasDivisions: boolean, divisionRecordTiebreak: boolean) {
   const status = new Map<number, PlayoffStatus>();
   if (!hasDivisions) {
     teams.forEach((t) => status.set(t.rosterId, t.standing <= playoffTeams ? 'in' : 'out'));
     return { status, divisions: [] as DivisionStanding[], wildCard: [] as WildCardStanding[] };
   }
-  const divisions = calculateDivisionStandings(teams);
+  const divisions = calculateDivisionStandings(teams, divisionRecordTiebreak);
   const wildCard = calculateWildCardStandings(teams, playoffTeams);
   teams.forEach((t) => status.set(t.rosterId, t.isDivisionLeader ? 'division' : 'out'));
   wildCard.forEach((w) => {
@@ -852,7 +852,9 @@ export function liveStandings(
   playoffTeams: number,
   hasDivisions: boolean,
   projected?: Map<number, { score: number; opponent: number }>,
-  opponents?: Map<number, number>
+  opponents?: Map<number, number>,
+  /** Division ties go to division record before points for (lib/config.ts LEAGUE_RULES) */
+  divisionRecordTiebreak = false
 ): LiveStandings {
   // Before anyone has scored (the week is shown from when the last one is scored) there's no
   // result yet; once games are on, a matchup still at 0-0 is a tie as things stand. Projected
@@ -864,7 +866,7 @@ export function liveStandings(
     opponent === undefined || !started ? null : liveResult(score, opponent);
   // Copies, since ranking and playoff calculations mutate teams
   const before = rankTeams(teams.map((t) => ({ ...t })));
-  const beforeStatus = playoffPicture(before, playoffTeams, hasDivisions).status;
+  const beforeStatus = playoffPicture(before, playoffTeams, hasDivisions, divisionRecordTiebreak).status;
 
   const divisionOf = new Map(teams.map((t) => [t.rosterId, t.division]));
   const now = rankTeams(
@@ -889,7 +891,7 @@ export function liveStandings(
       };
     })
   );
-  const picture = playoffPicture(now, playoffTeams, hasDivisions);
+  const picture = playoffPicture(now, playoffTeams, hasDivisions, divisionRecordTiebreak);
   const nowStatus = picture.status;
 
   const beforeById = new Map(before.map((t) => [t.rosterId, t]));
