@@ -14,6 +14,7 @@
  *   starting lineup for the rest of the regular season.
  */
 
+import { rostersUrl } from '@/lib/sleeper';
 import { SLEEPER_CONFIG, CACHE_CONFIG } from '@/lib/config';
 import type { SleeperLeague, SleeperMatchup, SleeperRoster, SleeperTransaction } from '@/lib/types';
 import {
@@ -113,7 +114,7 @@ export async function buildTradeHistory(league: SleeperLeague): Promise<TradeHis
   const [transactions, matchupList, rosters] = await Promise.all([
     Promise.all(weeks.map((w) => fetchJson<SleeperTransaction[]>(`${baseUrl}/league/${id}/transactions/${w}`, revalidate(w)))),
     Promise.all(weeks.map((w) => fetchJson<SleeperMatchup[]>(`${baseUrl}/league/${id}/matchups/${w}`, revalidate(w)))),
-    fetchJson<SleeperRoster[]>(`${baseUrl}/league/${id}/rosters`, CACHE_CONFIG.leagueData),
+    fetchJson<SleeperRoster[]>(rostersUrl(baseUrl, league), CACHE_CONFIG.leagueData),
   ]);
   const allTransactions = transactions.flat();
   const trades = parseTrades(allTransactions).filter((t) => t.week >= 1 && t.week <= regularSeasonEnd);

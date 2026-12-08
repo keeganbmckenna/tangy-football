@@ -3,6 +3,7 @@
  * and trade analyzer routes so both start from the same numbers.
  */
 
+import { rostersUrl } from '@/lib/sleeper';
 import { backBy, INJURED, missedStreak } from './analyze/availability';
 import { SLEEPER_CONFIG, CACHE_CONFIG, cacheFor } from '@/lib/config';
 import type { SleeperLeague, SleeperMatchup, SleeperRoster } from '@/lib/types';
@@ -394,7 +395,7 @@ export async function loadOddsInputs(league: SleeperLeague): Promise<OddsInputs>
   const regularSeasonEnd = playoffWeekStart - 1;
   const format = playoffFormat(league);
 
-  const rosters = await fetchJson<SleeperRoster[]>(`${baseUrl}/league/${id}/rosters`, CACHE_CONFIG.leagueData);
+  const rosters = await fetchJson<SleeperRoster[]>(rostersUrl(baseUrl, league), CACHE_CONFIG.leagueData);
   const teams: OddsTeam[] = rosters.map((r) => ({
     rosterId: r.roster_id,
     teamName: '',

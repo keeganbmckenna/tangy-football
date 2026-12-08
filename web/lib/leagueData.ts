@@ -5,7 +5,7 @@
  */
 
 import { SLEEPER_CONFIG, CACHE_CONFIG, cacheFor, FRESH_TAG } from '@/lib/config';
-import { buildLeagueChain } from '@/lib/sleeper';
+import { buildLeagueChain, rostersUrl } from '@/lib/sleeper';
 import type { LeagueData, SleeperUser, SleeperRoster, SleeperMatchup, SleeperBracketMatchup } from '@/lib/types';
 
 /** The season's league data (the latest season without one), or null for a season the league didn't play */
@@ -46,7 +46,7 @@ export async function loadLeagueData(seasonParam?: string | null): Promise<Leagu
 
   const [usersRes, rostersRes, winnersBracket, losersBracket] = await Promise.all([
     fetch(`${baseUrl}/league/${targetLeagueId}/users`, cacheFor(CACHE_CONFIG.leagueData)),
-    fetch(`${baseUrl}/league/${targetLeagueId}/rosters`, cacheFor(CACHE_CONFIG.leagueData)),
+    fetch(rostersUrl(baseUrl, targetLeague), cacheFor(CACHE_CONFIG.leagueData)),
     winnersBracketPromise,
     losersBracketPromise,
   ]);

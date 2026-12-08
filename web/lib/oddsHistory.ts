@@ -12,6 +12,7 @@
  * the tab's odds are.
  */
 
+import { rostersUrl } from '@/lib/sleeper';
 import { SLEEPER_CONFIG, CACHE_CONFIG } from '@/lib/config';
 import type { SleeperLeague, SleeperMatchup, SleeperRoster } from '@/lib/types';
 import {
@@ -86,7 +87,7 @@ export async function buildOddsHistory(league: SleeperLeague): Promise<OddsHisto
 
   const [matchupList, rosters, picks, schedule] = await Promise.all([
     Promise.all(weeks.map((w) => fetchJson<SleeperMatchup[]>(`${baseUrl}/league/${id}/matchups/${w}`, revalidate(w)))),
-    fetchJson<SleeperRoster[]>(`${baseUrl}/league/${id}/rosters`, CACHE_CONFIG.leagueData),
+    fetchJson<SleeperRoster[]>(rostersUrl(baseUrl, league), CACHE_CONFIG.leagueData),
     league.draft_id
       ? fetchJson<Array<{ player_id: string; roster_id: number }>>(`${baseUrl}/draft/${league.draft_id}/picks`, CACHE_CONFIG.completedWeek).catch(() => [])
       : Promise.resolve([] as Array<{ player_id: string; roster_id: number }>),
