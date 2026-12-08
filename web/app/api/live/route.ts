@@ -1,8 +1,7 @@
-import { after, NextResponse } from 'next/server';
+import { NextResponse } from 'next/server';
 import { SLEEPER_CONFIG } from '@/lib/config';
 import type { SleeperLeague } from '@/lib/types';
 import { currentWeek, type LiveWeekData } from '@/lib/analyze/live';
-import { saveLiveOdds } from '@/lib/liveSave';
 import { liveMatchups, scoreboard } from '@/lib/liveData';
 import { allowedScoring, fetchJson, starterProjections } from '@/lib/liveProjections';
 
@@ -42,8 +41,6 @@ export async function GET() {
       if (games && projections) {
         Object.assign(body, { games, projections, allowedScoring: allowedScoring(scoring), allowed });
       }
-      // While games are on, save the odds for the week's win-probability history, once answered
-      after(() => saveLiveOdds(league, week, matchups, allowed, games).catch((e) => console.error('Live save failed:', e)));
     }
     return NextResponse.json(body);
   } catch (error) {
@@ -51,6 +48,3 @@ export async function GET() {
     return NextResponse.json({ error: 'Failed to fetch live data from Sleeper API' }, { status: 500 });
   }
 }
-
-// QStash's scheduled pings (lib/livePing.ts) may arrive as POSTs
-export const POST = GET;

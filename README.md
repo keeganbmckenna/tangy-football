@@ -27,7 +27,7 @@ The season picker in the header switches every tab between seasons. Past Sleeper
 - 🏆 **Division Standings** - Each division's photo from Sleeper, and record, points, games back (GB) and points back (PB) per division, ranked by wins, then points for. Marks for a clinched playoff spot 🎟️, division 👑 and first-round bye ⏭️ (made, won and got once the season's over), and ❌ for teams eliminated from the playoffs (`useClinches`, from the playoff odds' exact scenarios over the weeks Sleeper has scored, so they agree with the records; the Live tab's "if the week ended now" standings count the week's finished games too).
 - 🎯 **Wild Card Race** - The non-division leaders ranked for the remaining playoff spots, with the cutoff line.
 - 🏈 **Weekly Matchups** - Results for any completed week. Tap one for both lineups slot by slot and the benches at the time, with photos, each player's final points, his box score line in short labels (passing, rushing and receiving for everyone who has any, plus every other stat the league scores: kickers' field goals by distance, defenses' takeaways, return yards and points allowed) and his Sleeper projection from before the games (`/api/matchup-players`). While a week is being played it opens on that week (a red-dot button): the Live tab's matchups and lineups, live. Above the results, a strip of the week's awards (high and low score, blowout, closest game, unluckiest loss, luckiest win, most left on the bench, biggest upset, biggest overachiever).
-  - **Game flow** - In every matchup's lineups: its win odds through the week, or both teams' scores (a toggle), replayed from nflverse play-by-play on each NFL game's real clock with the Live tab's model (`web/scripts/build-win-history.ts`, pre-built in `web/public/data/win-history/` for every week since 2022). Lines mark the 8 biggest plays (4+ points to one side's starters or a 10%+ odds swing; a defense's kickoff doesn't count); full screen (the chart's top-right button) shows up to 20, listed below a taller chart. A play credits only starters in its game whom it names. Close plays keep their own lines and share one tap area with their count above; tap for the play (without NFL notation like tacklers and penalties), who it helped and how the odds moved, and step through them with the card's arrows. The week in progress comes from odds saved live to Redis (`web/lib/liveHistory.ts`), saved every 30 seconds with only the players each play names, with called-back scores dropped, until the Tuesday replay.
+  - **Game flow** - In every matchup's lineups: its win odds through the week, or both teams' scores (a toggle), replayed from nflverse play-by-play on each NFL game's real clock with the Live tab's model (`web/scripts/build-win-history.ts`, pre-built in `web/public/data/win-history/` for every week since 2022). Lines mark the 8 biggest plays (4+ points to one side's starters or a 10%+ odds swing; a defense's kickoff doesn't count); full screen (the chart's top-right button) shows up to 20, listed below a taller chart. A play credits only starters in its game whom it names. Close plays keep their own lines and share one tap area with their count above; tap for the play (without NFL notation like tacklers and penalties), who it helped and how the odds moved, and step through them with the card's arrows. The week in progress is replayed the same way from a log of Sleeper's live stats every 30 seconds, shared with ffbrains, which writes it (`web/lib/winReplay.ts`; pages only read), with only the players each play names and called-back scores dropped, until the Tuesday replay.
 - 📊 **Power Rankings** (during the regular season) - Teams ranked by the playoff-odds model's expected weekly score, with an 80% range for each rank (`strengthRanks`) and the move since last week.
 
 ### Live (current season, during a game week)
@@ -145,7 +145,8 @@ A chat about the league ([docs/ask.md](docs/ask.md)): ask anything about its his
 │   │   ├── oddsData.ts           # Playoff-odds inputs shared by the odds and trade routes
 │   │   ├── seasonInsights.ts     # Builds a season's lineups, projections and waiver moves
 │   │   ├── liveProjections.ts    # Live projections and boom-or-bust spreads (Live tab, win history)
-│   │   ├── liveHistory.ts        # The week in progress's odds and big plays, saved to Redis
+│   │   ├── statsLog.ts           # Reads the shared log of the NFL week (written by ffbrains)
+│   │   ├── winReplay.ts          # The week in progress's Game flow, replayed from that log
 │   │   ├── winHistory.ts         # Win-history types, big plays, play text cleanup
 │   │   ├── tradeHistory.ts       # Builds a season's graded trade history
 │   │   ├── historyData.ts        # Builds the all-seasons history
@@ -212,9 +213,9 @@ The web app uses the `NEXT_PUBLIC_LEAGUE_ID` environment variable, falling back 
 NEXT_PUBLIC_LEAGUE_ID=YOUR_LEAGUE_ID
 ```
 
-### Redis (live win history)
+### Redis (live Game flow)
 
-The week in progress's win odds and big plays are saved to Upstash Redis over its HTTP API. Vercel's Upstash integration sets `KV_REST_API_URL` and `KV_REST_API_TOKEN` on the project; for local runs put them in `web/.env.local` (git-ignored). Without them the app works the same, minus the live chart (`web/lib/liveHistory.ts`).
+The week in progress's Game flow chart reads a log of the NFL week from Upstash Redis over its HTTP API, the same database ffbrains writes it to. Vercel's Upstash integration sets `KV_REST_API_URL` and `KV_REST_API_TOKEN` on the project; for local runs put them in `web/.env.local` (git-ignored). Without them the app works the same, minus the live chart (`web/lib/statsLog.ts`).
 
 ### Ask (OpenRouter)
 
@@ -254,7 +255,7 @@ From `web/`: `npx tsc --noEmit` type-checks, `npm run lint` lints, `npx vitest r
 | [CI](.github/workflows/ci.yml) | Every push to `main` and every pull request | Type check, lint, tests and build of the web app; Python compile check |
 | [Prediction log](.github/workflows/prediction-log.yml) | Wednesdays, and before Thursday, Sunday and Monday kickoffs | Saves the site's odds and every player's injury status to the `prediction-log` branch for the 2026 evaluation |
 | [Archive seasons](.github/workflows/archive-seasons.yml) | Every March 15 | Adds the newly completed season to `data/sleeper/` |
-| [Live ping](.github/workflows/live-ping.yml) | Every 5 minutes during NFL game windows, September to January | Backup for the QStash schedule ([scripts/live_ping_schedule.sh](scripts/live_ping_schedule.sh)): once a day `/api/live/plan` reads the day's kickoffs from ESPN and queues a ping of `/api/live` every 3 minutes only while games can be on, so each matchup's win odds are saved to Redis for the in-progress week's chart; GitHub runs this one late or skips it |
+| [Game flow check](.github/workflows/game-flow-check.yml) | Every 15 minutes during NFL game windows, September to January | Fails (and emails the owner) when a game is on but the shared NFL week log behind the live Game flow chart hasn't been written for 10 minutes; writes nothing |
 | [Win history](.github/workflows/win-history.yml) | Tuesdays, Wednesdays and Fridays, September to January | Replays the latest two scored weeks play by play into `web/public/data/win-history/` (each matchup's win odds through the week) |
 
 ## Deployment

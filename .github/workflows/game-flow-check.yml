@@ -1,0 +1,34 @@
+# While NFL games are on, checks the week in progress's Game flow chart is keeping up: ffbrains'
+# scheduled pings log the NFL week to the Redis database this site shares, and /api/live/history
+# replays that log (web/lib/winReplay.ts). Nothing here writes. Fails the run (GitHub emails the
+# owner) when a game is on but the log hasn't moved in 10 minutes: ffbrains' QStash pings or Redis
+# are down. A gap is filled in when the Tuesday play-by-play replay is built. Times are UTC and
+# cover both daylight and standard time; GitHub can run scheduled jobs late or skip them.
+name: Game flow check
+
+on:
+  schedule:
+    - cron: '*/15 13-23 * 9-12,1 0'   # Sunday: London, 1 PM, 4 PM and Sunday night kickoffs
+    - cron: '*/15 0-5 * 9-12,1 1'     # Sunday night games, into Monday UTC
+    - cron: '*/15 0-5 * 9-12,1 2'     # Monday night
+    - cron: '*/15 0-5 * 9-12,1 5'     # Thursday night
+    - cron: '*/15 17-23 * 12,1 6'     # Saturday games late in the season
+    - cron: '*/15 0-5 * 12,1 0'       # Saturday night games, into Sunday UTC
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Check the week's log is being written
+        run: |
+          curl -fsS -o live.json --max-time 60 https://tangy-football.vercel.app/api/live
+          jq -e '[.games // {} | .[] | select(.state == "in")] | length > 0' live.json > /dev/null || { echo "No game in progress"; exit 0; }
+          url="https://tangy-football.vercel.app/api/live/history?season=$(jq -r .season live.json)&week=$(jq -r .week live.json)&v=$RANDOM"
+          last=$(curl -fsS --max-time 60 "$url" | jq '.times[-1] // 0') || last=0
+          age=$(( $(date +%s) - last ))
+          echo "Last logged ${age}s ago"
+          [ "$age" -lt 600 ] || { echo "::error::The NFL week log hasn't been written for ${age}s while a game is on"; exit 1; }

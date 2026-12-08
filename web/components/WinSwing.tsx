@@ -63,9 +63,9 @@ const DAY = new Intl.DateTimeFormat('en-US', { weekday: 'short', timeZone: 'Amer
 const TIME = new Intl.DateTimeFormat('en-US', { weekday: 'short', hour: 'numeric', minute: '2-digit', timeZone: 'America/New_York' });
 
 /**
- * How a matchup swung: the left team's live win odds through the week, or both teams' scores
- * (a toggle), replayed from the play-by-play with the Live tab's model (lib/winHistory.ts) or
- * saved live. Only game time is drawn, so the gaps between Thursday, Sunday and Monday are
+ * Game flow: the left team's live win odds through the week, or both teams' scores (a toggle),
+ * replayed from the play-by-play with the Live tab's model (lib/winHistory.ts), or from the shared
+ * live log for the week in progress (lib/winReplay.ts). Only game time is drawn, so the gaps between Thursday, Sunday and Monday are
  * closed up and marked by day.
  */
 export default function WinSwing(props: WinSwingProps) {
@@ -106,7 +106,7 @@ export default function WinSwing(props: WinSwingProps) {
     rememberedView = v;
     setViewState(v);
   };
-  // A finished week: the play-by-play replay, or the odds saved live until it's built
+  // A finished week: the play-by-play replay, or the live log's replay until it's built
   const saved = `/api/live/history?season=${season}&week=${week}`;
   // A live refresh keeps the last chart up until the new one arrives, so the dialog doesn't jump
   const { data, error } = useSharedFetch<WinHistory>(
@@ -128,7 +128,7 @@ export default function WinSwing(props: WinSwingProps) {
     // In percent, unrounded: it's rounded once where it's shown
     return { i, t, p: p * 100, sa, sb, pa: pa as number | null, pb: pb as number | null };
   });
-  // Live, the chart ends at the odds the card shows now: saves come every 30 seconds at most
+  // Live, the chart ends at the odds the card shows now: the log moves every 30 seconds at most
   if (live && now) {
     const t = Math.max(Math.floor(Date.now() / 1000), data.times[data.times.length - 1]);
     // Its projected finals only after saved ones, so a week saved without them draws no stub

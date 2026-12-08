@@ -9,11 +9,9 @@
  * his official total: anything the play-by-play missed is added over his game.
  *
  *   npx tsx scripts/build-win-history.ts 2025 [--weeks 1 2 3 | --recent 2]
- *   npx tsx --env-file=.env.local scripts/build-win-history.ts 2026 --current
  *
- * Writes public/data/win-history/{season}/{week}.json. --current replays the week in progress
- * (scripts/build_play_timelines.py --current) into the live snapshots in Redis instead
- * (lib/liveHistory.ts), so its chart covers the games played before live saving caught them.
+ * Writes public/data/win-history/{season}/{week}.json. The week in progress is replayed from the
+ * shared NFL week log instead (lib/winReplay.ts) until its file is built here.
  */
 
 import { mkdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
@@ -23,9 +21,7 @@ import { SLEEPER_CONFIG } from '../lib/config';
 import type { SleeperLeague, SleeperMatchup, TeamStats } from '../lib/types';
 import { allowedPoints, gameRemaining, liveWinOdds, scoreSpread, type LiveGame } from '../lib/analyze/live';
 import { allowedScoring, starterProjections } from '../lib/liveProjections';
-import { replaceSnapshots } from '../lib/liveHistory';
 import { teamsPlaying } from '../lib/oddsData';
-import { ESPN_TEAM } from '../lib/liveData';
 import { BIG_PLAYS_KEPT, biggestPlays, cleanPlay, roundOdds, type PlayEvent, type WinHistory } from '../lib/winHistory';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -82,20 +78,6 @@ function at<T extends [number, ...unknown[]]>(series: T[] | undefined, t: number
   return series[lo];
 }
 
-/** Each team's kickoff (Unix seconds) in a week, from ESPN's scoreboard */
-async function kickoffs(season: string, week: number): Promise<Map<string, number>> {
-  const { events } = await getJson<{ events: Array<{ date: string; competitions: Array<{ competitors: Array<{ team: { abbreviation: string } }> }> }> }>(
-    `https://site.api.espn.com/apis/site/v2/sports/football/nfl/scoreboard?seasontype=2&week=${week}&dates=${season}`
-  );
-  return new Map(
-    events.flatMap((e) => (e.competitions[0]?.competitors ?? []).map((c) => [ESPN_TEAM[c.team.abbreviation] ?? c.team.abbreviation, Date.parse(e.date) / 1000] as const))
-  );
-}
-
-/**
- * A week's win history, and the starters whose games it plays to the end (by ID and by name as
- * the charts show it), which live saves after it can't count again
- */
 /**
  * Games Sleeper scored that nflverse has no plays for: 2022's Bills-Bengals, called off in the first
  * quarter after Damar Hamlin's collapse (Sleeper kept the stats from before it)
@@ -105,9 +87,8 @@ const NO_PLAY_BY_PLAY: Record<string, string[]> = { '2022:17': ['BUF', 'CIN'] };
 async function buildWeek(
   league: SleeperLeague,
   week: number,
-  scoring: Record<string, number>,
-  inProgress = false
-): Promise<{ history: WinHistory; finished: string[] } | null> {
+  scoring: Record<string, number>
+): Promise<WinHistory | null> {
   const path = join(TIMELINES, league.season, `${week}.json`);
   if (!existsSync(path)) {
     console.log(`${league.season} week ${week}: no timeline (run scripts/build_play_timelines.py), skipped`);
@@ -130,7 +111,7 @@ async function buildWeek(
     teamGame.set(g.home, { home: true, opponent: g.away, snaps: g.snaps });
     teamGame.set(g.away, { home: false, opponent: g.home, snaps: g.snaps });
   }
-  // Teams that play this week but aren't in the play-by-play yet (the week in progress): not kicked off
+  // Teams that play this week but aren't in the play-by-play
   const scheduled = (await teamsPlaying(league.season))?.[week] ?? new Set<string>();
   const unplayed = [...scheduled].filter((t) => !teamGame.has(t));
 
@@ -148,11 +129,7 @@ async function buildWeek(
     for (let t = start; t < end; t += STEP) times.add(Math.round(t / STEP) * STEP);
     times.add(end);
   }
-  // The week in progress: only up to the first kickoff the play-by-play doesn't have yet, since
-  // the replay would show that game as not started (the live snapshots after it are kept)
-  const kicked = inProgress ? await kickoffs(league.season, week) : new Map<string, number>();
-  const until = Math.min(...unplayed.map((t) => kicked.get(t) ?? Infinity));
-  const sampled = [...times].filter((t) => t < until).sort((a, b) => a - b);
+  const sampled = [...times].sort((a, b) => a - b);
 
   const gameAt = (team: string, t: number): LiveGame | null => {
     const g = teamGame.get(team);
@@ -174,9 +151,7 @@ async function buildWeek(
   // A finished week whose timeline is missing a game a starter scored in (built before it was
   // played): its chart would leave the game out and end short of the official scores, so it isn't
   // built from it
-  const missing = inProgress
-    ? []
-    : unplayed.filter((t) => !NO_PLAY_BY_PLAY[`${league.season}:${week}`]?.includes(t) && starterIds.some((id) => teamOf(id) === t && (tl.final[id] ?? 0) !== 0));
+  const missing = unplayed.filter((t) => !NO_PLAY_BY_PLAY[`${league.season}:${week}`]?.includes(t) && starterIds.some((id) => teamOf(id) === t && (tl.final[id] ?? 0) !== 0));
   if (missing.length) {
     console.log(`${league.season} week ${week}: the timeline has no game for ${missing.join(', ')} (rerun scripts/build_play_timelines.py), skipped`);
     return null;
@@ -246,7 +221,7 @@ async function buildWeek(
     const name = projections[id]?.name ?? id;
     return projections[id]?.position === 'DEF' ? name : name.replace(/^(\S)\S*\s+(?=\S)/, '$1. ');
   };
-  for (const [t, desc, home, away] of (tl.plays ?? []).filter(([t]) => t < until)) {
+  for (const [t, desc, home, away] of tl.plays ?? []) {
     // Only this play's game (another game's play at the same second isn't part of it), and a player
     // only if the play names him (two plays in one game can share a second); defenses go unnamed
     const text = desc.toLowerCase();
@@ -282,18 +257,11 @@ async function buildWeek(
       JSON.stringify({ matchups: [...series.entries()].map(([id, s]) => ({ id, a: s.a, b: s.b, rows: diag.get(id) ?? [] })) })
     );
   }
-  const finished = starterIds.filter((id) => {
-    const g = teamGame.get(teamOf(id) ?? '');
-    return g && g.snaps[g.snaps.length - 1][0] < until;
-  });
   return {
-    history: {
-      season: league.season,
-      week,
-      times: sampled,
-      matchups: [...series.entries()].map(([matchupId, s]) => ({ matchupId, ...s })),
-    },
-    finished: [...finished, ...finished.map(nameOf)],
+    season: league.season,
+    week,
+    times: sampled,
+    matchups: [...series.entries()].map(([matchupId, s]) => ({ matchupId, ...s })),
   };
 }
 
@@ -301,7 +269,6 @@ async function main() {
   const args = process.argv.slice(2);
   const i = args.indexOf('--weeks');
   const r = args.indexOf('--recent');
-  const current = args.includes('--current');
   const recent = r >= 0 ? Number(args[r + 1]) : null;
   const seasons = args.filter((a) => /^\d{4}$/.test(a));
   const onlyWeeks = i >= 0 ? args.slice(i + 1).filter((a) => /^\d{1,2}$/.test(a)).map(Number) : null;
@@ -309,20 +276,9 @@ async function main() {
     const league = await leagueFor(season);
     const scoring = league.scoring_settings ?? {};
     const last = league.settings?.last_scored_leg ?? 0;
-    if (current) {
-      const week = league.settings?.leg ?? 0;
-      const built = week > last ? await buildWeek(league, week, scoring, true) : null;
-      if (!built) {
-        console.log(`${season}: no week in progress`);
-        continue;
-      }
-      const saved = await replaceSnapshots(built.history, built.finished);
-      console.log(`${season} week ${week} (in progress): ${built.history.times.length} points ${saved ? 'saved to Redis' : 'NOT saved (no Redis credentials?)'}`);
-      continue;
-    }
     const all = Array.from({ length: last }, (_, k) => k + 1);
     for (const week of onlyWeeks ?? (recent ? all.slice(-recent) : all)) {
-      const history = (await buildWeek(league, week, scoring))?.history;
+      const history = await buildWeek(league, week, scoring);
       if (!history) continue;
       mkdirSync(join(OUT, season), { recursive: true });
       writeFileSync(join(OUT, season, `${week}.json`), JSON.stringify(history));

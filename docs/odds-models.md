@@ -173,8 +173,8 @@ player blend it made those moments worse, so it was dropped.
 **Win history** (`web/scripts/build-win-history.ts`): the same model replayed through each
 finished week from nflverse play-by-play, every 3 minutes of game time on each game's real
 clock, with each starter's replayed points ending at his official total. Past injury reports
-come from nflverse. During the week, the odds the site computes live are saved instead
-(`web/lib/liveHistory.ts`).
+come from nflverse. During the week, the same model is replayed from a shared log of Sleeper's live
+stats instead (`web/lib/winReplay.ts`).
 
 ## Views built on these models
 

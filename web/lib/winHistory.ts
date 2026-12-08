@@ -27,18 +27,18 @@ export interface WinHistory {
   matchups: WinHistoryMatchup[];
 }
 
-/** A play (or, saved live, what changed between two saves) in one matchup, and what it did */
+/** A play (or, replayed live, what changed between two samples) in one matchup, and what it did */
 export interface PlayEvent {
   /** Unix seconds */
   t: number;
   /** The play-by-play description; null for live events, which only see points change */
   desc: string | null;
-  /** The starters whose points it changed, by side (a is the matchup's a); id on live saves */
+  /** The starters whose points it changed, by side (a is the matchup's a); id when replayed live */
   players: Array<{ side: 'a' | 'b'; name: string; pts: number; id?: string }>;
   /** a's win odds just before and just after */
   before: number;
   after: number;
-  /** Live saves: the teams in the play's game, so only those defenses count toward it */
+  /** Live replay: the teams in the play's game, so only those defenses count toward it */
   teams?: string[];
 }
 
@@ -151,13 +151,13 @@ export function cleanPlay(desc: string): string {
   );
 }
 
-/** What a live save sees: each starter's points and each matchup's odds at a moment */
+/** What a live replay sample sees: each starter's points and each matchup's odds at a moment */
 export interface LiveState {
   t: number;
   /** Each starter's points as far as big moments have accounted for them (a gain still waiting for its play stays out) */
   pts: Record<string, number>;
   odds: Record<number, number>;
-  /** The time of each starter's latest play given to a big moment (live saves) */
+  /** The time of each starter's latest play given to a big moment (live replay) */
   played?: Record<string, number>;
   /** Starters with a gain still waiting for its play: when it was first seen, and the save before */
   pending?: Record<string, { first: number; since: number }>;
@@ -173,7 +173,7 @@ const isTeam = (id: string) => /^[A-Z]{2,3}$/.test(id);
 const lastNameOf = (name: string) => name.split(' ').filter((w) => !/^(jr\.?|sr\.?|ii|iii|iv|v)$/i.test(w)).pop() ?? '';
 
 /**
- * Big moments between two live saves, one per play: each starter whose points moved is matched to
+ * Big moments between two samples of the live replay, one per play: each starter whose points moved is matched to
  * his play in his game's play-by-play (matchPlay), starters named in the same play share it, and a
  * defense joins a play in its game (or its game's latest scoring play). Each moment's odds swing
  * takes away the points of it and of every later moment from the current points
@@ -344,7 +344,7 @@ const isDefense = (p: PlayEvent['players'][number]) => (p.id ? /^[A-Z]{2,3}$/.te
 
 /**
  * A live event given its play: just the starters the play names, and the defenses in its game
- * (points allowed move with the other team's scores). A live save sees everything that changed
+ * (points allowed move with the other team's scores). A live replay sample sees everything that changed
  * since the last one, so points from other plays in those minutes would otherwise ride along.
  * A defense is kept when its game isn't known; with no player named, the event is left as it was.
  */

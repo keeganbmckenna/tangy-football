@@ -10,7 +10,7 @@ import { unstable_cache } from 'next/cache';
 import { CACHE_CONFIG } from '@/lib/config';
 import { fetchJson } from '@/lib/oddsData';
 import { draftDataFor, seasonInsightsFor, tradeHistoryFor } from '@/lib/seasonData';
-import { readSnapshots } from '@/lib/liveHistory';
+import { replayHistory } from '@/lib/winReplay';
 import { fetchWeekStats, pooled, readSaved, type SleeperIo } from '@/lib/chat/seasonLoader';
 import type { SleeperLeague } from '@/lib/types';
 import type { SiteSources, WinHistoryWeek } from '@/lib/chat/siteTables';
@@ -26,8 +26,8 @@ export const siteIo: SleeperIo = {
 
 /**
  * The current season's analyses: what the Rosters, Trades and Draft tabs show (their cached
- * builders), and each week's win-probability timeline (the replayed file once built, else the odds
- * saved live during the games, for the week in progress until its replay)
+ * builders), and each week's win-probability timeline (the replayed file once built, else the
+ * replay of the shared NFL week log, for the week in progress until its file is built)
  */
 export async function currentSiteSources(league: SleeperLeague): Promise<SiteSources> {
   const season = league.season;
@@ -41,7 +41,7 @@ export async function currentSiteSources(league: SleeperLeague): Promise<SiteSou
     Array.from({ length: throughWeek }, (_, i) => async () => {
       const w = i + 1;
       const file = await readSaved<WinHistoryWeek>(`/data/win-history/${season}/${w}.json`);
-      return file ?? ((await readSnapshots(season, w).catch(() => null)) as WinHistoryWeek | null);
+      return file ?? ((await replayHistory(season, w).catch(() => null)) as WinHistoryWeek | null);
     })
   );
   return {

@@ -63,7 +63,7 @@ export interface LiveProjection {
 
 export interface LiveGame {
   state: 'pre' | 'in' | 'post';
-  /** ESPN's game ID, for its play-by-play (the live saves' play text) */
+  /** ESPN's game ID, for its play-by-play (the live replay's play text) */
   espnId?: string;
   /** Share of a regulation game still to play, 0-1, plus the expected overtime */
   remaining: number;

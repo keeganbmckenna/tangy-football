@@ -2,14 +2,14 @@
  * What the share cards show (link previews, lib/sharePreview.ts and app/preview): one matchup's teams, scores, win-odds line and the play
  * that swung it most, or a week's awards and its biggest swing. From the same sources as the site:
  * Sleeper's league data, and the week's win history (the pre-built file once the week's replay is
- * built, the live saves before that).
+ * built, the replay of the shared NFL week log before that).
  */
 
 import { weekAwards, type Award } from '@/lib/analyze/awards';
 import { getWeeklyMatchups } from '@/lib/analyze/matchups';
 import { getTeamName, teamAvatarUrl } from '@/lib/analyze/teamIdentity';
 import { loadLeagueData } from '@/lib/leagueData';
-import { readSnapshots } from '@/lib/liveHistory';
+import { replayHistory } from '@/lib/winReplay';
 import { liveOddsNow } from '@/lib/liveSave';
 import { weekProjections } from '@/lib/oddsData';
 import { cleanPlay, type PlayEvent, type WinHistory, type WinHistoryMatchup } from '@/lib/winHistory';
@@ -69,15 +69,15 @@ const shortDesc = (desc: string) => {
   return d.length > MAX_DESC ? `${d.slice(0, MAX_DESC - 3).trimEnd()}...` : d;
 };
 
-/** The week's win history: the pre-built file for a replayed week, else the live saves */
+/** The week's win history: the pre-built file for a replayed week, else the replay of the week's log */
 async function winHistory(origin: string, season: string, week: number): Promise<WinHistory | null> {
   try {
     const res = await fetch(`${origin}/data/win-history/${season}/${week}.json`, { next: { revalidate: 3600 } });
     if (res.ok) return (await res.json()) as WinHistory;
   } catch {
-    // Not built yet: the live saves
+    // Not built yet: the replay of the week's log
   }
-  return readSnapshots(season, week);
+  return replayHistory(season, week);
 }
 
 /** Lead changes in a's odds: the favorite flipping past 55% the other way */
