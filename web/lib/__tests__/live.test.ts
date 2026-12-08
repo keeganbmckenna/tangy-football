@@ -160,9 +160,38 @@ describe('matchups level at 0', () => {
 });
 
 describe('liveStandings', () => {
+  // The league with Sleeper's divisions setting on, so division records are kept
+  const divLeague = (): LeagueData => {
+    const l = league();
+    return { ...l, league: { ...l.league, settings: { divisions: 2 } } as LeagueData['league'] };
+  };
+
+  it("counts the week's result in division records and streaks", () => {
+    // Week 1: 1 beat 3 and 2 beat 4 (both division games). Week 2 live: 3 leads 1 and 2 leads 4,
+    // division games again
+    const opponents = new Map([[1, 3], [3, 1], [2, 4], [4, 2]]);
+    const live = liveWeek([m(1, 1, 40), m(3, 1, 70), m(2, 2, 60), m(4, 2, 50)]);
+    const { standings } = liveStandings(liveTeamStats(divLeague(), live), 2, 2, true, undefined, opponents);
+    const byId = new Map(standings.map((t) => [t.rosterId, t]));
+    expect(byId.get(1)).toMatchObject({ divisionRecord: { wins: 1, losses: 1, ties: 0 }, streak: { result: 'L', count: 1 } });
+    expect(byId.get(3)).toMatchObject({ divisionRecord: { wins: 1, losses: 1, ties: 0 }, streak: { result: 'W', count: 1 } });
+    expect(byId.get(2)).toMatchObject({ divisionRecord: { wins: 2, losses: 0, ties: 0 }, streak: { result: 'W', count: 2 } });
+    // Points against take the opponent's score this week too
+    expect(byId.get(1)!.pointsAgainst - liveTeamStats(divLeague(), live).find((t) => t.rosterId === 1)!.pointsAgainst).toBe(70);
+  });
+
+  it('leaves division records alone for a game across divisions', () => {
+    const opponents = new Map([[1, 2], [2, 1], [3, 4], [4, 3]]);
+    const live = liveWeek([m(1, 1, 40), m(2, 1, 70), m(3, 2, 60), m(4, 2, 80)]);
+    const { standings } = liveStandings(liveTeamStats(divLeague(), live), 2, 2, true, undefined, opponents);
+    const t1 = standings.find((t) => t.rosterId === 1)!;
+    expect(t1.divisionRecord).toEqual({ wins: 1, losses: 0, ties: 0 });
+    expect(t1.streak).toEqual({ result: 'L', count: 1 });
+  });
+
   it('adds no results before anyone has scored', () => {
     const live = liveWeek([m(1, 1, 0), m(2, 1, 0), m(3, 2, 0), m(4, 2, 0)]);
-    for (const r of liveStandings(liveTeamStats(league(), live), 2, 2, true).rows) {
+    for (const r of liveStandings(liveTeamStats(divLeague(), live), 2, 2, true).rows) {
       expect(r.liveResult).toBeNull();
       expect(r.now).toMatchObject({ wins: r.before.wins, losses: r.before.losses, ties: r.before.ties });
     }
@@ -170,7 +199,7 @@ describe('liveStandings', () => {
 
   it('applies the live result as if the week ended now', () => {
     const live = liveWeek([m(1, 1, 40), m(2, 1, 70), m(3, 2, 60), m(4, 2, 80)]);
-    const { rows, divisions, wildCard } = liveStandings(liveTeamStats(league(), live), 2, 2, true);
+    const { rows, divisions, wildCard } = liveStandings(liveTeamStats(divLeague(), live), 2, 2, true);
     const byId = new Map(rows.map((r) => [r.team.rosterId, r]));
 
     // Team 2 wins: 2-0 and first

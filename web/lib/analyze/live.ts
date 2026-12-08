@@ -843,13 +843,16 @@ function playoffPicture(teams: TeamStats[], playoffTeams: number, hasDivisions: 
  * (each team's projected final and its opponent's) as if every game ends as projected.
  * teams must come from league data that includes the live week's matchups;
  * their wins/losses/points (from Sleeper roster settings) don't include it yet.
+ * `opponents` (each team's opponent this week) also counts the week's result in the division
+ * record, for a game between two teams of a division; the streak takes it either way.
  */
 export function liveStandings(
   teams: TeamStats[],
   week: number,
   playoffTeams: number,
   hasDivisions: boolean,
-  projected?: Map<number, { score: number; opponent: number }>
+  projected?: Map<number, { score: number; opponent: number }>,
+  opponents?: Map<number, number>
 ): LiveStandings {
   // Before anyone has scored (the week is shown from when the last one is scored) there's no
   // result yet; once games are on, a matchup still at 0-0 is a tie as things stand. Projected
@@ -863,16 +866,26 @@ export function liveStandings(
   const before = rankTeams(teams.map((t) => ({ ...t })));
   const beforeStatus = playoffPicture(before, playoffTeams, hasDivisions).status;
 
+  const divisionOf = new Map(teams.map((t) => [t.rosterId, t.division]));
   const now = rankTeams(
     teams.map((t) => {
       const score = scoreOf(t);
       const result = matchupResult(score, opponentOf(t));
+      const opponent = opponents?.get(t.rosterId);
+      const inDivision = hasDivisions && t.division !== undefined && opponent !== undefined && divisionOf.get(opponent) === t.division;
+      const dr = t.divisionRecord;
       return {
         ...t,
         wins: t.wins + (result === 'W' ? 1 : 0),
         losses: t.losses + (result === 'L' ? 1 : 0),
         ties: t.ties + (result === 'T' ? 1 : 0),
         totalPoints: t.totalPoints + score,
+        pointsAgainst: t.pointsAgainst + (started ? (opponentOf(t) ?? 0) : 0),
+        divisionRecord:
+          dr && result && inDivision
+            ? { wins: dr.wins + (result === 'W' ? 1 : 0), losses: dr.losses + (result === 'L' ? 1 : 0), ties: dr.ties + (result === 'T' ? 1 : 0) }
+            : dr,
+        streak: result ? (t.streak?.result === result ? { result, count: t.streak.count + 1 } : { result, count: 1 }) : t.streak,
       };
     })
   );
