@@ -256,8 +256,9 @@ export default function LiveTab({ leagueData, regularSeasonEnd, lastWeek, playof
   const sort = useTableSort('livePlayAll');
   const cols = useColumnPicker('live-play-all', PLAY_ALL_COLUMNS, sortKeys(sort.state));
   const me = useMyTeam();
-  // Clinches as the Playoffs tab has them (the standings here are shown in the regular season only)
-  const clinches = useClinches(leagueData, NO_STANDINGS, isCurrentSeason);
+  // Clinches counting the week's finished games, like the "if the week ended now" standings they
+  // sit in (shown in the regular season only)
+  const clinches = useClinches(leagueData, NO_STANDINGS, isCurrentSeason, true);
 
   // Keeps the "updated Xs ago" label current
   useEffect(() => {
