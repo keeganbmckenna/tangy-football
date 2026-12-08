@@ -1,6 +1,6 @@
 /**
  * Where an Ask answer may link, and the anchors the site's sections carry. A link points at the
- * specific thing an answer is about: one game (its lineups and how it swung), a manager's page, or
+ * specific thing an answer is about: one game (its lineups and game flow chart), a manager's page, or
  * a section of a tab, in the season the answer is about, scrolled to. Shared by the prompt (which
  * lists the destinations), the server (which checks a link's game, manager and season are real
  * before it's clickable) and the answers' links (components/ui/ChatMarkdown.tsx), which render only

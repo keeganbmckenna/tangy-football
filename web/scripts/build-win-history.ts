@@ -96,6 +96,12 @@ async function kickoffs(season: string, week: number): Promise<Map<string, numbe
  * A week's win history, and the starters whose games it plays to the end (by ID and by name as
  * the charts show it), which live saves after it can't count again
  */
+/**
+ * Games Sleeper scored that nflverse has no plays for: 2022's Bills-Bengals, called off in the first
+ * quarter after Damar Hamlin's collapse (Sleeper kept the stats from before it)
+ */
+const NO_PLAY_BY_PLAY: Record<string, string[]> = { '2022:17': ['BUF', 'CIN'] };
+
 async function buildWeek(
   league: SleeperLeague,
   week: number,
@@ -127,6 +133,7 @@ async function buildWeek(
   // Teams that play this week but aren't in the play-by-play yet (the week in progress): not kicked off
   const scheduled = (await teamsPlaying(league.season))?.[week] ?? new Set<string>();
   const unplayed = [...scheduled].filter((t) => !teamGame.has(t));
+
   const pregame: Record<string, LiveGame> = Object.fromEntries(
     [...teamGame.keys(), ...unplayed].map((t) => [t, { state: 'pre', remaining: 1, label: '' } as LiveGame])
   );
@@ -164,6 +171,16 @@ async function buildWeek(
 
   const starterIds = [...new Set(matchups.flatMap((m) => (m.starters ?? []).filter((id) => id && id !== '0')))];
   const teamOf = (id: string) => projections[id]?.team ?? (/^[A-Z]{2,3}$/.test(id) ? id : null);
+  // A finished week whose timeline is missing a game a starter scored in (built before it was
+  // played): its chart would leave the game out and end short of the official scores, so it isn't
+  // built from it
+  const missing = inProgress
+    ? []
+    : unplayed.filter((t) => !NO_PLAY_BY_PLAY[`${league.season}:${week}`]?.includes(t) && starterIds.some((id) => teamOf(id) === t && (tl.final[id] ?? 0) !== 0));
+  if (missing.length) {
+    console.log(`${league.season} week ${week}: the timeline has no game for ${missing.join(', ')} (rerun scripts/build_play_timelines.py), skipped`);
+    return null;
+  }
   const lastOf = <T extends [number, number]>(s: T[] | undefined) => (s?.length ? s[s.length - 1][1] : 0);
   // What the play-by-play explains of each starter's official total, and the gap
   const gap = new Map(

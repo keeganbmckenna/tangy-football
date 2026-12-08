@@ -27,6 +27,7 @@ it is what's committed). Downloads nflverse files into scripts/cache/nflverse/.
 """
 
 import argparse
+import time
 import csv
 import functools
 import gzip
@@ -53,6 +54,10 @@ def get(url: str):
     req = urllib.request.Request(url, headers={"User-Agent": "tangy-football"})
     with urllib.request.urlopen(req, timeout=120) as r:
         return json.load(r)
+
+
+def stale(path: Path, hours: float = 12) -> bool:
+    return not path.exists() or time.time() - path.stat().st_mtime > hours * 3600
 
 
 def download(url: str, path: Path, refresh: bool = False) -> Path:
@@ -237,7 +242,9 @@ def build(season: str, weeks: list[int] | None, recent: int | None = None, curre
     pbp = pd.read_parquet(download(
         f"https://github.com/nflverse/nflverse-data/releases/download/pbp/play_by_play_{season}.parquet",
         CACHE / "nflverse" / f"play_by_play_{season}.parquet",
-        refresh=current,  # The week in progress: the latest plays
+        # The week in progress, or a season still being played whose copy is over 12 hours old: the
+        # latest plays (a copy from before Monday night would leave that game out of its week)
+        refresh=current or (league.get("status") != "complete" and stale(CACHE / "nflverse" / f"play_by_play_{season}.parquet")),
     ))
     ids = crosswalk()
     gsis_of = {v: k for k, v in ids.items()}

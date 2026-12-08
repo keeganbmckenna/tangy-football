@@ -2,7 +2,7 @@
  * The win-probability history of the week in progress: each matchup's live win odds saved
  * every 30 seconds at most while games are on (lib/liveSave.ts, from the live routes the Live tab
  * polls and a workflow pings during game windows), in Upstash Redis through its HTTP API (no connection to open per request).
- * The "How it swung" chart reads it back until the week's play-by-play replay
+ * The "Game flow" chart reads it back until the week's play-by-play replay
  * (lib/winHistory.ts) replaces it.
  *
  * Needs KV_REST_API_URL and KV_REST_API_TOKEN, set by Vercel's Upstash integration
