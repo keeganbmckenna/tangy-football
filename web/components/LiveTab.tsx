@@ -292,7 +292,9 @@ export default function LiveTab({ leagueData, regularSeasonEnd, lastWeek, playof
       ? new Map(models!.flatMap((m) => [[m.a.s.rosterId, { score: m.a.s.projected, opponent: m.b.s.projected }], [m.b.s.rosterId, { score: m.b.s.projected, opponent: m.a.s.projected }]] as const))
       : undefined;
     const tossUps = new Set(projectedView ? models!.filter((m) => Math.max(m.aWinOdds, 1 - m.aWinOdds) < TOSS_UP).flatMap((m) => [m.a.s.rosterId, m.b.s.rosterId]) : []);
-    const standings = liveStandings(teams, week, playoffTeams, hasDivisions, projected);
+    // Division records and streaks take the week's result too
+    const opponents = new Map([...statuses].flatMap(([id, st]) => (st.opponentRosterId == null ? [] : [[id, st.opponentRosterId] as const])));
+    const standings = liveStandings(teams, week, playoffTeams, hasDivisions, projected, opponents);
     // Before anyone has scored there's no before → now to show
     const annotations = new Map<number, StandingAnnotation>(
       standings.rows.filter((row) => row.liveResult !== null).map((row) => [
