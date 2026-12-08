@@ -23,6 +23,28 @@ interface WinSwingProps {
   onClose?: () => void;
 }
 
+/** The first season with charts, pre-built (public/data/win-history): earlier ones get no placeholder */
+const FIRST_SEASON = 2022;
+
+/** The chart's space while it loads: its header, a pulsing chart and its legend line, the same heights */
+function Loading() {
+  return (
+    <div className="px-2 pt-3 sm:px-3" aria-busy="true" aria-label="Loading the game flow chart">
+      <div className="mb-1 text-[10px] text-[var(--muted)] sm:text-xs">
+        <div className="flex items-center gap-2">
+          <span className="font-semibold uppercase tracking-wider">Game flow</span>
+          <span className="invisible flex gap-0.5 rounded-full border p-0.5" aria-hidden>
+            <span className="px-2 py-0.5 font-semibold">Odds</span>
+          </span>
+        </div>
+        <div className="mt-0.5 w-40 max-w-full animate-pulse rounded bg-[var(--surface)]">&nbsp;</div>
+      </div>
+      <div className="h-20 w-full animate-pulse rounded bg-[var(--surface)]" />
+      <div className="text-[10px]">&nbsp;</div>
+    </div>
+  );
+}
+
 /** Plays closer than this share of the chart's width share one tap area (each keeps its line) */
 const GROUP_SHARE = 0.03;
 
@@ -87,13 +109,15 @@ export default function WinSwing(props: WinSwingProps) {
   // A finished week: the play-by-play replay, or the odds saved live until it's built
   const saved = `/api/live/history?season=${season}&week=${week}`;
   // A live refresh keeps the last chart up until the new one arrives, so the dialog doesn't jump
-  const { data } = useSharedFetch<WinHistory>(
+  const { data, error } = useSharedFetch<WinHistory>(
     `win-history:${season}:${week}:${live ? refreshKey : ''}`,
     () => fetchFirst(live ? [saved] : [`/data/win-history/${season}/${week}.json`, saved], 'the win history'),
     `win-history:${season}:${week}:`
   );
   const m = data?.matchups.find((x) => (x.a === a.rosterId && x.b === b.rosterId) || (x.a === b.rosterId && x.b === a.rosterId));
-  if (!data || !m || data.times.length < 2) return null;
+  // While a finished week's chart loads, its space is held so the lineups under it don't jump
+  if (!data) return error || live || full || Number(season) < FIRST_SEASON ? null : <Loading />;
+  if (!m || data.times.length < 2) return null;
 
   const flip = m.a !== a.rosterId;
   const points = data.times.map((t, i) => {
@@ -252,7 +276,7 @@ export default function WinSwing(props: WinSwingProps) {
           </div>
         )}
         <div className="flex items-center gap-2">
-          <span className="font-semibold uppercase tracking-wider">How it swung</span>
+          <span className="font-semibold uppercase tracking-wider">Game flow</span>
           <span className="flex gap-0.5 rounded-full border border-[var(--border)] p-0.5" role="group" aria-label="Show">
             {(['odds', 'score'] as const).map((v) => (
               <button
@@ -492,7 +516,7 @@ export default function WinSwing(props: WinSwingProps) {
       )}
       {expanded &&
         createPortal(
-          <div className="fixed inset-0 z-[60] bg-[var(--solid-elevated)]" role="dialog" aria-modal="true" aria-label={`${a.name} vs ${b.name}: how it swung`}>
+          <div className="fixed inset-0 z-[60] bg-[var(--solid-elevated)]" role="dialog" aria-modal="true" aria-label={`${a.name} vs ${b.name}: game flow`}>
             <div className="mx-auto flex h-full max-w-6xl flex-col p-4 sm:p-6">
               <WinSwing {...props} full onClose={() => setExpanded(false)} />
             </div>

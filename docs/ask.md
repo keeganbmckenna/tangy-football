@@ -100,7 +100,7 @@ and the same question is asked again.
 
 ## Links
 
-Answers link to one game (`/?season=2024&week=5&matchup=3`, opening its lineups and how it swung), a
+Answers link to one game (`/?season=2024&week=5&matchup=3`, opening its lineups and game flow chart), a
 manager's page (`/?tab=history&manager=…`), or a tab in a season, scrolled to a section
 (`/?tab=draft&season=2023#draft-results`). `web/lib/chat/links.ts` lists the sections an answer
 can point to (`LINK_SECTIONS`, each a section card's id from its title), reads links, and checks
