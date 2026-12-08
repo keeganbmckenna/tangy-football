@@ -23,10 +23,15 @@ export interface Clinches {
 /**
  * Each team's clinches for the standings. While the season is played they come from the exact
  * scenarios (lib/analyze/playoffOdds.ts playoffScenarios: certain whatever the remaining games and
- * points do, the week being played counting its finished games as the Playoffs tab does); once
- * the regular season is over, from the playoff bracket Sleeper set. Null when there is nothing to show.
+ * points do); once the regular season is over, from the playoff bracket Sleeper set. Null when
+ * there is nothing to show.
+ *
+ * By default only the weeks Sleeper has scored count, so the marks agree with the records beside
+ * them (a clinch from a game that's over shows once Sleeper scores the week, usually Tuesday).
+ * `live` counts the week being played's finished games too, for the Live tab's "if the week ended
+ * now" standings.
  */
-export function useClinches(leagueData: LeagueData | null, standings: TeamStats[], isCurrentSeason: boolean): Clinches | null {
+export function useClinches(leagueData: LeagueData | null, standings: TeamStats[], isCurrentSeason: boolean, live = false): Clinches | null {
   const { data } = usePlayoffOdds(isCurrentSeason);
   return useMemo(() => {
     if (!leagueData) return null;
@@ -47,12 +52,12 @@ export function useClinches(leagueData: LeagueData | null, standings: TeamStats[
       return byTeam.size ? { byTeam, final: true } : null;
     }
     if (!isCurrentSeason || data?.status !== 'in_progress') return null;
-    const scenarios = data.live?.scenarios ?? data.scenarios;
+    const scenarios = (live ? data.live?.scenarios : null) ?? data.scenarios;
     const byTeam = new Map<number, Clinch>();
     for (const sc of Object.values(scenarios)) {
       if (sc.eliminated) byTeam.set(sc.rosterId, { playoffs: false, division: false, bye: false, eliminated: true });
       else if (sc.clinchedPlayoffs || sc.clinchedDivision) byTeam.set(sc.rosterId, { playoffs: true, division: sc.clinchedDivision, bye: !!sc.clinchedBye });
     }
     return { byTeam, final: false };
-  }, [leagueData, standings, isCurrentSeason, data]);
+  }, [leagueData, standings, isCurrentSeason, data, live]);
 }
