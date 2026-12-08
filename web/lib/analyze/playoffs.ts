@@ -1,5 +1,14 @@
 import { DivisionStanding, TeamStats, WildCardStanding } from '../types';
 
+const recordOf = (t: TeamStats) => t.wins + t.ties / 2;
+
+/** Winning share against its own division, ties half a win (0 before any division game) */
+export const divisionPct = (t: Pick<TeamStats, 'divisionRecord'>) => {
+  const r = t.divisionRecord;
+  const g = r ? r.wins + r.losses + r.ties : 0;
+  return g ? (r!.wins + r!.ties / 2) / g : 0;
+};
+
 /**
  * Calculates division standings with leaders and games back
  *
@@ -7,9 +16,10 @@ import { DivisionStanding, TeamStats, WildCardStanding } from '../types';
  * games behind the division leader for each team.
  *
  * @param teams - Array of team statistics
+ * @param divisionRecordTiebreak - Teams level on record are ordered by division record before points for (the league's own rule, lib/config.ts)
  * @returns Array of division standings sorted by division number
  */
-export function calculateDivisionStandings(teams: TeamStats[]): DivisionStanding[] {
+export function calculateDivisionStandings(teams: TeamStats[], divisionRecordTiebreak = false): DivisionStanding[] {
   const divisionMap: Record<number, TeamStats[]> = {};
 
   // Group teams by division
@@ -26,8 +36,13 @@ export function calculateDivisionStandings(teams: TeamStats[]): DivisionStanding
     const div = parseInt(divKey);
     const divTeams = divisionMap[div];
 
-    // Sort by standing value (same as overall standings)
-    divTeams.sort((a, b) => b.standingValue - a.standingValue);
+    // Sort by standing value (same as overall standings: record, then points for), or by record,
+    // division record and then points for
+    divTeams.sort((a, b) =>
+      divisionRecordTiebreak
+        ? recordOf(b) - recordOf(a) || divisionPct(b) - divisionPct(a) || b.standingValue - a.standingValue
+        : b.standingValue - a.standingValue
+    );
 
     // Assign division ranks and games back
     const leader = divTeams[0];

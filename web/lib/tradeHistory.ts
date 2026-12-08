@@ -61,11 +61,15 @@ const HISTORY_SIMS = 10000;
 /** Free agents averaged for a week's waiver replacement (the best projected at the position) */
 const WAIVER_POOL = 3;
 
-/** A team's record, points for and weekly scores through a week */
-export const record = (matchups: Record<number, SleeperMatchup[]>, rosterId: number, throughWeek: number) => {
+/** A team's record, points for and weekly scores through a week; with `division` (roster -> division), its division record too */
+export const record = (matchups: Record<number, SleeperMatchup[]>, rosterId: number, throughWeek: number, division?: Map<number, number>) => {
   let wins = 0;
   let losses = 0;
   let ties = 0;
+  let divWins = 0;
+  let divLosses = 0;
+  let divTies = 0;
+  const own = division?.get(rosterId) ?? 0;
   let pointsFor = 0;
   const scores: number[] = [];
   for (let w = 1; w <= throughWeek; w++) {
@@ -79,8 +83,13 @@ export const record = (matchups: Record<number, SleeperMatchup[]>, rosterId: num
     if (m.points > o.points) wins++;
     else if (m.points < o.points) losses++;
     else ties++;
+    if (own && division?.get(o.roster_id) === own) {
+      if (m.points > o.points) divWins++;
+      else if (m.points < o.points) divLosses++;
+      else divTies++;
+    }
   }
-  return { wins, losses, ties, pointsFor, scores };
+  return { wins, losses, ties, pointsFor, scores, divWins, divLosses, divTies };
 };
 
 /** Every scheduled game from one week through another */
@@ -203,7 +212,7 @@ export async function buildTradeHistory(league: SleeperLeague): Promise<TradeHis
   let finalOrder: number[] | null = null;
   if (complete) {
     const finals: OddsTeam[] = rosters.map((r) => {
-      const rec = record(matchups, r.roster_id, regularSeasonEnd);
+      const rec = record(matchups, r.roster_id, regularSeasonEnd, division);
       return { rosterId: r.roster_id, teamName: '', username: '', division: division.get(r.roster_id) ?? 0, ...rec };
     });
     finalOrder = seedTeams(finals, { ...format, playoffTeams: finals.length }).seeds;

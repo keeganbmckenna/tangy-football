@@ -43,7 +43,8 @@ Each simulated season also draws one random offset per team, sd *tau(e)* (about 
 falling to 0 in the last week): the uncertainty the fit leaves in a team's true strength,
 measured from the fit's residuals rather than tuned. Each week adds normal noise with the
 league's pooled week-to-week spread (at least 15 points). Seeding follows Sleeper: division
-winners first by record, then wild cards; ties on record go to points for. The playoff bracket
+winners first by record, then wild cards; ties on record go to points for (from 2026, a division
+tie goes to division record first: the league's own rule, see `league-settings.md`). The playoff bracket
 and toilet bowl are played out in the same simulation.
 
 The simulation can miss a path in that needs a long shot, while the exact scenarios (What Each Team

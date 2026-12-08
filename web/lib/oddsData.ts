@@ -5,9 +5,10 @@
 
 import { rostersUrl } from '@/lib/sleeper';
 import { backBy, INJURED, missedStreak } from './analyze/availability';
-import { SLEEPER_CONFIG, CACHE_CONFIG, cacheFor } from '@/lib/config';
+import { SLEEPER_CONFIG, CACHE_CONFIG, cacheFor, divisionRecordTiebreak, type Tiebreak } from '@/lib/config';
 import type { SleeperLeague, SleeperMatchup, SleeperRoster } from '@/lib/types';
 import {
+  addDivisionResult,
   bestLineupPoints,
   playerValue,
   teamStrength,
@@ -183,9 +184,14 @@ export async function teamsPlaying(season: string): Promise<Record<number, Set<s
   }
 }
 
-export function playoffFormat(league: SleeperLeague): PlayoffFormat {
+/**
+ * The playoff format; `tiebreak` 'points' leaves out the league's division-record tiebreak (the
+ * settings menu's "Sleeper's" choice), so every tie on record goes to points for
+ */
+export function playoffFormat(league: SleeperLeague, tiebreak: Tiebreak = 'league'): PlayoffFormat {
   const settings = league.settings ?? {};
-  return { playoffTeams: settings.playoff_teams ?? 6, hasDivisions: (settings.divisions ?? 0) > 0, byes: 2 };
+  const hasDivisions = (settings.divisions ?? 0) > 0;
+  return { playoffTeams: settings.playoff_teams ?? 6, hasDivisions, byes: 2, divisionRecordTiebreak: hasDivisions && tiebreak === 'league' && divisionRecordTiebreak(league.season) };
 }
 
 export interface OddsInputs {
@@ -386,14 +392,14 @@ export function valuesAsOf(
 }
 
 /** Current rosters, records, schedule, projections and team strength for the live season */
-export async function loadOddsInputs(league: SleeperLeague): Promise<OddsInputs> {
+export async function loadOddsInputs(league: SleeperLeague, tiebreak: Tiebreak = 'league'): Promise<OddsInputs> {
   const { baseUrl } = SLEEPER_CONFIG;
   const id = league.league_id;
   const settings = league.settings ?? {};
   const lastScoredWeek = settings.last_scored_leg ?? 0;
   const playoffWeekStart = settings.playoff_week_start ?? 15;
   const regularSeasonEnd = playoffWeekStart - 1;
-  const format = playoffFormat(league);
+  const format = playoffFormat(league, tiebreak);
 
   const rosters = await fetchJson<SleeperRoster[]>(rostersUrl(baseUrl, league), CACHE_CONFIG.leagueData);
   const teams: OddsTeam[] = rosters.map((r) => ({
@@ -416,6 +422,21 @@ export async function loadOddsInputs(league: SleeperLeague): Promise<OddsInputs>
       )
     )
   );
+
+  // Division records through the last scored week (the division tiebreak)
+  if (format.hasDivisions) {
+    const byId = new Map(teams.map((t) => [t.rosterId, t]));
+    for (const t of teams) Object.assign(t, { divWins: 0, divLosses: 0, divTies: 0 });
+    matchups.slice(0, Math.min(lastScoredWeek, regularSeasonEnd)).forEach((week) => {
+      const pairs = new Map<number, SleeperMatchup[]>();
+      week.forEach((m) => m.matchup_id != null && pairs.set(m.matchup_id, [...(pairs.get(m.matchup_id) ?? []), m]));
+      pairs.forEach(([m, o]) => {
+        const a = byId.get(m?.roster_id);
+        const b = byId.get(o?.roster_id);
+        if (a && b) addDivisionResult(a, b, m.points === o.points ? null : m.points > o.points);
+      });
+    });
+  }
 
   // The lineups managers have set for the next week to be scored
   const nextWeek = lastScoredWeek + 1;

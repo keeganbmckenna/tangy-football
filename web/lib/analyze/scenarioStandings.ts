@@ -1,13 +1,14 @@
 /**
  * The standings a What-If scenario gives: records after the picked (and finished) games, the rest
  * still to play, seeded as the league seeds them (as seedTeams: division winners first, then the best
- * records; ties on record go to points for). Records are compared by winning percentage, since with
+ * records; ties on record go to points for, or for a division with format.divisionRecordTiebreak to
+ * division record first). Records are compared by winning percentage, since with
  * only some games picked teams have played different numbers; once all are, that's the same as wins. Points for is the points so far plus each team's
  * projected points for every week left (the playoff odds' expected points), so a tie on record
  * goes the way the model expects the points to.
  */
 
-import type { OddsTeam, PlayoffFormat, RemainingGame } from './playoffOdds';
+import { divisionPct, type OddsTeam, type PlayoffFormat, type RemainingGame } from './playoffOdds';
 
 export interface ScenarioRow {
   rosterId: number;
@@ -22,6 +23,10 @@ export interface ScenarioRow {
   divisionWinner: boolean;
   division: number;
   divisionName?: string;
+  /** Record against its own division, picked games included */
+  divWins: number;
+  divLosses: number;
+  divTies: number;
   /** Level on record with a team across a line that points then decide: the last playoff spot or the division */
   tiedFor: 'spot' | 'division' | null;
 }
@@ -67,12 +72,21 @@ export function scenarioStandings(args: {
         divisionWinner: false,
         division: t.division,
         divisionName: t.divisionName,
+        divWins: t.divWins ?? 0,
+        divLosses: t.divLosses ?? 0,
+        divTies: t.divTies ?? 0,
         tiedFor: null,
       },
     ])
   );
   remaining.forEach((g, i) => {
     const winner = decided[i];
+    const [ra, rb] = [rows.get(g.a), rows.get(g.b)];
+    if (winner !== undefined && ra && rb && ra.division && ra.division === rb.division) {
+      const [w, l] = winner === g.a ? [ra, rb] : [rb, ra];
+      w.divWins++;
+      l.divLosses++;
+    }
     for (const id of [g.a, g.b]) {
       const r = rows.get(id);
       if (!r) continue;
@@ -85,9 +99,13 @@ export function scenarioStandings(args: {
   const byRecord = (a: ScenarioRow, b: ScenarioRow) => recordValue(b) - recordValue(a) || b.points - a.points || a.rosterId - b.rosterId;
   // Seeding as seedTeams: each division's best record wins it and is seeded first, then the best of the rest
   const ranked = [...all].sort(byRecord);
+  const divTb = format.hasDivisions && !!format.divisionRecordTiebreak;
+  // A division: best record, then (divTb) division record, then points
+  const byDivision = (a: ScenarioRow, b: ScenarioRow) =>
+    recordValue(b) - recordValue(a) || (divTb ? divisionPct(b) - divisionPct(a) : 0) || b.points - a.points || a.rosterId - b.rosterId;
   if (format.hasDivisions) {
     const seen = new Set<number>();
-    for (const r of ranked) {
+    for (const r of [...all].sort(byDivision)) {
       if (seen.has(r.division)) continue;
       seen.add(r.division);
       r.divisionWinner = true;
@@ -108,7 +126,9 @@ export function scenarioStandings(args: {
   // And a division: its leader and a team level with it
   if (format.hasDivisions) {
     for (const lead of all.filter((r) => r.divisionWinner)) {
-      const level = all.filter((r) => r.division === lead.division && r !== lead && recordValue(r) === recordValue(lead));
+      const level = all.filter(
+        (r) => r.division === lead.division && r !== lead && recordValue(r) === recordValue(lead) && (!divTb || divisionPct(r) === divisionPct(lead))
+      );
       if (level.length) {
         lead.tiedFor = 'division';
         for (const r of level) r.tiedFor ??= 'division';

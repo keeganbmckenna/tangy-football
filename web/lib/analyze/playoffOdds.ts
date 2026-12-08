@@ -34,6 +34,10 @@ export interface OddsTeam {
   losses: number;
   ties: number;
   pointsFor: number;
+  /** Record against its own division (format.divisionRecordTiebreak) */
+  divWins?: number;
+  divLosses?: number;
+  divTies?: number;
 }
 
 export interface RemainingGame {
@@ -47,6 +51,11 @@ export interface PlayoffFormat {
   hasDivisions: boolean;
   /** Seeds that skip the first round */
   byes: number;
+  /**
+   * A tie on record for a division goes to division record before points for (the league's own
+   * rule, lib/config.ts LEAGUE_RULES); wild cards and seeding still go to points for
+   */
+  divisionRecordTiebreak?: boolean;
 }
 
 // ---------------------------------------------------------------------------
@@ -79,16 +88,39 @@ export function formatOdds(p: number): string {
 /** Record as a single number: ties count as half a win */
 const recordValue = (t: { wins: number; ties: number }) => t.wins + t.ties / 2;
 
+/** Winning share against its own division, ties half a win (0 before any division game) */
+export const divisionPct = (t: { divWins?: number; divLosses?: number; divTies?: number }) => {
+  const g = (t.divWins ?? 0) + (t.divLosses ?? 0) + (t.divTies ?? 0);
+  return g ? ((t.divWins ?? 0) + (t.divTies ?? 0) / 2) / g : 0;
+};
+
+/** Adds a game's result to both teams' division records, when they're in the same division */
+export function addDivisionResult(a: OddsTeam, b: OddsTeam, aWon: boolean | null) {
+  if (!a.division || a.division !== b.division) return;
+  if (aWon === null) {
+    a.divTies = (a.divTies ?? 0) + 1;
+    b.divTies = (b.divTies ?? 0) + 1;
+    return;
+  }
+  const [w, l] = aWon ? [a, b] : [b, a];
+  w.divWins = (w.divWins ?? 0) + 1;
+  l.divLosses = (l.divLosses ?? 0) + 1;
+}
+
 /**
  * Playoff seeds (roster IDs in seed order) and division winners for a set of
- * final records. Ties on record go to points for.
+ * final records. Ties on record go to points for, except for a division with
+ * format.divisionRecordTiebreak, where division record comes first.
  */
 export function seedTeams(teams: OddsTeam[], format: PlayoffFormat): { seeds: number[]; divisionWinners: Set<number> } {
   const ranked = [...teams].sort((a, b) => recordValue(b) - recordValue(a) || b.pointsFor - a.pointsFor);
   const divisionWinners = new Set<number>();
   if (format.hasDivisions) {
+    const forDivision = format.divisionRecordTiebreak
+      ? [...ranked].sort((a, b) => recordValue(b) - recordValue(a) || divisionPct(b) - divisionPct(a) || b.pointsFor - a.pointsFor)
+      : ranked;
     const seen = new Set<number>();
-    for (const t of ranked) {
+    for (const t of forDivision) {
       if (!seen.has(t.division)) {
         seen.add(t.division);
         divisionWinners.add(t.rosterId);
@@ -774,6 +806,7 @@ export function simulatePlayoffOdds(
   const bump = (m: Map<number, number>, id: number) => m.set(id, m.get(id)! + 1);
 
   const winTotals = new Map(ids.map((id) => [id, 0]));
+  const divTiebreak = format.hasDivisions && !!format.divisionRecordTiebreak;
   // Win out: seasons where a team won every remaining regular-season game, and made the playoffs in them
   const hasGame = new Set(remaining.flatMap((g) => [g.a, g.b]));
   const winOutN = new Map(ids.map((id) => [id, 0]));
@@ -800,6 +833,7 @@ export function simulatePlayoffOdds(
       const sa = winner === g.a && drawnA === sb ? drawnA + 0.01 : drawnA;
       a.pointsFor += sa;
       b.pointsFor += sb;
+      if (divTiebreak) addDivisionResult(a, b, sa > sb);
       if (sa > sb) {
         a.wins++;
         b.losses++;
@@ -1013,6 +1047,7 @@ export function withFinishedLive(teams: OddsTeam[], remaining: RemainingGame[], 
     const [w, lo] = l.aWins === 1 ? [a, b] : [b, a];
     w.wins++;
     lo.losses++;
+    addDivisionResult(a, b, l.aWins === 1);
     a.pointsFor += l.aMean;
     b.pointsFor += l.bMean;
   }
@@ -1099,6 +1134,27 @@ export function playoffScenarios(teams: OddsTeam[], remaining: RemainingGame[], 
     const ga = games.map((g) => idx.get(g.a)!);
     const gb = games.map((g) => idx.get(g.b)!);
     const G = games.length;
+    const rec = new Float64Array(T);
+    // Division ties by division record (format.divisionRecordTiebreak): each team's division
+    // wins (ties half) and games, as the remaining games between division rivals go
+    const divTb = format.hasDivisions && !!format.divisionRecordTiebreak;
+    const sameDiv = games.map((_, i) => divTb && divArr[ga[i]] !== 0 && divArr[ga[i]] === divArr[gb[i]]);
+    const dwBase = teams.map((t) => (t.divWins ?? 0) + (t.divTies ?? 0) / 2);
+    const dgBase = teams.map((t) => (t.divWins ?? 0) + (t.divLosses ?? 0) + (t.divTies ?? 0));
+    const dw = new Float64Array(T), dg = new Float64Array(T);
+    const setDivision = (mask: number) => {
+      if (!divTb) return;
+      for (let j = 0; j < T; j++) { dw[j] = dwBase[j]; dg[j] = dgBase[j]; }
+      for (let i = 0; i < G; i++) {
+        if (!sameDiv[i]) continue;
+        dw[mask & (1 << i) ? ga[i] : gb[i]]++;
+        dg[ga[i]]++; dg[gb[i]]++;
+      }
+    };
+    const dpct = (j: number) => (dg[j] ? dw[j] / dg[j] : 0);
+    /** Division rival j finishes ahead of x for the division: on record, then (divTb) division record; a tie after those goes against x at worst */
+    const beatsInDivision = (j: number, x: number, worst: boolean) =>
+      rec[j] > rec[x] || (rec[j] === rec[x] && (divTb ? dpct(j) > dpct(x) || (worst && dpct(j) === dpct(x)) : worst));
     // Status bit flags: 1 = in, 2 = out, 4 = depends on points
     const IN = 1, OUT = 2, PTS = 4;
     const pFlags = new Uint8Array(T), dFlags = new Uint8Array(T);
@@ -1124,13 +1180,12 @@ export function playoffScenarios(teams: OddsTeam[], remaining: RemainingGame[], 
       gamesOf[gb[i]].push(i);
     });
     const nextOf = gamesOf.map((gs) => (gs.length ? gs.reduce((b, i) => (games[i].week < games[b].week ? i : b), gs[0]) : -1));
-    const rec = new Float64Array(T);
     const aheadCount = new Int32Array(64);
     const status = (x: number, worst: boolean): [boolean, boolean] => {
       const xr = rec[x];
       let wonDiv = format.hasDivisions;
       for (let j = 0; j < T; j++) {
-        if (j !== x && divArr[j] === divArr[x] && (worst ? rec[j] >= xr : rec[j] > xr)) { wonDiv = false; break; }
+        if (j !== x && divArr[j] === divArr[x] && beatsInDivision(j, x, worst)) { wonDiv = false; break; }
       }
       if (wonDiv) return [true, true];
       aheadCount.fill(0);
@@ -1159,7 +1214,7 @@ export function playoffScenarios(teams: OddsTeam[], remaining: RemainingGame[], 
         ahead++;
         if (format.hasDivisions) {
           aheadCount[divArr[j]]++;
-          if (divArr[j] === divArr[x]) wonDiv = false;
+          if (divArr[j] === divArr[x] && beatsInDivision(j, x, true)) wonDiv = false;
         }
       }
       if (!format.hasDivisions) return 1 + ahead;
@@ -1171,6 +1226,7 @@ export function playoffScenarios(teams: OddsTeam[], remaining: RemainingGame[], 
     for (let mask = 0; mask < total; mask++) {
       for (let j = 0; j < T; j++) rec[j] = baseArr[j];
       for (let i = 0; i < G; i++) rec[mask & (1 << i) ? ga[i] : gb[i]]++;
+      setDivision(mask);
       for (let x = 0; x < T; x++) {
         const [wIn, wDiv] = status(x, true);
         const [bIn, bDiv] = status(x, false);
@@ -1338,6 +1394,28 @@ export function likeliestPaths(
   const ga = games.map((g) => idx.get(g.a)!);
   const gb = games.map((g) => idx.get(g.b)!);
   const total = 1 << G;
+  const rec = new Float64Array(T);
+  // Division ties by division record (format.divisionRecordTiebreak): each team's division
+  // wins (ties half) and games, as the remaining games between division rivals go
+  const divTb = format.hasDivisions && !!format.divisionRecordTiebreak;
+  const sameDiv = games.map((_, i) => divTb && divArr[ga[i]] !== 0 && divArr[ga[i]] === divArr[gb[i]]);
+  const dwBase = teams.map((t) => (t.divWins ?? 0) + (t.divTies ?? 0) / 2);
+  const dgBase = teams.map((t) => (t.divWins ?? 0) + (t.divLosses ?? 0) + (t.divTies ?? 0));
+  const dw = new Float64Array(T), dg = new Float64Array(T);
+  const setDivision = (mask: number) => {
+    if (!divTb) return;
+    for (let j = 0; j < T; j++) { dw[j] = dwBase[j]; dg[j] = dgBase[j]; }
+    for (let i = 0; i < G; i++) {
+      if (!sameDiv[i]) continue;
+      dw[mask & (1 << i) ? ga[i] : gb[i]]++;
+      dg[ga[i]]++; dg[gb[i]]++;
+    }
+  };
+  const dpct = (j: number) => (dg[j] ? dw[j] / dg[j] : 0);
+  /** Division rival j finishes ahead of x for the division: on record, then (divTb) division record; a tie after those goes against x at worst */
+  const beatsInDivision = (j: number, x: number, worst: boolean) =>
+    rec[j] > rec[x] || (rec[j] === rec[x] && (divTb ? dpct(j) > dpct(x) || (worst && dpct(j) === dpct(x)) : worst));
+
   // Each outcome's chance (bit i set: a won game i), built one game at a time
   const prob = new Float64Array(total);
   prob[0] = 1;
@@ -1348,18 +1426,18 @@ export function likeliestPaths(
       prob[m] *= 1 - pA[i];
     }
   }
-  const rec = new Float64Array(T);
   const aheadCount = new Int32Array(64);
   const setRecords = (mask: number) => {
     for (let j = 0; j < T; j++) rec[j] = baseArr[j];
     for (let i = 0; i < G; i++) rec[mask & (1 << i) ? ga[i] : gb[i]]++;
+    setDivision(mask);
   };
   /** In the playoffs at these records, with ties on record going against it (worst) or its way */
   const isIn = (x: number, worst: boolean): boolean => {
     const xr = rec[x];
     if (format.hasDivisions) {
       let wonDiv = true;
-      for (let j = 0; j < T; j++) if (j !== x && divArr[j] === divArr[x] && (worst ? rec[j] >= xr : rec[j] > xr)) { wonDiv = false; break; }
+      for (let j = 0; j < T; j++) if (j !== x && divArr[j] === divArr[x] && beatsInDivision(j, x, worst)) { wonDiv = false; break; }
       if (wonDiv) return true;
     }
     aheadCount.fill(0);
@@ -1529,7 +1607,13 @@ export function pointsRaces(teams: OddsTeam[], format: PlayoffFormat): Record<nu
     divisionWinners.forEach((leaderId) => {
       const leader = byId.get(leaderId)!;
       teams
-        .filter((t) => t.rosterId !== leaderId && t.division === leader.division && recordValue(t) === recordValue(leader))
+        .filter(
+          (t) =>
+            t.rosterId !== leaderId &&
+            t.division === leader.division &&
+            recordValue(t) === recordValue(leader) &&
+            (!format.divisionRecordTiebreak || divisionPct(t) === divisionPct(leader))
+        )
         .forEach((t) => {
           add(leaderId, { rival: t.rosterId, margin: leader.pointsFor - t.pointsFor, kind: 'division' });
           add(t.rosterId, { rival: leaderId, margin: t.pointsFor - leader.pointsFor, kind: 'division' });

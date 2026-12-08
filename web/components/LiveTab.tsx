@@ -41,6 +41,7 @@ import {
 } from '@/lib/analyze/live';
 import type { LeagueData, TeamStats } from '@/lib/types';
 import { percent } from '@/lib/format';
+import { useDivisionRecordTiebreak } from '@/hooks/useTiebreak';
 import { MatchupPlaceholders } from '@/components/ui/LoadingSpinner';
 import { leaguePlayoffWeek, type PlayoffGameInfo, type PlayoffWeek } from '@/lib/analyze/playoffGames';
 
@@ -256,6 +257,7 @@ export default function LiveTab({ leagueData, regularSeasonEnd, lastWeek, playof
   const sort = useTableSort('livePlayAll');
   const cols = useColumnPicker('live-play-all', PLAY_ALL_COLUMNS, sortKeys(sort.state));
   const me = useMyTeam();
+  const divisionTiebreak = useDivisionRecordTiebreak(leagueData.league.season);
   // Clinches counting the week's finished games, like the "if the week ended now" standings they
   // sit in (shown in the regular season only)
   const clinches = useClinches(leagueData, NO_STANDINGS, isCurrentSeason, true);
@@ -294,7 +296,7 @@ export default function LiveTab({ leagueData, regularSeasonEnd, lastWeek, playof
     const tossUps = new Set(projectedView ? models!.filter((m) => Math.max(m.aWinOdds, 1 - m.aWinOdds) < TOSS_UP).flatMap((m) => [m.a.s.rosterId, m.b.s.rosterId]) : []);
     // Division records and streaks take the week's result too
     const opponents = new Map([...statuses].flatMap(([id, st]) => (st.opponentRosterId == null ? [] : [[id, st.opponentRosterId] as const])));
-    const standings = liveStandings(teams, week, playoffTeams, hasDivisions, projected, opponents);
+    const standings = liveStandings(teams, week, playoffTeams, hasDivisions, projected, opponents, divisionTiebreak);
     // Before anyone has scored there's no before → now to show
     const annotations = new Map<number, StandingAnnotation>(
       standings.rows.filter((row) => row.liveResult !== null).map((row) => [
@@ -329,7 +331,7 @@ export default function LiveTab({ leagueData, regularSeasonEnd, lastWeek, playof
       names,
       started: live.matchups.some((m) => (m.points ?? 0) > 0),
     };
-  }, [live, week, isCurrentSeason, leagueData, playoffTeams, hasDivisions, me.rosterId, standingsView, regularSeasonEnd]);
+  }, [live, week, isCurrentSeason, leagueData, playoffTeams, hasDivisions, me.rosterId, standingsView, regularSeasonEnd, divisionTiebreak]);
 
   const statusBar = (
     <div className="flex flex-wrap items-center gap-3 text-xs text-[var(--muted)]">
@@ -594,6 +596,7 @@ export default function LiveTab({ leagueData, regularSeasonEnd, lastWeek, playof
           annotations={view.annotations}
           divisionAvatars={leagueData.divisionAvatars}
           clinches={clinches}
+          divisionTiebreak={divisionTiebreak}
         />
       </div>
 
