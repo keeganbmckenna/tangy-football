@@ -205,11 +205,17 @@ export default function TradeHistory({ history }: TradeHistoryProps) {
     ...(side.faab > 0 ? [`$${side.faab} FAAB`] : []),
   ];
 
+  // What a side got, as text and player links ("nothing" for an empty side). Links can't be joined
+  // as strings: that prints "[object Object]"
+  const gotList = (side: TradeHistorySide): ReactNode => {
+    const items = got(side);
+    return items.length ? items.map((x, i) => <Fragment key={i}>{i > 0 && ', '}{x}</Fragment>) : 'nothing';
+  };
+
   const sideRow = (season: string, side: TradeHistorySide) => {
     const team = userOf.team(season, side.rosterId);
     const m: HistoryManager | undefined = team ? managers.get(team.userId) : undefined;
     const data = bySeason.get(season)!;
-    const items = got(side);
     return (
       <div key={side.rosterId} className="grid gap-3 py-3 md:grid-cols-[minmax(0,1.3fr)_minmax(0,1.6fr)_minmax(0,1fr)_minmax(0,0.8fr)] md:items-center">
         <div className="flex min-w-0 items-start gap-3">
@@ -219,7 +225,7 @@ export default function TradeHistory({ history }: TradeHistoryProps) {
               {m?.name ?? `Team ${side.rosterId}`}
               {team && <span className="ml-1.5 font-normal text-[var(--muted)]">{team.teamName.trim()}</span>}
             </div>
-            <div className="text-xs text-[var(--muted)]">Got {items.length ? items.map((x, i) => <Fragment key={i}>{i > 0 && ', '}{x}</Fragment>) : 'nothing'}</div>
+            <div className="text-xs text-[var(--muted)]">Got {gotList(side)}</div>
           </div>
         </div>
         <div className="text-sm">
@@ -383,7 +389,7 @@ export default function TradeHistory({ history }: TradeHistoryProps) {
               <span>
                 <span className="text-[var(--foreground)]">{nameOf(s.userId)}</span>
                 <span className="text-[var(--muted)]">
-                  {' '}· {s.season} wk {s.trade.week} · got {got(s.side).join(', ') || 'nothing'}
+                  {' '}· {s.season} wk {s.trade.week} · got {gotList(s.side)}
                 </span>
               </span>
             </li>
