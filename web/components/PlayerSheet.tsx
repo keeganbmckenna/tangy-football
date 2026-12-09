@@ -147,9 +147,9 @@ function moveText(m: PlayerMove, teams: Record<number, LeagueTeamRef>): { label:
     case 'trade':
       return { label: 'Traded to', team: to, tail: from ? `by ${from.name}` : undefined };
     case 'waiver':
-      return { label: 'Claimed by', team: to, tail: m.bid ? `on waivers for $${m.bid}` : 'on waivers' };
+      return { label: 'Claimed by', team: to, tail: m.bid !== undefined ? `on waivers for $${m.bid} FAAB` : 'on waivers' };
     case 'free_agent':
-      return { label: 'Picked up by', team: to, tail: 'as a free agent' };
+      return { label: 'Picked up by', team: to, tail: m.bid ? `as a free agent for $${m.bid} FAAB` : 'as a free agent' };
     case 'drop':
       return { label: 'Dropped by', team: from };
   }
@@ -221,7 +221,7 @@ export default function PlayerSheet({ playerId, onClose }: { playerId: string; o
   const [season, setSeason] = useState<string | null>(null);
   const closeRef = useRef<HTMLButtonElement | null>(null);
   usePageTitle([data?.name ?? 'Player']);
-  useBackToClose(onClose);
+  const isTop = useBackToClose(onClose);
 
   useEffect(() => {
     let live = true;
@@ -244,7 +244,7 @@ export default function PlayerSheet({ playerId, onClose }: { playerId: string; o
 
   useEffect(() => {
     closeRef.current?.focus();
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && isTop() && onClose();
     document.addEventListener('keydown', onKey);
     const overflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
@@ -252,7 +252,7 @@ export default function PlayerSheet({ playerId, onClose }: { playerId: string; o
       document.removeEventListener('keydown', onKey);
       document.body.style.overflow = overflow;
     };
-  }, [onClose]);
+  }, [onClose, isTop]);
 
   const leagueBySeason = useMemo(() => new Map(data?.league.map((l) => [l.season, l]) ?? []), [data]);
   // A color per league team that had him, the same in a season's chart and its list

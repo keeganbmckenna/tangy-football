@@ -274,7 +274,7 @@ export function heldWeeks(id: string, matchups: SleeperMatchup[][]): PlayerLeagu
 }
 
 /** How he moved in a season: drafted, traded, claimed, picked up, dropped (in order) */
-export function playerMoves(id: string, picks: SleeperDraftPick[], transactions: SleeperTransaction[]): PlayerMove[] {
+export function playerMoves(id: string, picks: SleeperDraftPick[], transactions: SleeperTransaction[], faab = false): PlayerMove[] {
   const moves: PlayerMove[] = [];
   const pick = picks.find((p) => p.player_id === id);
   if (pick && pick.roster_id != null) {
@@ -302,8 +302,9 @@ export function playerMoves(id: string, picks: SleeperDraftPick[], transactions:
       // A drop and an add in one move (a swap): the drop first
       if (from !== undefined) moves.push({ week: t.leg, at: at - 1, kind: 'drop', to: null, from });
       if (to !== undefined) {
+        // In a FAAB league every claim has a bid, $0 included
         const bid = t.settings?.waiver_bid;
-        moves.push({ week: t.leg, at, kind: t.type === 'waiver' ? 'waiver' : 'free_agent', to, from: null, ...(bid ? { bid } : {}) });
+        moves.push({ week: t.leg, at, kind: t.type === 'waiver' ? 'waiver' : 'free_agent', to, from: null, ...(typeof bid === 'number' && (bid > 0 || faab) ? { bid } : {}) });
       }
     }
   }
@@ -347,7 +348,8 @@ async function leagueSeason(id: string, league: SleeperLeague): Promise<{ data: 
   };
 
   const weeks = heldWeeks(id, matchups);
-  const moves = playerMoves(id, picks, transactions.flat());
+  // Sleeper's waiver_type 2 is FAAB
+  const moves = playerMoves(id, picks, transactions.flat(), settings.waiver_type === 2);
   for (const r of [...weeks.map((w) => w.roster), ...moves.flatMap((m) => [m.to, m.from])]) if (r !== null) ref(r);
 
   const holder = rosters.find((r) => r.players?.includes(id));

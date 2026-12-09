@@ -251,11 +251,11 @@ interface Props {
 export default function MatchupDetail({ title, a, b, slots, projLabel = 'proj', footnote, chart, panel, sharePath, status, onClose }: Props) {
   const closeRef = useRef<HTMLButtonElement | null>(null);
   usePageTitle([title]);
-  useBackToClose(onClose);
+  const isTop = useBackToClose(onClose);
 
   useEffect(() => {
     closeRef.current?.focus();
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && isTop() && onClose();
     document.addEventListener('keydown', onKey);
     const overflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
@@ -263,7 +263,7 @@ export default function MatchupDetail({ title, a, b, slots, projLabel = 'proj', 
       document.removeEventListener('keydown', onKey);
       document.body.style.overflow = overflow;
     };
-  }, [onClose]);
+  }, [onClose, isTop]);
 
   // The score is always the big number (a dash before kickoff), so the layout never changes; once final, the winner stands out
   const final = status === 'final' && a.score !== b.score;

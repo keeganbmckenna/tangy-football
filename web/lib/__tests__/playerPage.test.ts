@@ -28,6 +28,12 @@ describe('player page', () => {
     ]);
   });
 
+  it('keeps a $0 FAAB bid in a FAAB league only', () => {
+    const claim = [tx({ type: 'waiver', leg: 2, adds: { p: 3 }, settings: { waiver_bid: 0 } })];
+    expect(playerMoves('p', [], claim, true)[0].bid).toBe(0);
+    expect(playerMoves('p', [], claim, false)[0].bid).toBeUndefined();
+  });
+
   it('orders his moves: the draft, then drops before adds in the same move, trades with both sides', () => {
     const picks = [{ pick_no: 5, round: 1, draft_slot: 5, player_id: 'p', picked_by: 'u', roster_id: 4, metadata: { amount: '68' } }] as SleeperDraftPick[];
     const moves = playerMoves('p', picks, [
