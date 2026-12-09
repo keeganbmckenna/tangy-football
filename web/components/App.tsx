@@ -36,6 +36,8 @@ import { usePageTitleBase } from '@/hooks/usePageTitle';
 import { backToCloseActive } from '@/hooks/useBackToClose';
 import { restoreScroll, savedScroll, useScrollMemory } from '@/hooks/useScrollMemory';
 import { ManagerLinkContext } from '@/hooks/useManagerLink';
+import { PlayerLinkContext } from '@/hooks/usePlayerLink';
+import PlayerSheet from '@/components/PlayerSheet';
 import PlayoffPicture from '@/components/PlayoffPicture';
 import PowerRankings from '@/components/PowerRankings';
 import SeasonReview from '@/components/SeasonReview';
@@ -166,6 +168,9 @@ export default function App() {
   const [decisionsFocus, setDecisionsFocus] = useState(0);
   // The History tab's open manager page, if any (?manager=)
   const [historyManager, setHistoryManager] = useState<string | null>(null);
+  // An open player's page (a tapped player name anywhere)
+  const [openPlayer, setOpenPlayer] = useState<string | null>(null);
+  const closePlayer = useCallback(() => setOpenPlayer(null), []);
   // The Ask tab's open chat ('new' for a new one), and whether Ask is switched on (an OpenRouter key is set)
   const [askChat, setAskChat] = useState<string | null>(null);
   // null until the site has checked
@@ -683,6 +688,7 @@ export default function App() {
       {/* Main Content */}
       <MyTeamContext.Provider value={myTeam}>
       <ManagerLinkContext.Provider value={openManager}>
+      <PlayerLinkContext.Provider value={setOpenPlayer}>
       <main className={`relative z-[1] max-w-7xl mx-auto px-2 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6 sm:space-y-8 ${activeTab === 'ask' ? 'pb-0 sm:pb-0' : askEnabled ? 'pb-20 sm:pb-20' : ''}`}>
         {loading ? (
           <div className="flex flex-col items-center py-24 text-[var(--muted)]">
@@ -967,6 +973,8 @@ export default function App() {
           }}
         />
       )}
+      {openPlayer && <PlayerSheet key={openPlayer} playerId={openPlayer} onClose={closePlayer} />}
+      </PlayerLinkContext.Provider>
       </ManagerLinkContext.Provider>
       </MyTeamContext.Provider>
 

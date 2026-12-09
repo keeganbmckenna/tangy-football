@@ -1,6 +1,6 @@
 'use client';
 
-import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import SectionCard from '@/components/ui/SectionCard';
 import HowItWorks from '@/components/ui/HowItWorks';
 import RetryButton from '@/components/ui/RetryButton';
@@ -10,6 +10,7 @@ import { PIN_TD, PIN_TH } from '@/components/ui/TeamName';
 import { useTableSort } from '@/hooks/useTableSort';
 import { sortRows } from '@/lib/tableSort';
 import { mineRow, useMyTeam } from '@/hooks/useMyTeam';
+import { PlayerLink } from '@/hooks/usePlayerLink';
 import { getHeatmapColorByRatio } from '@/lib/constants';
 import { formatOdds } from '@/lib/analyze/playoffOdds';
 import { hasOverWaiver, netHindsight, tradeLeaders, type SeasonTrade, type TradeSideRef } from '@/lib/analyze/tradeLeaders';
@@ -191,10 +192,14 @@ export default function TradeHistory({ history }: TradeHistoryProps) {
   const bySeason = new Map(seasons.map((s) => [s.season, s]));
   const players = Object.assign({}, ...seasons.map((s) => s.players)) as TradeHistoryResponse['players'];
   const nameOf = (id: string | null) => (id ? managers.get(id)?.name ?? 'Unknown' : '—');
-  const got = (side: TradeHistorySide) => [
+  const got = (side: TradeHistorySide): ReactNode[] => [
     ...side.receives.map((p) => {
       const info = players[p];
-      return info ? `${info.name}${info.position ? ` (${info.position})` : ''}` : p;
+      return (
+        <PlayerLink key={p} id={p} className="text-left">
+          {info ? `${info.name}${info.position ? ` (${info.position})` : ''}` : p}
+        </PlayerLink>
+      );
     }),
     ...side.picks.map((p) => `${p} pick`),
     ...(side.faab > 0 ? [`$${side.faab} FAAB`] : []),
@@ -214,7 +219,7 @@ export default function TradeHistory({ history }: TradeHistoryProps) {
               {m?.name ?? `Team ${side.rosterId}`}
               {team && <span className="ml-1.5 font-normal text-[var(--muted)]">{team.teamName.trim()}</span>}
             </div>
-            <div className="text-xs text-[var(--muted)]">Got {items.length ? items.join(', ') : 'nothing'}</div>
+            <div className="text-xs text-[var(--muted)]">Got {items.length ? items.map((x, i) => <Fragment key={i}>{i > 0 && ', '}{x}</Fragment>) : 'nothing'}</div>
           </div>
         </div>
         <div className="text-sm">

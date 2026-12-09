@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
+import { PlayerLink } from '@/hooks/usePlayerLink';
 import SectionCard from '@/components/ui/SectionCard';
 import LoadingSpinner from '@/components/ui/LoadingSpinner';
 import SortableTh, { SortStatus } from '@/components/ui/SortableTh';
@@ -52,7 +53,7 @@ function PickCell({ pick }: { pick: DraftPickData }) {
         </span>
       </div>
       <div className="text-xs font-medium text-[var(--foreground)] truncate" title={pick.name}>
-        {pick.name}
+        <PlayerLink id={pick.player_id} className="text-left">{pick.name}</PlayerLink>
       </div>
       <div className="flex items-center gap-1 mt-0.5">
         <span className={`text-[10px] font-bold px-1 rounded ${positionBadgeClass(pick.position)}`}>
@@ -176,7 +177,7 @@ function AuctionBoard({ data, leagueData, core }: { data: DraftData; leagueData:
                     <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded mr-2 ${positionBadgeClass(pick.position)}`}>
                       {pick.position}
                     </span>
-                    <span className="text-sm font-medium text-[var(--foreground)]">{pick.name}</span>
+                    <PlayerLink id={pick.player_id} className="text-left text-sm font-medium text-[var(--foreground)]">{pick.name}</PlayerLink>
                     <span className="text-xs text-[var(--muted)] ml-2">{pick.nfl_team}</span>
                   </td>
                   <td className="px-3 py-2 whitespace-nowrap text-sm text-right text-[var(--foreground)] sm:px-4">
@@ -239,7 +240,7 @@ function DraftCore({ data, leagueData, core }: {
                   {pick ? (
                     <div className="min-w-[110px] max-w-[150px]">
                       <div className="text-xs font-medium text-[var(--foreground)] truncate" title={pick.name}>
-                        {pick.name}
+                        <PlayerLink id={pick.player_id} className="text-left">{pick.name}</PlayerLink>
                       </div>
                       <div className="text-[10px] text-[var(--muted)] whitespace-nowrap">
                         <span className="font-semibold text-[var(--foreground)]">{ppwOf(pick).toFixed(1)}</span>/wk

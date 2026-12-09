@@ -1,6 +1,7 @@
 'use client';
 
 import type { SeasonInsights } from '@/lib/analyze/insights';
+import { PlayerLink } from '@/hooks/usePlayerLink';
 import type { TeamStats } from '@/lib/types';
 
 /** What every Rosters card gets */
@@ -33,10 +34,12 @@ export function PlayerLabel({ insights, id }: { insights: SeasonInsights; id: st
   const full = p?.name ?? id;
   const short = p?.position === 'DEF' ? full : full.replace(/^(\S)\S*\s+(?=\S)/, '$1. ');
   return (
-    <span title={full}>
-      <span className="sm:hidden">{short}</span>
-      <span className="hidden sm:inline">{full}</span>
-    </span>
+    <PlayerLink id={id} className="text-left">
+      <span title={full}>
+        <span className="sm:hidden">{short}</span>
+        <span className="hidden sm:inline">{full}</span>
+      </span>
+    </PlayerLink>
   );
 }
 

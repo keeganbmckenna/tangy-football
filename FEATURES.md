@@ -141,9 +141,10 @@ A chat about the league. Ask anything about its history, records, rivalries, tra
 ---
 
 ## Across the site
+- **Player pages:** tap a player's name in a matchup's lineups, the Rosters tab, the Draft board or trade history. You get his bio and who has him now; every season's games, points, points per game and rank at his position, in the league's scoring; each season week by week as bars in the color of the league team that had him (faded on its bench, gray when nobody had him), with the rest of this season's weeks as dashed outlines at Sleeper's projection; and his history in the league: each team's run with him and every draft, trade, claim, pick-up and drop.
 - **Jump bar:** long tabs have a row of links to their sections, pinned as you scroll, with the section you're reading highlighted.
 - **Managers everywhere:** tap a manager's @username in any standings or stats table to open their page in History.
-- **Back closes:** with a matchup's lineups open, the back button (or a phone's back swipe) closes them instead of leaving the page.
+- **Back closes:** with a matchup's lineups or a player's page open, the back button (or a phone's back swipe) closes them instead of leaving the page.
 - **Sortable tables:** tap a column header to sort (best first, then reversed, then back to the default order, or use ↺ Default order).
 - **Your team:** highlighted in every table and chart, and pre-selected in the trade and waiver tools.
 - **Shareable links:** the address bar keeps the tab and season (and the manager page or Ask chat), so refresh, back and shared links land on the same view. Back, forward (or a swipe) and refresh also return to where each view was scrolled.

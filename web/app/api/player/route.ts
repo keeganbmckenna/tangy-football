@@ -1,0 +1,16 @@
+import { NextResponse } from 'next/server';
+import { playerPage, validPlayerId } from '@/lib/playerPage';
+
+/** A player's page: his seasons under the league's scoring and his time in the league (lib/playerPage.ts) */
+export async function GET(request: Request) {
+  const id = new URL(request.url).searchParams.get('id') ?? '';
+  if (!validPlayerId(id)) return NextResponse.json({ error: 'A player id is required' }, { status: 400 });
+  try {
+    const data = await playerPage(id);
+    if (!data) return NextResponse.json({ error: 'No such player' }, { status: 404 });
+    // Changes when a week is scored: a few minutes at the CDN, served stale while it refreshes
+    return NextResponse.json(data, { headers: { 'Cache-Control': 'public, s-maxage=300, stale-while-revalidate=3600' } });
+  } catch (e) {
+    return NextResponse.json({ error: e instanceof Error ? e.message : 'Failed to load the player' }, { status: 502 });
+  }
+}

@@ -12,6 +12,7 @@ import TeamAvatar from '@/components/ui/TeamAvatar';
 import ShareButton from '@/components/ui/ShareButton';
 import { usePageTitle } from '@/hooks/usePageTitle';
 import { useBackToClose } from '@/hooks/useBackToClose';
+import { PlayerLink } from '@/hooks/usePlayerLink';
 
 export interface MatchupPlayer {
   playerId: string;
@@ -179,8 +180,10 @@ function PlayerCell({ p, align, projLabel }: { p: MatchupPlayer | null; align: '
         <PlayerPhoto p={p} />
         <div className="min-w-0 flex-1">
           <div className="truncate text-[13px] font-medium text-[var(--foreground)] sm:text-sm" title={p.name}>
-            <span className="sm:hidden">{short}</span>
-            <span className="hidden sm:inline">{p.name}</span>
+            <PlayerLink id={p.playerId} className={`block truncate ${right ? 'ml-auto text-right' : 'text-left'}`}>
+              <span className="sm:hidden">{short}</span>
+              <span className="hidden sm:inline">{p.name}</span>
+            </PlayerLink>
           </div>
           <div className="truncate text-[11px] text-[var(--muted)] sm:text-xs">
             {[p.position, p.team].filter(Boolean).join(' · ')}
