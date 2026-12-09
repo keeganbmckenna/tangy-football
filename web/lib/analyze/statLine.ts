@@ -70,28 +70,36 @@ function kicking(s: StatLine): string {
   return [fg, xp].filter(Boolean).join(' · ');
 }
 
+/** "1 sack", "3 sacks" */
+const count = (n: number | undefined, one: string, many = `${one}s`) => !!n && `${n} ${n === 1 ? one : many}`;
+
+/** A defense's plays spelled out (no house abbreviations), then its points allowed */
 function defense(s: StatLine, allowedScoring?: Record<string, number>): string {
+  const tds = (s.def_td ?? 0) + (s.def_st_td ?? 0);
+  const returnYds = (s.def_kr_yd ?? 0) + (s.def_pr_yd ?? 0);
   const plays = join([
-    s.sack && `${s.sack} sk`,
-    s.int && `${s.int} INT`,
-    s.fum_rec && `${s.fum_rec} FR`,
-    ((s.def_td ?? 0) + (s.def_st_td ?? 0)) > 0 && `${(s.def_td ?? 0) + (s.def_st_td ?? 0)} TD`,
-    s.safe && `${s.safe} SF`,
-    s.blk_kick && `${s.blk_kick} blk`,
-    s.def_2pt && `${s.def_2pt} 2PT ret`,
-    ((s.def_kr_yd ?? 0) + (s.def_pr_yd ?? 0)) > 0 && `${(s.def_kr_yd ?? 0) + (s.def_pr_yd ?? 0)} ret yd`,
+    count(s.sack, 'sack'),
+    !!s.int && `${s.int} INT`,
+    !!s.fum_rec && `${s.fum_rec} fumble rec`,
+    tds > 0 && `${tds} TD`,
+    count(s.safe, 'safety', 'safeties'),
+    count(s.blk_kick, 'blocked kick'),
+    count(s.def_2pt, '2-pt return'),
+    returnYds > 0 && `${returnYds} return yds`,
   ]);
-  const allowed = s.pts_allow !== undefined ? `${s.pts_allow} PA${allowedScoring ? bracketNote(s.pts_allow, allowedScoring) : ''}` : '';
+  // Non-breaking spaces: "27 pts allowed" wraps as one piece on a phone
+  const allowed = s.pts_allow !== undefined ? `${s.pts_allow}\u00a0pts\u00a0allowed${allowedScoring ? bracketNote(s.pts_allow, allowedScoring) : ''}` : '';
   return [plays, allowed].filter(Boolean).join(' · ');
 }
 
-const signed = (v: number) => (v < 0 ? `\u2212${-v}` : `${v}`);
+/** Fantasy points with their sign: "+1", "0", "−4" */
+const signed = (v: number) => (v < 0 ? `\u2212${-v}` : v > 0 ? `+${v}` : '0');
 
-/** What a defense's points allowed are worth now, and where that drops: ": 1 pt, 0 at 21" */
+/** What a defense's points allowed are worth now, and where that drops: " (+1, 0 at 21)" */
 function bracketNote(allowed: number, scoring: Record<string, number>): string {
   const now = allowedPoints(allowed, scoring);
   const next = nextAllowedBracket(allowed, scoring);
-  return `: ${signed(now)} pt${Math.abs(now) === 1 ? '' : 's'}${next ? `, ${signed(next.points)} at ${next.at}` : ''}`;
+  return ` (${signed(now)}${next ? `, ${signed(next.points)}\u00a0at\u00a0${next.at}` : ''})`;
 }
 
 /**

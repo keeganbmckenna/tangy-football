@@ -29,19 +29,19 @@ describe('box score lines', () => {
 
   it('defenses: plays, then points allowed (a shutout too), not the unscored yards allowed', () => {
     const sea = pickStats({ sack: 3, int: 1, fum_rec: 1, def_kr_yd: 126, pts_allow: 26, yds_allow: 269, tkl: 50 });
-    expect(formatStatLine('DEF', sea)).toBe('3 sk, 1 INT, 1 FR, 126 ret yd · 26 PA');
-    expect(formatStatLine('DEF', pickStats({ sack: 1, def_td: 1, pts_allow: 0, yds_allow: 188 }))).toBe('1 sk, 1 TD · 0 PA');
+    expect(formatStatLine('DEF', sea)).toBe('3 sacks, 1 INT, 1 fumble rec, 126 return yds · 26\u00a0pts\u00a0allowed');
+    expect(formatStatLine('DEF', pickStats({ sack: 1, def_td: 1, pts_allow: 0, yds_allow: 188 }))).toBe('1 sack, 1 TD · 0\u00a0pts\u00a0allowed');
   });
 
   it("says what a defense's points allowed are worth during its game, and where the next bracket starts", () => {
     const scoring = { pts_allow_0: 10, pts_allow_1_6: 7, pts_allow_7_13: 4, pts_allow_14_20: 1, pts_allow_21_27: 0, pts_allow_28_34: -1, pts_allow_35p: -4 };
     const line = (pa: number) => formatStatLine('DEF', pickStats({ pts_allow: pa }), scoring);
-    expect(line(0)).toBe('0 PA: 10 pts, 7 at 1');
-    expect(line(14)).toBe('14 PA: 1 pt, 0 at 21');
-    expect(line(27)).toBe('27 PA: 0 pts, \u22121 at 28');
-    expect(line(40)).toBe('40 PA: \u22124 pts');
+    expect(line(0)).toBe('0\u00a0pts\u00a0allowed (+10, +7\u00a0at\u00a01)');
+    expect(line(14)).toBe('14\u00a0pts\u00a0allowed (+1, 0\u00a0at\u00a021)');
+    expect(line(27)).toBe('27\u00a0pts\u00a0allowed (0, \u22121\u00a0at\u00a028)');
+    expect(line(40)).toBe('40\u00a0pts\u00a0allowed (\u22124)');
     // Brackets that score the same are skipped
-    expect(formatStatLine('DEF', pickStats({ pts_allow: 3 }), { pts_allow_0: 5, pts_allow_1_6: 5, pts_allow_7_13: 2 })).toBe('3 PA: 5 pts, 2 at 7');
+    expect(formatStatLine('DEF', pickStats({ pts_allow: 3 }), { pts_allow_0: 5, pts_allow_1_6: 5, pts_allow_7_13: 2 })).toBe('3\u00a0pts\u00a0allowed (+5, +2\u00a0at\u00a07)');
   });
 
   it('nothing for a player without stats', () => {
