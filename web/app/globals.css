@@ -190,7 +190,7 @@
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
+  --font-sans: var(--font-barlow);
   --font-mono: var(--font-geist-mono);
 }
 
@@ -207,7 +207,15 @@ body {
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  font-family: var(--font-barlow), ui-sans-serif, system-ui, sans-serif;
+  /* Barlow's lowercase is a little shorter than Geist's was (0.51 of the size against 0.53):
+     scaled to match, so text reads the same size and still takes less width */
+  font-size-adjust: 0.53;
+}
+
+/* Titles in Barlow's semi-condensed cut */
+h1, h2, h3 {
+  font-family: var(--font-barlow-condensed), var(--font-barlow), ui-sans-serif, system-ui, sans-serif;
 }
 
 /* Section headers: a gradient in light mode (Tailwind classes on the element);

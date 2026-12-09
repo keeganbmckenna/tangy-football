@@ -5,7 +5,7 @@ import { flushSync } from 'react-dom';
 import type { ChangeEvent } from 'react';
 import Image from 'next/image';
 import PlayoffRace from '@/components/PlayoffRace';
-import AskTab, { AskButton, AskIntro } from '@/components/ask/AskTab';
+import AskTab, { AskButton } from '@/components/ask/AskTab';
 import { useClinches } from '@/hooks/useClinches';
 import { usePlayoffOdds } from '@/hooks/useOddsData';
 import WeeklyScores from '@/components/WeeklyScores';
@@ -794,15 +794,6 @@ export default function App() {
         {/* Links to the tab's sections (it finds them itself, and shows on tabs with three or more) */}
         {activeTab !== 'ask' && <JumpBar />}
         {/* Overview Tab */}
-        {activeTab === 'overview' && askEnabled && (
-          <AskIntro
-            onOpen={() => {
-              switchTab('ask');
-              setAskChat('new');
-              window.scrollTo({ top: 0 });
-            }}
-          />
-        )}
         {activeTab === 'overview' && isLegacySeason && (
           <ErrorBoundary>
             <section>

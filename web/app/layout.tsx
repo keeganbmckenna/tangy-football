@@ -1,12 +1,22 @@
 import type { Metadata, Viewport } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import { Barlow, Barlow_Semi_Condensed, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import { getThemeBootstrapScript, THEME_COLORS } from "@/lib/theme";
 import { ThemeProvider } from "@/hooks/useTheme";
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
+// Barlow for everything (narrow enough for long team names and wide tables on a phone, with
+// numbers that line up in columns); its semi-condensed cut for titles. Not variable fonts, so
+// each weight is listed
+const barlow = Barlow({
+  variable: "--font-barlow",
   subsets: ["latin"],
+  weight: ["400", "500", "600", "700"],
+});
+
+const barlowCondensed = Barlow_Semi_Condensed({
+  variable: "--font-barlow-condensed",
+  subsets: ["latin"],
+  weight: ["500", "600", "700"],
 });
 
 const geistMono = Geist_Mono({
@@ -49,7 +59,7 @@ export default function RootLayout({
         />
       </head>
       <body
-        className={`${geistSans.variable} ${geistMono.variable} antialiased`}
+        className={`${barlow.variable} ${barlowCondensed.variable} ${geistMono.variable} antialiased`}
       >
         <ThemeProvider>{children}</ThemeProvider>
         {/* FantasyCalc's terms ask for a link in the page's first HTML, wherever their values are used */}

@@ -78,9 +78,9 @@ async function photo(url: string | null): Promise<string | null> {
   }
 }
 
-// The site's font (Geist), regular and bold, as TTF from Google Fonts (which serves TTF to clients
+// The site's font (Barlow), regular and bold, as TTF from Google Fonts (which serves TTF to clients
 // that don't ask for WOFF2); without it next/og's own regular font, with no bold
-const FONT_CSS = 'https://fonts.googleapis.com/css2?family=Geist:wght@400;700';
+const FONT_CSS = 'https://fonts.googleapis.com/css2?family=Barlow:wght@400;700';
 type Font = { name: string; data: ArrayBuffer; weight: 400 | 700; style: 'normal' };
 let fontsLoaded: Promise<Font[]> | null = null;
 
@@ -92,8 +92,8 @@ function fonts(): Promise<Font[]> {
       if (urls.length < 2) return [];
       const [regular, bold] = await Promise.all(urls.slice(0, 2).map(async (u) => (await fetch(u, { signal: AbortSignal.timeout(3000) })).arrayBuffer()));
       return [
-        { name: 'Geist', data: regular, weight: 400, style: 'normal' },
-        { name: 'Geist', data: bold, weight: 700, style: 'normal' },
+        { name: 'Barlow', data: regular, weight: 400, style: 'normal' },
+        { name: 'Barlow', data: bold, weight: 700, style: 'normal' },
       ];
     } catch {
       fontsLoaded = null;
@@ -211,7 +211,7 @@ export async function matchupImage(m: ShareMatchup): Promise<ImageResponse> {
   const now = m.odds?.length ? m.odds[m.odds.length - 1] : null;
   return new ImageResponse(
     (
-      <div style={{ width: '100%', height: '100%', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', background: C.bg, padding: '44px 56px', fontFamily: 'Geist, sans-serif' }}>
+      <div style={{ width: '100%', height: '100%', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', background: C.bg, padding: '44px 56px', fontFamily: 'Barlow, sans-serif' }}>
         <Header season={m.season} week={m.week} status={m.status} label={m.leadChanges ? `${m.leadChanges} LEAD CHANGE${m.leadChanges === 1 ? '' : 'S'}` : undefined} />
         <div style={{ display: 'flex', justifyContent: 'space-between' }}>
           <TeamBlock t={m.a} src={pa} right={false} won={final && m.a.score > m.b.score} odds={!final && now !== null ? now : null} />
@@ -229,7 +229,7 @@ export async function weekImage(w: ShareWeek): Promise<ImageResponse> {
   const awards = w.awards.slice(0, 6);
   return new ImageResponse(
     (
-      <div style={{ width: '100%', height: '100%', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', background: C.bg, padding: '44px 56px', fontFamily: 'Geist, sans-serif' }}>
+      <div style={{ width: '100%', height: '100%', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', background: C.bg, padding: '44px 56px', fontFamily: 'Barlow, sans-serif' }}>
         <Header season={w.season} week={w.week} status={w.status} label={w.status === 'final' ? 'RECAP' : 'SO FAR'} />
         {awards.length ? (
           <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between' }}>
@@ -278,7 +278,7 @@ export async function managerImage(p: ManagerProfile, name: string, avatarUrl: s
   ];
   return new ImageResponse(
     (
-      <div style={{ width: '100%', height: '100%', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', background: C.bg, padding: '44px 56px', fontFamily: 'Geist, sans-serif' }}>
+      <div style={{ width: '100%', height: '100%', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', background: C.bg, padding: '44px 56px', fontFamily: 'Barlow, sans-serif' }}>
         <div style={{ display: 'flex', color: C.muted, fontSize: 24, letterSpacing: 2 }}>{`TANGY FOOTBALL  ·  LEAGUE HISTORY`}</div>
         <div style={{ display: 'flex', alignItems: 'center' }}>
           <Avatar src={src} name={name} size={120} />
@@ -307,7 +307,7 @@ export async function leagueImage(league: { name: string; season: string; week: 
   const src = await photo(league.avatarUrl);
   return new ImageResponse(
     (
-      <div style={{ width: '100%', height: '100%', display: 'flex', background: C.bg, padding: '56px', fontFamily: 'Geist, sans-serif' }}>
+      <div style={{ width: '100%', height: '100%', display: 'flex', background: C.bg, padding: '56px', fontFamily: 'Barlow, sans-serif' }}>
         <div style={{ display: 'flex', flexDirection: 'column', justifyContent: 'center', width: 520 }}>
           <Avatar src={src} name={league.name} size={150} />
           <div style={{ display: 'flex', color: C.text, fontSize: 64, fontWeight: 700, marginTop: 28 }}>Tangy Football</div>
