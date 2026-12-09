@@ -12,6 +12,7 @@ import { rostersUrl } from '@/lib/sleeper';
 import { cachedHistory } from '@/lib/historyData';
 import { positionTotals } from '@/lib/playerPage';
 import { getTeamName } from '@/lib/analyze/teamIdentity';
+import type { HistoryData } from '@/lib/analyze/history';
 import type { LeagueData, SleeperLeague, SleeperRoster, SleeperUser } from '@/lib/types';
 
 const POSITIONS = ['QB', 'RB', 'WR', 'TE', 'K', 'DEF'];
@@ -47,10 +48,14 @@ export interface SearchManager {
   from: string;
   to: string;
   titles: number;
+  /** Place in the standings search lists managers by (none: not in that season) */
+  rank?: number;
 }
 
 export interface SearchIndex {
   season: string;
+  /** What managers' rank is: "2026 standings", or "2025 final standings" between seasons */
+  standingsLabel: string;
   players: SearchPlayer[];
   managers: SearchManager[];
 }
@@ -102,6 +107,35 @@ const players = (season: string, lastScored: number, scoring: Record<string, num
     { revalidate: CACHE_CONFIG.playerData }
   )();
 
+/**
+ * The order managers are listed in before anything is typed: this season's standings (by record,
+ * then points, as Sleeper ranks them), or once a season is over its final finish (the bracket's
+ * places first, then everyone else by record). Between seasons, before the new one has a scored
+ * week, last season's.
+ */
+async function standingsOrder(league: SleeperLeague, history: HistoryData | null): Promise<{ label: string; rank: Map<string, number> }> {
+  const { baseUrl } = SLEEPER_CONFIG;
+  const started = (league.settings?.last_scored_leg ?? 0) > 0;
+  const shown = !started && league.previous_league_id ? await fetchJson<SleeperLeague>(`${baseUrl}/league/${league.previous_league_id}`, CACHE_CONFIG.leagueData).catch(() => league) : league;
+  const rosters = await fetchJson<SleeperRoster[]>(`${baseUrl}/league/${shown.league_id}/rosters`, CACHE_CONFIG.leagueData).catch(() => [] as SleeperRoster[]);
+  const final = shown !== league || league.status === 'complete';
+  const placements = final ? history?.seasons.find((h) => h.season === shown.season)?.placements ?? {} : {};
+  const record = (r: SleeperRoster) => ({
+    place: (r.owner_id && placements[r.owner_id]) || Infinity,
+    wins: r.settings?.wins ?? 0,
+    ties: r.settings?.ties ?? 0,
+    points: (r.settings?.fpts ?? 0) + (r.settings?.fpts_decimal ?? 0) / 100,
+  });
+  const order = rosters
+    .filter((r) => r.owner_id)
+    .map((r) => ({ userId: r.owner_id!, ...record(r) }))
+    .sort((a, b) => a.place - b.place || b.wins - a.wins || b.ties - a.ties || b.points - a.points);
+  return {
+    label: `${shown.season} ${final ? 'final standings' : 'standings'}`,
+    rank: new Map(order.map((o, i) => [o.userId, i + 1])),
+  };
+}
+
 /** The search index: players (with who has them now) and managers */
 export async function searchIndex(): Promise<SearchIndex> {
   const { baseUrl, leagueId } = SLEEPER_CONFIG;
@@ -122,6 +156,7 @@ export async function searchIndex(): Promise<SearchIndex> {
   const owner = new Map<string, string>();
   for (const r of rosters) for (const pid of r.players ?? []) owner.set(pid, getTeamName(r.roster_id, data).name);
 
+  const standings = await standingsOrder(league, history);
   const managers: SearchManager[] = (history?.managers ?? []).map((m) => {
     const seasons = (history?.seasons ?? []).filter((s) => s.teams.some((t) => t.userId === m.userId) || s.champion === m.userId || s.runnerUp === m.userId);
     const teams: string[] = [];
@@ -135,11 +170,13 @@ export async function searchIndex(): Promise<SearchIndex> {
       from: seasons[seasons.length - 1]?.season ?? '',
       to: seasons[0]?.season ?? '',
       titles: seasons.filter((s) => s.champion === m.userId).length,
+      ...(standings.rank.has(m.userId) ? { rank: standings.rank.get(m.userId) } : {}),
     };
   });
 
   return {
     season: league.season,
+    standingsLabel: standings.label,
     players: list.map((p) => (owner.has(p.i) ? { ...p, o: owner.get(p.i) } : p)),
     managers,
   };

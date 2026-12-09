@@ -12,7 +12,7 @@ export async function GET(request: Request) {
     const data = before ? await playerEarlierSeasons(id, Number(before)) : await playerPage(id);
     if (!data) return NextResponse.json({ error: 'No such player' }, { status: 404 });
     // Changes when a week is scored: a few minutes at the CDN, served stale while it refreshes
-    return NextResponse.json(data, { headers: { 'Cache-Control': 'public, s-maxage=300, stale-while-revalidate=3600' } });
+    return NextResponse.json(data, { headers: { 'Cache-Control': 'public, max-age=0, s-maxage=300, stale-while-revalidate=3600' } });
   } catch (e) {
     return NextResponse.json({ error: e instanceof Error ? e.message : 'Failed to load the player' }, { status: 502 });
   }

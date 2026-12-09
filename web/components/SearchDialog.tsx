@@ -111,8 +111,14 @@ function playerSub(p: SearchPlayer) {
   return parts.join(' · ');
 }
 
-/** A result's picture, title and line under it */
-function Row({ r }: { r: SearchResult }) {
+/** 1st, 2nd, 3rd, 4th… */
+function ordinal(n: number) {
+  const s = n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] ?? 'th';
+  return `${n}${s}`;
+}
+
+/** A result's picture, title and line under it (a manager in the standings list: with their place) */
+function Row({ r, place }: { r: SearchResult; place?: number }) {
   let thumb, title: string, sub: string;
   switch (r.kind) {
     case 'player':
@@ -125,7 +131,7 @@ function Row({ r }: { r: SearchResult }) {
       thumb = <Thumb src={m.avatarUrl} name={m.firstName ?? m.name} />;
       title = m.firstName ? `${m.firstName}` : m.name;
       const years = m.from && m.to ? (m.from === m.to ? m.from : `${m.from}–${m.to}`) : '';
-      sub = [r.via && r.via !== m.teams[0] ? `was “${r.via}”` : m.teams[0], years, m.titles ? `${m.titles} title${m.titles > 1 ? 's' : ''} 🏆` : ''].filter(Boolean).join(' · ');
+      sub = [place ? ordinal(place) : '', r.via && r.via !== m.teams[0] ? `was “${r.via}”` : m.teams[0], years, m.titles ? `${m.titles} title${m.titles > 1 ? 's' : ''} 🏆` : ''].filter(Boolean).join(' · ');
       break;
     }
     case 'page':
@@ -228,13 +234,15 @@ export default function SearchDialog({ onClose, pages, seasons, indexUrl, popula
         const top = index.players.filter((p) => p.s && !p.x && p.t).sort((a, b) => (b.s ?? 0) - (a.s ?? 0));
         start = { label: 'Top scorers this season', results: top.slice(0, 20).map((player): SearchResult => ({ kind: 'player', key: `p:${player.i}`, tier: 0, player })) };
       } else if (filter === 'manager' && index) {
-        // Everyone, the most recent first
-        const all = [...index.managers].filter((m) => m.to).sort((a, b) => b.to.localeCompare(a.to) || (a.firstName ?? a.name).localeCompare(b.firstName ?? b.name));
-        start = { label: 'Managers', results: all.map((manager): SearchResult => ({ kind: 'manager', key: `m:${manager.userId}`, tier: 0, manager })) };
+        // In the standings (this season's, or last season's final ones between seasons); former managers after, the most recent first
+        const all = [...index.managers]
+          .filter((m) => m.to)
+          .sort((a, b) => (a.rank ?? Infinity) - (b.rank ?? Infinity) || b.to.localeCompare(a.to) || (a.firstName ?? a.name).localeCompare(b.firstName ?? b.name));
+        start = { label: index.standingsLabel ?? 'Managers', results: all.map((manager): SearchResult => ({ kind: 'manager', key: `m:${manager.userId}`, tier: 0, manager })) };
       }
       return [
         ...(mine.length ? [{ kind: 'recent', label: 'Recent', results: mine }] : []),
-        ...(start ? [{ kind: 'start', label: start.label, results: start.results.filter((r) => !seen.has(r.key)).slice(0, filter === 'all' ? 6 : 20) }] : []),
+        ...(start ? [{ kind: filter === 'manager' ? 'standings' : 'start', label: start.label, results: start.results.filter((r) => !seen.has(r.key)).slice(0, filter === 'all' ? 6 : 20) }] : []),
       ];
     }
     return search(index, pages, seasons, typed, filter);
@@ -348,7 +356,7 @@ export default function SearchDialog({ onClose, pages, seasons, indexUrl, popula
                 if (g.kind !== 'recent') {
                   return (
                     <button key={r.key} type="button" data-row={i} onClick={() => choose(r)} onMouseMove={() => setActive(i)} className={rowClass(i)}>
-                      <Row r={r} />
+                      <Row r={r} place={g.kind === 'standings' && r.kind === 'manager' ? r.manager.rank : undefined} />
                     </button>
                   );
                 }
