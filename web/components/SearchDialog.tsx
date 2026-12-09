@@ -264,7 +264,7 @@ export default function SearchDialog({ onClose, pages, seasons, indexUrl, popula
         onClick={(e) => e.stopPropagation()}
         onKeyDown={onKeyDown}
       >
-        <div className="flex items-center gap-2 border-b border-[var(--border)] px-3 py-2">
+        <div className="flex shrink-0 items-center gap-2 border-b border-[var(--border)] px-3 py-2">
           <SearchIcon className="h-5 w-5 shrink-0 text-[var(--muted)]" />
           <input
             ref={inputRef}
@@ -287,7 +287,7 @@ export default function SearchDialog({ onClose, pages, seasons, indexUrl, popula
             <span className="hidden sm:inline">Esc</span>
           </button>
         </div>
-        <div className="flex gap-1.5 overflow-x-auto px-3 py-2" role="radiogroup" aria-label="Search for">
+        <div className="flex shrink-0 gap-1.5 overflow-x-auto px-3 py-2" role="radiogroup" aria-label="Search for">
           {FILTERS.map((f) => (
             <button
               key={f.id}
