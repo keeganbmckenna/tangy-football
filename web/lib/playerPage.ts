@@ -149,7 +149,7 @@ function scoringKey(scoring: Record<string, number>): string {
  * Everyone's season points at a position under a scoring setup, best first (for ranks). The full
  * response is too big for the cache, so only the points are kept: for good once a season is over.
  */
-const positionTotals = (season: string, position: string, scoring: Record<string, number>, final: boolean) =>
+export const positionTotals = (season: string, position: string, scoring: Record<string, number>, final: boolean) =>
   unstable_cache(
     async () => {
       const res = await fetch(`${SLEEPER_COM}/stats/nfl/${season}?season_type=regular&position%5B%5D=${position}`, { cache: 'no-store', signal: AbortSignal.timeout(20_000) });

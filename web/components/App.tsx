@@ -70,6 +70,9 @@ import {
 } from '@/lib/analyze';
 import { getLeagueSettings } from '@/lib/leagueSettings';
 import { getTeamName } from '@/lib/analyze/teamIdentity';
+import SearchDialog, { SearchIcon } from '@/components/SearchDialog';
+import { SITE_SECTIONS, type SitePage } from '@/lib/search';
+import { ASK_DRAFT_EVENT, ASK_DRAFT_KEY } from '@/lib/chat/draft';
 import { currentWeek, liveWeekNumber } from '@/lib/analyze/live';
 
 /** View Transitions, except in Safari (and so every iPhone browser), where they flicker */
@@ -171,6 +174,22 @@ export default function App() {
   // An open player's page (a tapped player name anywhere)
   const [openPlayer, setOpenPlayer] = useState<string | null>(null);
   const closePlayer = useCallback(() => setOpenPlayer(null), []);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const closeSearch = useCallback(() => setSearchOpen(false), []);
+  // "/" or ⌘K (Ctrl+K) opens search, unless you're typing somewhere
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const el = e.target as HTMLElement | null;
+      const typing = !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable);
+      if ((e.key === 'k' && (e.metaKey || e.ctrlKey)) || (e.key === '/' && !typing && !e.metaKey && !e.ctrlKey && !e.altKey)) {
+        if (document.querySelector('[role="dialog"]')) return;
+        e.preventDefault();
+        setSearchOpen(true);
+      }
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, []);
   // The Ask tab's open chat ('new' for a new one), and whether Ask is switched on (an OpenRouter key is set)
   const [askChat, setAskChat] = useState<string | null>(null);
   // null until the site has checked
@@ -456,6 +475,59 @@ export default function App() {
     .filter((tab) => tab.id !== 'live' || isCurrentSeason)
     .filter((tab) => !isLegacySeason || tab.id === 'overview' || tab.id === 'history' || tab.id === 'ask');
   const tabIds = tabs.map((t) => t.id).join();
+
+  // What search finds besides players and managers: the tabs this season has, and their cards
+  const searchPages = useMemo<SitePage[]>(() => {
+    const names = new Map(tabs.map((t) => [t.id, t.name]));
+    const tabAliases: Record<string, string[]> = {
+      overview: ['home', 'standings', 'matchups'],
+      live: ['scores', 'now', 'this week'],
+      postseason: ['postseason', 'bracket', 'odds'],
+      stats: ['charts', 'numbers'],
+      rosters: ['teams', 'trades', 'waivers'],
+      draft: ['picks', 'auction'],
+      history: ['all time', 'records', 'past seasons'],
+      ask: ['chat', 'question', 'ai'],
+    };
+    return [
+      ...tabs.map((t) => ({ tab: t.id, name: t.name, icon: t.icon, aliases: tabAliases[t.id], sub: 'Tab' })),
+      ...SITE_SECTIONS.filter((s) => names.has(s.tab)).map((s) => ({ ...s, sub: `${names.get(s.tab)} tab` })),
+    ];
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tabIds]);
+  // A tab or card from search: the tab, then the card once it's on the page (it may still be loading)
+  const openPage = (page: SitePage) => {
+    if (page.tab !== activeTab || historyManager || askChat) switchTab(page.tab);
+    if (!page.section) {
+      window.scrollTo({ top: 0 });
+      return;
+    }
+    const want = page.section.toLowerCase();
+    // Its title, or a title that ends with it (live cards lead with the week: "Week 14 Matchups")
+    const fits = (title: string | null | undefined) => {
+      const t = title?.trim().toLowerCase();
+      return !!t && (t === want || t.endsWith(` ${want}`));
+    };
+    let tries = 0;
+    const find = () => {
+      const card = [...document.querySelectorAll<HTMLElement>('main h2, main [data-search]')]
+        .filter((el) => !el.closest('[role="dialog"]'))
+        .map((el) => (el.matches('h2') ? { box: el.closest<HTMLElement>('.section-card') ?? el, title: el.textContent } : { box: el, title: el.dataset.search }))
+        .find(({ box, title }) => fits(title) || fits(box.dataset.jump))?.box;
+      if (card) {
+        scrollBelowPinned(card);
+        // Again once cards above it have loaded and pushed it down
+        window.setTimeout(() => scrollBelowPinned(card), 700);
+      } else if (tries++ < 40) window.setTimeout(find, 125);
+      // Not this season (or not yet): the tab's top
+      else window.scrollTo({ top: 0 });
+    };
+    window.setTimeout(find, 50);
+  };
+  const popularPages = useMemo(
+    () => ['Playoff Odds', 'Weekly Matchups', 'Trade Analyzer', 'Waiver Finder', 'Champions', 'Record Book', 'Live Matchups'].map((n) => searchPages.find((p) => p.name === n)).filter((p): p is SitePage => !!p),
+    [searchPages]
+  );
   // A manager's "@username" anywhere opens their page in History (false if they're not in this season)
   const openManager = useCallback(
     (username: string) => {
@@ -584,9 +656,22 @@ export default function App() {
             <RefreshButton onRefresh={refreshAll} />
           </div>
           <div className={`absolute right-4 sm:right-6 lg:right-8 ${activeTab === 'ask' ? 'top-2 md:top-4' : 'top-4'}`}>
-            <SettingsMenu />
+            <div className="flex items-center gap-1 sm:gap-2">
+              <button
+                type="button"
+                onClick={() => setSearchOpen(true)}
+                className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--surface-elevated)] text-[var(--foreground)] shadow-sm transition hover:bg-[var(--hover)]"
+                aria-label="Search"
+                aria-haspopup="dialog"
+                title="Search (/ or ⌘K)"
+              >
+                <SearchIcon />
+              </button>
+              <SettingsMenu />
+            </div>
           </div>
-          <div className="px-12 text-center sm:px-0">
+          {/* Room for the search and settings buttons on either side, so the title stays centered (phones leave out the league's photo to fit it) */}
+          <div className="px-[5.5rem] text-center sm:px-0">
             <HomeLink onHome={goHome}>
               {leagueData?.league?.avatar && (
                 <Image
@@ -594,10 +679,10 @@ export default function App() {
                   alt=""
                   width={44}
                   height={44}
-                  className={`rounded-full ${activeTab === 'ask' ? 'max-md:h-9 max-md:w-9' : ''}`}
+                  className="rounded-full max-sm:hidden"
                 />
               )}
-              <h1 className={`font-bold tracking-tight text-[var(--foreground)] sm:text-3xl ${activeTab === 'ask' ? 'text-xl' : 'text-2xl'}`}>
+              <h1 className={`font-bold tracking-tight text-[var(--foreground)] text-xl sm:text-3xl`}>
                 {leagueData?.league?.name || 'Fantasy Football'}
               </h1>
             </HomeLink>
@@ -974,6 +1059,38 @@ export default function App() {
         />
       )}
       {openPlayer && <PlayerSheet key={openPlayer} playerId={openPlayer} onClose={closePlayer} />}
+      {searchOpen && (
+        <SearchDialog
+          onClose={closeSearch}
+          indexUrl="/api/search"
+          pages={searchPages}
+          popular={popularPages}
+          seasons={seasonOptions}
+          onPlayer={setOpenPlayer}
+          onManager={(userId) => {
+            switchTab('history');
+            setHistoryManager(userId);
+            window.scrollTo({ top: 0 });
+          }}
+          onPage={openPage}
+          onSeason={changeSeason}
+          onAsk={
+            askEnabled
+              ? (question) => {
+                  try {
+                    sessionStorage.setItem(ASK_DRAFT_KEY, question);
+                  } catch {
+                    // Private browsing: the chat opens empty
+                  }
+                  switchTab('ask');
+                  setAskChat('new');
+                  window.dispatchEvent(new CustomEvent(ASK_DRAFT_EVENT, { detail: question }));
+                  window.scrollTo({ top: 0 });
+                }
+              : undefined
+          }
+        />
+      )}
       </PlayerLinkContext.Provider>
       </ManagerLinkContext.Provider>
       </MyTeamContext.Provider>

@@ -8,6 +8,7 @@ import { usePlayoffOdds } from '@/hooks/useOddsData';
 import type { AskEvent } from '@/lib/chat/ask';
 import { activityFor } from '@/lib/chat/activity';
 import { chatForDebugging } from '@/lib/chat/debugCopy';
+import { ASK_DRAFT_EVENT, takeAskDraft } from '@/lib/chat/draft';
 import { fitHistory, historyFor, type HistoryMessage } from '@/lib/chat/history';
 import { limitsFor } from '@/lib/chat/limits';
 import {
@@ -554,7 +555,19 @@ function Conversation({ chat, chatCount, pcOnline, onCreated, onWithdrawn, onCha
   const [pass, setPass] = useState<string | null>(readPass);
   const mode: ChatMode = chat ? (chat.mode ?? 'normal') : pcOnline && pass ? newMode : 'normal';
   const unhinged = mode === 'unhinged';
-  const [draft, setDraft] = useState('');
+  // A question from the site's search starts the box filled in
+  const [draft, setDraft] = useState(() => (chat ? '' : takeAskDraft()));
+  useEffect(() => {
+    const onDraft = (e: Event) => {
+      const q = (e as CustomEvent<string>).detail;
+      if (!q) return;
+      takeAskDraft();
+      setDraft(q);
+      inputRef.current?.focus();
+    };
+    window.addEventListener(ASK_DRAFT_EVENT, onDraft);
+    return () => window.removeEventListener(ASK_DRAFT_EVENT, onDraft);
+  }, []);
   // A new chat gets its id when its first question goes; until the view catches up, it's this
   const [ownId, setOwnId] = useState<string | null>(null);
   const viewId = chat?.id ?? ownId;

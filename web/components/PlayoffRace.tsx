@@ -295,7 +295,8 @@ function DivisionCard({
 }) {
   const leaderPoints = Math.max(...division.teams.map(t => t.totalPoints));
   return (
-    <div className="section-card bg-[var(--surface-elevated)] rounded-lg shadow overflow-hidden">
+    // Titled by its division's name: the site's search finds the cards as Division Standings
+    <div data-search="Division Standings" className="section-card bg-[var(--surface-elevated)] rounded-lg shadow overflow-hidden">
       <div className="section-header bg-gradient-to-r from-blue-500 to-blue-700 px-4 py-3" data-tone="primary">
         <h3 className="flex items-center gap-2.5 text-lg font-bold text-white">
           {avatar && <Image src={avatar} alt="" width={32} height={32} unoptimized className="h-8 w-8 shrink-0 rounded-full object-cover ring-1 ring-white/30" />}
