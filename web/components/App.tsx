@@ -1040,12 +1040,12 @@ export default function App() {
           <>
             <ErrorBoundary>
               <section>
-                <WeeklyScores teams={teamStats} maxWeek={regularSeasonWeekCap} />
+                <WeeklyScores teams={teamStats} maxWeek={regularSeasonWeekCap} matchups={matchups} />
               </section>
             </ErrorBoundary>
             <ErrorBoundary>
               <section>
-                <WeeklyRankingsHeatmap rankingsData={weeklyRankings} teams={teamStats} maxWeek={regularSeasonWeekCap} />
+                <WeeklyRankingsHeatmap rankingsData={weeklyRankings} teams={teamStats} maxWeek={regularSeasonWeekCap} matchups={matchups} />
               </section>
             </ErrorBoundary>
             {regularSeasonWeekCap !== undefined && (

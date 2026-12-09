@@ -1,7 +1,8 @@
 'use client';
 
 import { useMemo } from 'react';
-import { TeamStats } from '@/lib/types';
+import { TeamStats, type WeekMatchup } from '@/lib/types';
+import { LIT_CELL, useGameHover } from '@/hooks/useGameHover';
 import { getRankingColor, RESULT_DOT_COLORS, VIRIDIS_HEATMAP_COLORS } from '@/lib/constants';
 import { formatRecord } from '@/lib/analyze/playEveryone';
 import SectionCard from './ui/SectionCard';
@@ -16,13 +17,16 @@ interface WeeklyRankingsHeatmapProps {
   rankingsData: Record<string, number[]>;
   teams: TeamStats[];
   maxWeek?: number;
+  /** The weeks' games, so hovering a cell lights up its opponent's too */
+  matchups?: Record<number, WeekMatchup[]>;
 }
 
 /**
  * Each team's scoring rank every week, and with it its play-all record that week (its record
  * had it played every other team) and its real result, plus season averages and play-all totals
  */
-export default function WeeklyRankingsHeatmap({ rankingsData, teams, maxWeek }: WeeklyRankingsHeatmapProps) {
+export default function WeeklyRankingsHeatmap({ rankingsData, teams, maxWeek, matchups }: WeeklyRankingsHeatmapProps) {
+  const game = useGameHover(matchups);
   const totalWeeks = teams[0]?.weeklyScores.length || 0;
   const numWeeks = maxWeek !== undefined ? Math.min(maxWeek, totalWeeks) : totalWeeks;
   const weeks = Array.from({ length: numWeeks }, (_, i) => i + 1);
@@ -128,7 +132,7 @@ export default function WeeklyRankingsHeatmap({ rankingsData, teams, maxWeek }: 
                     return (
                       <td
                         key={index}
-                        className="heat-cell px-3 py-2 whitespace-nowrap text-center"
+                        className={`heat-cell px-3 py-2 whitespace-nowrap text-center ${game.lit(index + 1, team.rosterId) ? LIT_CELL : ''}`}
                         style={{ backgroundColor, color: textColor }}
                         title={`Week ${index + 1}: ranked ${ranking}, play-all ${formatRecord(pa.wins, pa.losses, pa.ties)}, ${result === 'W' ? 'won' : result === 'L' ? 'lost' : 'tied'}`}
                       >
@@ -136,6 +140,7 @@ export default function WeeklyRankingsHeatmap({ rankingsData, teams, maxWeek }: 
                           type="button"
                           disabled={!openGame}
                           onClick={() => openGame?.({ week: index + 1, rosterId: team.rosterId })}
+                          {...game.handlers(index + 1, team.rosterId)}
                           aria-label={`${team.teamName}, week ${index + 1}: ranked ${ranking}. Open the lineups`}
                           className="-mx-2 -my-1 block rounded px-2 py-1"
                         >

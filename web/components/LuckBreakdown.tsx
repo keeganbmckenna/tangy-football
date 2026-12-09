@@ -1,17 +1,14 @@
 'use client';
 
 import { useMemo, type ReactNode } from 'react';
-import { BarChart, Bar, Cell, XAxis, YAxis, CartesianGrid, Tooltip, ReferenceLine, ResponsiveContainer } from 'recharts';
-import LazyMount from '@/components/ui/LazyMount';
 import SectionCard from '@/components/ui/SectionCard';
 import SortableTh, { SortStatus } from '@/components/ui/SortableTh';
 import TeamName, { PIN_TD, PIN_TH } from '@/components/ui/TeamName';
 import { useTableSort } from '@/hooks/useTableSort';
 import { useColumnPicker, type PickableColumn } from '@/hooks/useColumnPicker';
 import ColumnChips from '@/components/ui/ColumnChips';
-import { useTapTooltip } from '@/hooks/useTapTooltip';
 import { mineRow, useMyTeam } from '@/hooks/useMyTeam';
-import { CHART_THEME, RESULT_DOT_COLORS } from '@/lib/constants';
+import { RESULT_DOT_COLORS } from '@/lib/constants';
 import { recordValue, sortKeys, sortRows } from '@/lib/tableSort';
 import { formatRecord } from '@/lib/analyze/playEveryone';
 import { CLOSE_GAME_MARGIN, luckBreakdown } from '@/lib/analyze/luck';
@@ -30,18 +27,6 @@ interface LuckBreakdownProps {
 /** Columns a phone can add */
 const LUCK_TABLE_COLUMNS: PickableColumn[] = [{ key: 'playAll', label: 'Play-all' }];
 
-function LuckTooltip({ active, payload }: { active?: boolean; payload?: Array<{ payload: { name: string; luck: number; close: string } }> }) {
-  if (!active || !payload?.length) return null;
-  const d = payload[0].payload;
-  return (
-    <div className="rounded-lg border-2 border-[var(--chart-tooltip-border)] bg-[var(--chart-tooltip-bg)] p-3 shadow-lg">
-      <p className="mb-1 font-bold text-[var(--chart-tooltip-text)]">{d.name}</p>
-      <p className="text-sm font-semibold text-[var(--chart-tooltip-text)]">Luck: {signed(d.luck)} wins</p>
-      <p className="text-sm text-[var(--chart-tooltip-muted)]">Close games: {d.close}</p>
-    </div>
-  );
-}
-
 /**
  * Luck: each team's real wins against the wins its scoring deserved (from play-all), and its
  * record in close games (lib/analyze/luck.ts)
@@ -50,7 +35,6 @@ export default function LuckBreakdown({ teams, playEveryone, matchups, maxWeek, 
   const sort = useTableSort('luckBreakdown');
   const cols = useColumnPicker('luck-breakdown', LUCK_TABLE_COLUMNS, sortKeys(sort.state));
   const me = useMyTeam();
-  const tap = useTapTooltip()();
   const data = useMemo(() => luckBreakdown(teams, playEveryone, matchups, maxWeek), [teams, playEveryone, matchups, maxWeek]);
   const byTotal = [...data].sort((a, b) => b.total - a.total);
   const rows = sortRows(byTotal, sort.state, (t, key) =>
@@ -62,12 +46,8 @@ export default function LuckBreakdown({ teams, playEveryone, matchups, maxWeek, 
       close: recordValue(t.close.wins, t.close.losses, t.close.ties),
     })[key]
   );
-  const chartData = byTotal.map((t) => ({
-    name: t.teamName,
-    // Exact (rounded once, for display, like the table: rounding twice turned -0.545 into -0.6)
-    luck: t.total,
-    close: formatRecord(t.close.wins, t.close.losses, t.close.ties),
-  }));
+  // The Luck column's bars share one scale: the luckiest or unluckiest team fills half a bar
+  const most = Math.max(1, ...data.map((t) => Math.abs(t.total)));
   const th = 'px-3 py-3 text-center text-xs font-medium uppercase tracking-wider text-[var(--muted)] sm:px-4';
   const td = 'px-3 py-3 whitespace-nowrap text-center text-sm tabular-nums sm:px-4';
   // Colored by the number shown, so "+0.5" is always green
@@ -91,34 +71,7 @@ export default function LuckBreakdown({ teams, playEveryone, matchups, maxWeek, 
         </span>
       }
     >
-      <div className="border-b border-[var(--border)] p-4 sm:p-6">
-        {controls && <div className="mb-4">{controls}</div>}
-        <LazyMount height={44 + chartData.length * 30}>
-          <ResponsiveContainer width="100%" height={44 + chartData.length * 30}>
-            <BarChart data={chartData} layout="vertical" margin={{ left: 0, right: 8 }} {...tap.chartProps}>
-              <CartesianGrid strokeDasharray="3 3" stroke={CHART_THEME.grid} horizontal={false} />
-              <XAxis type="number" tick={{ fill: CHART_THEME.tick, fontSize: 12 }} axisLine={{ stroke: CHART_THEME.axis }} tickLine={{ stroke: CHART_THEME.axis }} />
-              <YAxis
-                type="category"
-                dataKey="name"
-                width={96}
-                interval={0}
-                tick={{ fill: CHART_THEME.tick, fontSize: 11 }}
-                tickFormatter={(v: string) => (v.length > 14 ? `${v.slice(0, 13)}…` : v)}
-                axisLine={{ stroke: CHART_THEME.axis }}
-                tickLine={false}
-              />
-              <ReferenceLine x={0} stroke={CHART_THEME.axis} />
-              <Tooltip isAnimationActive={false} active={tap.active} content={<LuckTooltip />} cursor={{ fill: CHART_THEME.cursor }} />
-              <Bar isAnimationActive={false} dataKey="luck" name="Luck" maxBarSize={18}>
-                {chartData.map((d) => (
-                  <Cell key={d.name} fill={d.luck >= 0 ? RESULT_DOT_COLORS.W : RESULT_DOT_COLORS.L} />
-                ))}
-              </Bar>
-            </BarChart>
-          </ResponsiveContainer>
-        </LazyMount>
-      </div>
+      {controls && <div className="border-b border-[var(--border)] p-4 sm:px-6">{controls}</div>}
       <ColumnChips picker={cols} />
       <SortStatus sort={sort} />
       <div className="overflow-x-auto">
@@ -142,7 +95,20 @@ export default function LuckBreakdown({ teams, playEveryone, matchups, maxWeek, 
                 <td className={`${td} text-[var(--foreground)]`}>{formatRecord(t.wins, t.losses, t.ties)}</td>
                 <td className={`${td} ${cols.col('playAll')} text-[var(--muted)]`}>{formatRecord(t.playAll.wins, t.playAll.losses, t.playAll.ties)}</td>
                 <td className={`${td} text-[var(--muted)]`}>{t.expectedWins.toFixed(1)}</td>
-                <td className={`${td} font-semibold ${tone(t.total)}`}>{signed(t.total)}</td>
+                <td className={`${td} font-semibold ${tone(t.total)}`}>
+                  {signed(t.total)}
+                  {/* Lucky to the right of the middle, unlucky to the left */}
+                  <span aria-hidden className="relative mx-auto mt-1 block h-1 w-8 rounded-full bg-[var(--border)]">
+                    <span
+                      className="absolute inset-y-0 rounded-full"
+                      style={{
+                        backgroundColor: t.total >= 0 ? RESULT_DOT_COLORS.W : RESULT_DOT_COLORS.L,
+                        width: `${(Math.abs(t.total) / most) * 50}%`,
+                        ...(t.total >= 0 ? { left: '50%' } : { right: '50%' }),
+                      }}
+                    />
+                  </span>
+                </td>
                 <td className={`${td} text-[var(--foreground)]`}>{formatRecord(t.close.wins, t.close.losses, t.close.ties)}</td>
               </tr>
             ))}

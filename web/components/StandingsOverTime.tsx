@@ -88,6 +88,7 @@ export default function StandingsOverTime({ standingsData, teams, maxWeek, contr
               {Object.keys(standingsData).map((username, index) => {
                 const team = teams.find(t => t.username === username);
                 const color = teamColors[index]?.color;
+                // Another team hovered: faint, as in the other charts (its dots hidden so the hovered line reads)
                 const isDimmed = isOtherHovered(username);
 
                 return (
@@ -99,7 +100,7 @@ export default function StandingsOverTime({ standingsData, teams, maxWeek, contr
                     name={team?.teamName || username}
                     stroke={color}
                     strokeWidth={isHovered(username) || username === me.username ? CHART_CONFIG.strokeWidth.hovered : CHART_CONFIG.strokeWidth.default}
-                    strokeOpacity={isDimmed ? 0 : CHART_CONFIG.opacity.default}
+                    strokeOpacity={isDimmed ? CHART_CONFIG.opacity.dimmed : CHART_CONFIG.opacity.default}
                     dot={{ r: isDimmed ? 0 : (isHovered(username) ? CHART_CONFIG.dotRadius.hovered : CHART_CONFIG.dotRadius.default) }}
                     activeDot={isDimmed ? false : { r: CHART_CONFIG.dotRadius.medianActive }}
                   />

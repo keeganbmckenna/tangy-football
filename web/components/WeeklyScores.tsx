@@ -1,6 +1,7 @@
 'use client';
 
-import { TeamStats } from '@/lib/types';
+import { TeamStats, type WeekMatchup } from '@/lib/types';
+import { LIT_CELL, useGameHover } from '@/hooks/useGameHover';
 import SectionCard from '@/components/ui/SectionCard';
 import TeamName, { PIN_TD, PIN_TH } from '@/components/ui/TeamName';
 import SortableTh, { SortStatus } from '@/components/ui/SortableTh';
@@ -13,9 +14,12 @@ import { useGameLink } from '@/hooks/useGameLink';
 interface WeeklyScoresProps {
   teams: TeamStats[];
   maxWeek?: number;
+  /** The weeks' games, so hovering a score lights up its opponent's too */
+  matchups?: Record<number, WeekMatchup[]>;
 }
 
-export default function WeeklyScores({ teams, maxWeek }: WeeklyScoresProps) {
+export default function WeeklyScores({ teams, maxWeek, matchups }: WeeklyScoresProps) {
+  const game = useGameHover(matchups);
   // Determine number of weeks from first team, limited to completed weeks
   const totalWeeks = teams[0]?.weeklyScores.length || 0;
   const numWeeks = maxWeek !== undefined ? Math.min(maxWeek, totalWeeks) : totalWeeks;
@@ -101,7 +105,7 @@ export default function WeeklyScores({ teams, maxWeek }: WeeklyScoresProps) {
                   return (
                     <td
                       key={index}
-                      className={`px-4 py-2 whitespace-nowrap text-center ${
+                      className={`px-4 py-2 whitespace-nowrap text-center ${game.lit(index + 1, team.rosterId) ? LIT_CELL : ''} ${
                         result === 'W'
                           ? 'bg-[var(--success-bg)] text-[var(--success-text)]'
                           : result === 'L'
@@ -113,6 +117,7 @@ export default function WeeklyScores({ teams, maxWeek }: WeeklyScoresProps) {
                         type="button"
                         disabled={!openGame}
                         onClick={() => openGame?.({ week: index + 1, rosterId: team.rosterId })}
+                        {...game.handlers(index + 1, team.rosterId)}
                         aria-label={`${team.teamName}, week ${index + 1}: ${score.toFixed(2)} (${marginText}). Open the lineups`}
                         className="-mx-2 -my-1 block rounded px-2 py-1 hover:underline decoration-dotted underline-offset-2 disabled:no-underline"
                       >

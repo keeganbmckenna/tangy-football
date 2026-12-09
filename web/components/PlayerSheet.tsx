@@ -49,6 +49,8 @@ const height = (h: string | null) => {
 /** One season's points week by week: a bar per week, in the color of the league team that had him (faded on its bench) */
 function WeekBars({ season, league, colors }: { season: PlayerSeason; league: PlayerLeagueSeason | undefined; colors: Map<number, string> }) {
   const [picked, setPicked] = useState<number | null>(null);
+  // The week under the pointer: its game shows below, as a tap does
+  const [hovered, setHovered] = useState<number | null>(null);
   // A season in progress: through the last scored week; a finished one: through week 17 (18 if he played it)
   const projected = new Map(season.projected?.map((w) => [w.week, w]) ?? []);
   // The week being played: his points so far, not final
@@ -59,7 +61,7 @@ function WeekBars({ season, league, colors }: { season: PlayerSeason; league: Pl
   const max = Math.max(10, ...season.weeks.map((w) => w.points), ...[...projected.values(), ...live.values()].map((w) => w.points));
   const min = Math.min(0, ...season.weeks.map((w) => w.points));
   const range = max - min;
-  const show = picked ?? null;
+  const show = hovered ?? picked ?? null;
   const detail = (week: number) => {
     const n = nfl.get(week);
     const h = held.get(week);
@@ -90,12 +92,13 @@ function WeekBars({ season, league, colors }: { season: PlayerSeason; league: Pl
               type="button"
               role="listitem"
               aria-label={detail(week)}
-              title={detail(week)}
               onClick={() => setPicked(picked === week ? null : week)}
-              className={`relative flex h-full min-w-0 flex-1 flex-col justify-end rounded-sm ${picked === week ? 'bg-[var(--hover)]' : ''}`}
+              onMouseEnter={() => setHovered(week)}
+              onMouseLeave={() => setHovered(null)}
+              className={`relative flex h-full min-w-0 flex-1 flex-col justify-end rounded-sm ${(hovered ?? picked) === week ? 'bg-[var(--hover)]' : ''}`}
             >
               {proj || now ? (
-                // Not final: an outline at his expected points, filled to his points so far in the week being played
+                // Not final: a dashed outline at his expected points, filled solid to his points so far in the week being played
                 <span className="relative block h-full w-full">
                   {proj && (
                     <span
@@ -106,7 +109,7 @@ function WeekBars({ season, league, colors }: { season: PlayerSeason; league: Pl
                   {now && (
                     <span
                       className="absolute bottom-0 block w-full rounded-sm"
-                      style={{ height: `${Math.max(3, ((Math.max(now.points, 0) - min) / range) * 100)}%`, backgroundColor: 'var(--muted)', opacity: 0.45 }}
+                      style={{ height: `${Math.max(3, ((Math.max(now.points, 0) - min) / range) * 100)}%`, backgroundColor: color, opacity: h && !h.started ? 0.4 : 1 }}
                     />
                   )}
                 </span>

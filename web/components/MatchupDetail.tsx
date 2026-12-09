@@ -209,6 +209,22 @@ function PlayerCell({ p, align, projLabel }: { p: MatchupPlayer | null; align: '
               {p.projected.toFixed(1)}
             </div>
           )}
+          {/* During his game: solid to his points so far, dashed to his projected final */}
+          {p.state === 'in' && p.projected !== null && p.projected > 0 && (() => {
+            const top = Math.max(p.points, p.projected, 1);
+            return (
+              <span aria-hidden className={`relative mt-1 block h-1.5 w-12 ${right ? '' : 'ml-auto'}`}>
+                <span
+                  className={`absolute inset-y-0 rounded-sm border border-dashed border-[var(--muted)] ${right ? 'left-0' : 'right-0'}`}
+                  style={{ width: `${(p.projected / top) * 100}%` }}
+                />
+                <span
+                  className={`absolute inset-y-0 rounded-sm bg-[var(--foreground)] ${right ? 'left-0' : 'right-0'}`}
+                  style={{ width: `${(Math.max(p.points, 0) / top) * 100}%` }}
+                />
+              </span>
+            );
+          })()}
         </div>
       </div>
     </td>
