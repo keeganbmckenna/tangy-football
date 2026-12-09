@@ -586,7 +586,6 @@ export default function TradeHistory({ history }: TradeHistoryProps) {
                       </tbody>
                     </table>
                   </div>
-                  <p className="mt-2 text-xs text-[var(--muted)]">Trades between each pair of managers. Tap a cell for those trades.</p>
                 </div>
               );
             })()}

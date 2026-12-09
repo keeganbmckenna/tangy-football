@@ -262,14 +262,13 @@ export default function MoveImpact({
       <div>
         <h3 className="text-lg font-semibold text-[var(--foreground)]">Win odds each week</h3>
         <p className="mb-3 text-sm text-[var(--muted)]">
-          {one ? 'Your' : 'Each team’s'} chance to win {one ? 'each' : 'its'} game, {beforeLabel} (dashed) and with it (solid). Games more than a week away are less certain: next week&apos;s lineup says much less about them.
+          Dashed: {beforeLabel}. Solid: with it.
         </p>
         <WinOddsChart rows={rows} sides={sides} />
       </div>
 
       <div>
         <h3 className="text-lg font-semibold text-[var(--foreground)]">Season outlook</h3>
-        <p className="mb-3 text-sm text-[var(--muted)]">Before → after, with the change in percentage points. Changes under half a point are grey: within the model&apos;s precision.</p>
         <div className="overflow-x-auto">
           <table className="min-w-full text-sm">
             <thead>
@@ -379,10 +378,6 @@ export default function MoveImpact({
                   }
                 />
               </div>
-              <p className="text-xs text-[var(--muted)]">
-                If nothing else changes. The season odds count {Math.round(data.model.season.lineupWeight * 100)}% of this, the weight the playoff
-                model gives every team&apos;s lineup this week; on real trades in other leagues, about 43% of a trade&apos;s projected change showed up.
-              </p>
               {(s.in.length > 0 || s.out.length > 0) && (
                 <p className="mt-2 text-[var(--foreground)]">
                   Week {firstWeek} lineup: {s.in.map((x) => `${playerName(x.playerId)} in (${x.slot})`).join(', ')}

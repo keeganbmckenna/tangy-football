@@ -455,7 +455,6 @@ function WaiverVerdict({
   return (
     <div>
       <h3 className="text-lg font-semibold text-[var(--foreground)]">Trade vs waivers</h3>
-      <p className="mb-3 text-sm text-[var(--muted)]">Rest-of-season expected wins and playoff odds for each team, three ways.</p>
       {!ready ? (
         <p className="text-sm text-[var(--muted)]">Checking the waiver wire and simulating…</p>
       ) : (

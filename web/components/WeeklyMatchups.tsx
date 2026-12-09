@@ -170,9 +170,6 @@ export default function WeeklyMatchups({ matchups, lastScoredWeek, leagueData, l
       )}
       {future && leagueData && (
         <>
-          <p className="px-4 pt-3 text-xs text-[var(--muted)] sm:px-6">
-            Projected from today’s rosters and projections, with the playoff model’s odds for each game. They’ll move with injuries, byes and roster moves.
-          </p>
           <div className="grid grid-cols-1 gap-3 p-4 sm:gap-4 sm:p-6 md:grid-cols-2">
             {myMatchupFirst(future, (g) => (me.rosterId === null ? null : g.a === me.rosterId ? 'left' : g.b === me.rosterId ? 'right' : null), (g) => ({ a: g.b, b: g.a, aWins: 1 - g.aWins })).map((g) => {
               const name = (id: number) => getTeamName(id, leagueData).name;

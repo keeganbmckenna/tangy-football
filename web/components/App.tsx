@@ -92,7 +92,7 @@ function DataThrough({ leagueData, regularSeasonEnd }: { leagueData: LeagueData;
         ? 'No games played yet'
         : week >= regularSeasonEnd
           ? `Regular season complete (${regularSeasonEnd} weeks); playoffs in progress`
-          : `Stats through week ${week} of ${regularSeasonEnd} (completed weeks only; see Live for this week)`;
+          : `Stats through week ${week} of ${regularSeasonEnd}`;
   return <p className="text-sm text-[var(--muted)]">{text}</p>;
 }
 

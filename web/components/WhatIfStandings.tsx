@@ -41,9 +41,7 @@ export default function WhatIfStandings({
     <div>
       <h3 className="text-sm font-semibold text-[var(--foreground)]">Standings with your picks</h3>
       <p className="mt-0.5 text-xs text-[var(--muted)]">
-        {picks ? 'Records count your picks and finished games; ' : 'Pick winners above to see where everyone lands; '}
-        games not picked are still to play. Ties on record go to points for: points so far plus each team&apos;s projected
-        points for the rest of the season.
+        {picks ? 'With your picks and finished games.' : 'Pick winners above to see where everyone lands.'}
       </p>
       <div className="mt-2 overflow-x-auto">
         <table className="min-w-full text-sm">

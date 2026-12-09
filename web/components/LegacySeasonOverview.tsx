@@ -125,8 +125,7 @@ export default function LegacySeasonOverview({ season }: LegacySeasonOverviewPro
           </table>
         </div>
         <p className="px-4 py-3 text-xs text-[var(--muted)]">
-          Standings order as the old platform listed them; the line marks the playoff field, the top {data.playoffTeams}. The league had
-          10 teams; see the History tab for how these seasons fit into all-time records.
+          The top {data.playoffTeams} made the playoffs.
         </p>
       </SectionCard>
       {bracket && (

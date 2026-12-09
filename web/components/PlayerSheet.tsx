@@ -421,9 +421,6 @@ export default function PlayerSheet({ playerId, onClose }: { playerId: string; o
                   <LeagueSeason l={l} colors={colorsFor(l)} />
                 </section>
               ))}
-              <p className="text-[11px] leading-relaxed text-[var(--muted)]">
-                Points use the league’s scoring for each season (its first season’s before then), regular-season NFL weeks only; the rank is among everyone at his position by total points. Bars are in the color of the league team that had him, faded on its bench and gray on no roster; dashed outlines are his expected points for the weeks still to be scored (the same player value the playoff odds, trade tools and Lineup Assistant use: half Sleeper’s projection, half his points per game, half-PPR, discounted while he’s hurt), with the week being played filled to his points so far.
-              </p>
             </div>
           )}
         </div>

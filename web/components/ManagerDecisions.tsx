@@ -284,11 +284,6 @@ export default function ManagerDecisions({ data, userId, trades, focus = 0 }: { 
               }
             />
           </div>
-          <p className="text-xs text-[var(--muted)]">
-            Every week is judged before kickoff, by Sleeper&apos;s projections, against the best lineup from this manager&apos;s own roster, then by what
-            actually happened. Which habits carry over from season to season comes from thousands of other Sleeper leagues where every
-            team stayed active. Shaded bands are the middle half of this league&apos;s finished seasons since 2022.
-          </p>
         </div>
       </SectionCard>
     </div>

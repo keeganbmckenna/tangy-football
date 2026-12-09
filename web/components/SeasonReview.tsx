@@ -224,7 +224,7 @@ export default function SeasonReview({ season, leagueData, teamStats, playEveryo
                   Where the points came from
                 </Term>
               </div>
-              <div className="mb-1.5 text-xs text-[var(--muted)]">Starting-lineup points by how each player was acquired, against the average team</div>
+              <div className="mb-1.5 text-xs text-[var(--muted)]">Points by how players were acquired, vs. the average team</div>
               <ul className="space-y-1">
                 {POINT_SOURCES.filter((k) => k !== 'other' || mySources.points.other > 0 || sources.avg.points.other > 0).map((k) => (
                   <SourceRow key={k} label={SOURCE_LABEL[k]} diff={mySources.points[k] - sources.avg.points[k]} scale={sources.scale} />

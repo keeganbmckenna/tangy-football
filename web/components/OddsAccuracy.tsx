@@ -196,15 +196,13 @@ export default function OddsAccuracy({ focus = 0 }: { focus?: number }) {
                   />
                 )}
                 <p className="text-xs text-[var(--muted)]">
-                  The line around each dot is where the true rate likely falls (80% of the time): bands with few games are noisy.{' '}
                   <Term
                     tip="The average squared miss between the odds and what happened (1 if it happened, 0 if not). Lower is better; always saying 50% scores 0.25."
                     align="left"
                   >
                     Brier score
                   </Term>{' '}
-                  {(view === 'games' ? games.brier : playoffs.brier).toFixed(3)}, against 0.250 for a coin flip. The model was built and tested
-                  on thousands of other leagues, so this league&apos;s seasons are a fair test of it.
+                  {(view === 'games' ? games.brier : playoffs.brier).toFixed(3)} (a coin flip scores 0.250).
                 </p>
               </div>
             </details>

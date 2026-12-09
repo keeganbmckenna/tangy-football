@@ -157,7 +157,6 @@ export default function GamesAhead({ gameOdds, liveWeek = null, teams, teamStats
                 ))}
               </tbody>
             </table>
-            <p className="mt-2 text-xs text-[var(--muted)]">Win chance (%) in each game, easiest remaining schedule first. Tap a team for its games.</p>
           </div>
         ) : games.length ? (
           <>

@@ -207,11 +207,6 @@ export default function WhatItTakes({ model, leftRosterId, names, matchups, proj
         </div>
       )}
 
-      <p className="mt-3 text-xs text-[var(--muted)]">
-        From the same model as the win odds. Ranges are each player&apos;s middle half of outcomes from 2020-2025&apos;s play by play
-        (about a third of the time a player adds nothing more); swings are the win odds with a good rest of the game against a bad one.
-        {openSwaps.some((x) => x.list.length > 0) && ' Swaps are for players whose games haven’t started, and mostly follow the projections.'}
-      </p>
     </details>
   );
 }
