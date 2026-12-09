@@ -911,3 +911,24 @@ export function liveStandings(
 export function liveTeamStats(data: LeagueData, live: LiveWeekData): TeamStats[] {
   return calculateTeamStats(withLiveMatchups(data, live.week, live.matchups), live.lastScoredWeek);
 }
+
+/**
+ * Before the week's first kickoff, a game's win chance is the playoff model's (its single-game
+ * odds: the validated before-kickoff forecast, the one the playoff odds and What If use), so every
+ * card shows the same number for the same game. From the first kickoff, the live odds take over
+ * everywhere. Games the playoff model doesn't cover (the playoffs) keep the live odds.
+ */
+export function withPregameOdds<M extends { a: { s: LiveSide }; b: { s: LiveSide }; aWinOdds: number }>(
+  models: M[],
+  games: Record<string, LiveGame> | undefined,
+  gameOdds: Array<{ week: number; a: number; b: number; aWins: number }> | null | undefined,
+  week: number
+): M[] {
+  if (!gameOdds?.length || !games || Object.values(games).some((g) => g.state !== 'pre')) return models;
+  return models.map((m) => {
+    const a = m.a.s.rosterId;
+    const b = m.b.s.rosterId;
+    const g = gameOdds.find((x) => x.week === week && ((x.a === a && x.b === b) || (x.a === b && x.b === a)));
+    return g ? { ...m, aWinOdds: g.a === a ? g.aWins : 1 - g.aWins } : m;
+  });
+}

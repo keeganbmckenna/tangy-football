@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell } from 'recharts';
 import LazyMount from '@/components/ui/LazyMount';
 import SectionCard from '@/components/ui/SectionCard';
@@ -16,6 +16,8 @@ import {
 
 interface ScheduleLuckDistributionProps {
   data: ScheduleLuckSimulation | null;
+  /** A toggle shown above the teams (LuckCard's) */
+  controls?: ReactNode;
 }
 
 interface TooltipProps {
@@ -167,7 +169,7 @@ const quantile = (outcomes: ScheduleSimulationOutcome[], q: number) => {
 const luckierThan = (team: ScheduleLuckDistributionType) =>
   team.outcomes.reduce((s, o) => s + (o.wins < team.actualWins ? o.frequency : o.wins === team.actualWins ? o.frequency / 2 : 0), 0);
 
-export default function ScheduleLuckDistribution({ data }: ScheduleLuckDistributionProps) {
+export default function ScheduleLuckDistribution({ data, controls }: ScheduleLuckDistributionProps) {
   // One popup at a time across the teams' charts
   const tapTooltip = useTapTooltip();
   const me = useMyTeam();
@@ -187,8 +189,8 @@ export default function ScheduleLuckDistribution({ data }: ScheduleLuckDistribut
 
   return (
     <SectionCard
-      title="Schedule Luck Distribution"
-      subtitle={`Randomized schedules (${data.simulations.toLocaleString()} sims) over ${data.weeksSimulated} weeks with round-robin + repeat opening weeks`}
+      title="Schedule Luck"
+      subtitle={`Each team's wins across ${data.simulations.toLocaleString()} shuffled schedules`}
       gradientType="warning"
       footer={
         <p className="text-xs text-[var(--muted)]">
@@ -198,6 +200,7 @@ export default function ScheduleLuckDistribution({ data }: ScheduleLuckDistribut
         </p>
       }
     >
+      {controls && <div className="border-b border-[var(--border)] p-4 sm:px-6">{controls}</div>}
       {/* One row a team: the middle 80% of its schedules (bar) and what happened (dot); tap for the whole distribution */}
       <ul className="divide-y divide-[var(--border)]">
         {data.teams.map((team) => {

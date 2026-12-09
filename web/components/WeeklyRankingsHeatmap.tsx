@@ -10,6 +10,7 @@ import SortableTh, { SortStatus } from './ui/SortableTh';
 import { useTableSort } from '@/hooks/useTableSort';
 import { sortRows } from '@/lib/tableSort';
 import { mineRow, useMyTeam } from '@/hooks/useMyTeam';
+import { useGameLink } from '@/hooks/useGameLink';
 
 interface WeeklyRankingsHeatmapProps {
   rankingsData: Record<string, number[]>;
@@ -25,6 +26,7 @@ export default function WeeklyRankingsHeatmap({ rankingsData, teams, maxWeek }: 
   const totalWeeks = teams[0]?.weeklyScores.length || 0;
   const numWeeks = maxWeek !== undefined ? Math.min(maxWeek, totalWeeks) : totalWeeks;
   const weeks = Array.from({ length: numWeeks }, (_, i) => i + 1);
+  const openGame = useGameLink();
 
   // Calculate stats - memoized for performance
   const stats = useMemo(() => {
@@ -130,11 +132,19 @@ export default function WeeklyRankingsHeatmap({ rankingsData, teams, maxWeek }: 
                         style={{ backgroundColor, color: textColor }}
                         title={`Week ${index + 1}: ranked ${ranking}, play-all ${formatRecord(pa.wins, pa.losses, pa.ties)}, ${result === 'W' ? 'won' : result === 'L' ? 'lost' : 'tied'}`}
                       >
-                        <div className="text-sm font-semibold">{ranking}</div>
-                        <div className="flex items-center justify-center gap-1 text-[11px] opacity-85">
-                          {result && <span aria-hidden className="inline-block h-1.5 w-1.5 rounded-full ring-1 ring-black/20" style={{ backgroundColor: RESULT_DOT_COLORS[result] }} />}
-                          {formatRecord(pa.wins, pa.losses, pa.ties)}
-                        </div>
+                        <button
+                          type="button"
+                          disabled={!openGame}
+                          onClick={() => openGame?.({ week: index + 1, rosterId: team.rosterId })}
+                          aria-label={`${team.teamName}, week ${index + 1}: ranked ${ranking}. Open the lineups`}
+                          className="-mx-2 -my-1 block rounded px-2 py-1"
+                        >
+                          <div className="text-sm font-semibold">{ranking}</div>
+                          <div className="flex items-center justify-center gap-1 text-[11px] opacity-85">
+                            {result && <span aria-hidden className="inline-block h-1.5 w-1.5 rounded-full ring-1 ring-black/20" style={{ backgroundColor: RESULT_DOT_COLORS[result] }} />}
+                            {formatRecord(pa.wins, pa.losses, pa.ties)}
+                          </div>
+                        </button>
                       </td>
                     );
                   })}

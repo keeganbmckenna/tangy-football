@@ -1,6 +1,7 @@
 'use client';
 
 import { useLiveFeed } from '@/hooks/useLiveFeed';
+import { usePlayoffOdds } from '@/hooks/useOddsData';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import SectionCard from '@/components/ui/SectionCard';
 import PlayoffRace, { type StandingAnnotation } from '@/components/PlayoffRace';
@@ -33,6 +34,7 @@ import {
   livePlayAll,
   liveLineup,
   matchupModels,
+  withPregameOdds,
   gameMatchup,
   isRuledOut,
   scoreSpread,
@@ -249,6 +251,8 @@ const NO_STANDINGS: TeamStats[] = [];
 
 export default function LiveTab({ leagueData, regularSeasonEnd, lastWeek, playoffTeams, hasDivisions, compact = false, initialMatchup = null }: LiveTabProps) {
   const { live, error, loading, refresh, week, gameOn, isCurrentSeason } = useLiveFeed({ season: leagueData.league.season, lastWeek });
+  // Before the week's first kickoff, each game's win chance is the playoff model's (withPregameOdds)
+  const { data: oddsData } = usePlayoffOdds(true);
   const [now, setNow] = useState(() => Date.now());
   // The matchup whose lineups are open (it stays live through refreshes)
   const [openMatchup, setOpenMatchup] = useState<number | null>(null);
@@ -287,7 +291,12 @@ export default function LiveTab({ leagueData, regularSeasonEnd, lastWeek, playof
     const names = new Map(teams.map((t) => [t.rosterId, t.teamName]));
     // My matchup first, with me on the left (in its lineups too)
     const models = live.projections && live.games
-      ? matchupModels(live.matchups, live.projections, live.games, scoreSpread(teams, live.lastScoredWeek), { allowed: live.allowed, allowedScoring: live.allowedScoring })
+      ? withPregameOdds(
+          matchupModels(live.matchups, live.projections, live.games, scoreSpread(teams, live.lastScoredWeek), { allowed: live.allowed, allowedScoring: live.allowedScoring }),
+          live.games,
+          oddsData?.gameOdds,
+          live.week
+        )
       : null;
     const odds = models ? myLiveMatchupFirst(models.map(({ matchupId, a, b, aWinOdds, sd }) => ({ matchupId, a: a.s, b: b.s, aWinOdds, sd })), me.rosterId) : null;
     // Every starter done: the projected finals are the scores, so there's only one view
@@ -334,7 +343,7 @@ export default function LiveTab({ leagueData, regularSeasonEnd, lastWeek, playof
       names,
       started: live.matchups.some((m) => (m.points ?? 0) > 0),
     };
-  }, [live, week, isCurrentSeason, leagueData, playoffTeams, hasDivisions, me.rosterId, standingsView, regularSeasonEnd, divisionTiebreak]);
+  }, [live, week, isCurrentSeason, leagueData, playoffTeams, hasDivisions, me.rosterId, standingsView, regularSeasonEnd, divisionTiebreak, oddsData]);
 
   const statusBar = (
     <div className="flex flex-wrap items-center gap-3 text-xs text-[var(--muted)]">

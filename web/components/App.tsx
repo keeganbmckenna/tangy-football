@@ -34,6 +34,9 @@ import { backToCloseActive } from '@/hooks/useBackToClose';
 import { restoreScroll, savedScroll, useScrollMemory } from '@/hooks/useScrollMemory';
 import { ManagerLinkContext } from '@/hooks/useManagerLink';
 import { PlayerLinkContext } from '@/hooks/usePlayerLink';
+import { GameLinkContext, type GameRef } from '@/hooks/useGameLink';
+import { useMatchupLineups } from '@/components/useMatchupLineups';
+import { lineupGame } from '@/lib/gameRef';
 
 import PowerRankings from '@/components/PowerRankings';
 
@@ -78,8 +81,8 @@ const ScoreDistribution = dynamic(() => import('@/components/ScoreDistribution')
 const PlayoffBracket = dynamic(() => import('@/components/PlayoffBracket'));
 const ToiletBowlBracket = dynamic(() => import('@/components/ToiletBowlBracket'));
 const WeeklyRankingsHeatmap = dynamic(() => import('@/components/WeeklyRankingsHeatmap'));
+const LuckCard = dynamic(() => import('@/components/LuckCard'));
 const ScheduleLuckDistribution = dynamic(() => import('@/components/ScheduleLuckDistribution'));
-const LuckBreakdown = dynamic(() => import('@/components/LuckBreakdown'));
 const DraftBoard = dynamic(() => import('@/components/DraftBoard'));
 const LiveTab = dynamic(() => import('@/components/LiveTab'));
 const TradesTab = dynamic(() => import('@/components/TradesTab'));
@@ -91,8 +94,7 @@ const PlayerSheet = dynamic(() => import('@/components/PlayerSheet'));
 const PlayoffPicture = dynamic(() => import('@/components/PlayoffPicture'));
 const SeasonReview = dynamic(() => import('@/components/SeasonReview'));
 const OddsHistoryChart = dynamic(() => import('@/components/OddsHistoryChart'));
-const PointsOverTime = dynamic(() => import('@/components/StatsCharts').then((m) => m.PointsOverTime));
-const RankOverTime = dynamic(() => import('@/components/StatsCharts').then((m) => m.RankOverTime));
+const TrendsOverTime = dynamic(() => import('@/components/StatsCharts').then((m) => m.TrendsOverTime));
 const ChampionBanner = dynamic(() => import('@/components/PlayoffsNow').then((m) => m.ChampionBanner));
 const PlayoffOddsCard = dynamic(() => import('@/components/PlayoffsNow').then((m) => m.PlayoffOddsCard));
 
@@ -195,6 +197,44 @@ export default function App() {
   // An open player's page (a tapped player name anywhere)
   const [openPlayer, setOpenPlayer] = useState<string | null>(null);
   const closePlayer = useCallback(() => setOpenPlayer(null), []);
+  // A game's lineups, opened from a table, a record or a final (GameLinkContext): the season's
+  // data it needs (another season's is fetched once, without changing the season shown)
+  const [gameRequest, setGameRequest] = useState<{ ref: GameRef; data: LeagueData } | null>(null);
+  const gameLineups = useMatchupLineups(gameRequest?.data ?? leagueData);
+  const seasonData = useRef(new Map<string, Promise<LeagueData | null>>());
+  const openedRequest = useRef<typeof gameRequest>(null);
+  useEffect(() => {
+    // After the render that hands the hook this season's data, so it opens with it
+    if (!gameRequest || openedRequest.current === gameRequest) return;
+    openedRequest.current = gameRequest;
+    const game = lineupGame(gameRequest.data, gameRequest.ref);
+    if (game && gameLineups.canOpen(game.week)) gameLineups.openLineups(game);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [gameRequest]);
+  const openGame = useCallback(
+    async (ref: GameRef) => {
+      if (!leagueData) return;
+      const shown = leagueData.league.season;
+      if (ref.season === undefined || ref.season === shown) {
+        setGameRequest({ ref, data: leagueData });
+        return;
+      }
+      const season = ref.season;
+      if (isPreSleeper(season)) return;
+      if (!seasonData.current.has(season)) {
+        seasonData.current.set(
+          season,
+          fetch(`/api/league?season=${season}`)
+            .then((r) => (r.ok ? (r.json() as Promise<LeagueData>) : null))
+            .catch(() => null)
+        );
+      }
+      const data = await seasonData.current.get(season)!;
+      if (data) setGameRequest({ ref, data });
+      else seasonData.current.delete(season);
+    },
+    [leagueData]
+  );
   const [searchOpen, setSearchOpen] = useState(false);
   const closeSearch = useCallback(() => setSearchOpen(false), []);
   // "/" or ⌘K (Ctrl+K) opens search, unless you're typing somewhere
@@ -817,6 +857,7 @@ export default function App() {
       <MyTeamContext.Provider value={myTeam}>
       <ManagerLinkContext.Provider value={openManager}>
       <PlayerLinkContext.Provider value={setOpenPlayer}>
+      <GameLinkContext.Provider value={openGame}>
       <main className={`relative z-[1] max-w-7xl mx-auto px-2 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6 sm:space-y-8 ${activeTab === 'ask' ? 'pb-0 sm:pb-0' : askEnabled ? 'pb-20 sm:pb-20' : ''}`}>
         {loading ? (
           <div className="flex flex-col items-center py-24 text-[var(--muted)]">
@@ -1016,8 +1057,10 @@ export default function App() {
             )}
             <ErrorBoundary>
               <section>
-                <RankOverTime
+                <TrendsOverTime
                   standingsData={standingsOverTime}
+                  cumulativeData={cumulativeScores}
+                  differenceData={differenceFromMedian}
                   teams={teamStats}
                   maxWeek={regularSeasonWeekCap}
                   season={leagueData && !isLegacySeason ? selectedSeason || leagueData.league.season : undefined}
@@ -1025,23 +1068,19 @@ export default function App() {
                 />
               </section>
             </ErrorBoundary>
-            <ErrorBoundary>
-              <section>
-                <PointsOverTime cumulativeData={cumulativeScores} differenceData={differenceFromMedian} teams={teamStats} maxWeek={regularSeasonWeekCap} />
-              </section>
-            </ErrorBoundary>
-            {regularSeasonWeekCap !== undefined && (
+            {regularSeasonWeekCap !== undefined ? (
               <ErrorBoundary>
                 <section>
-                  <LuckBreakdown teams={teamStats} playEveryone={playEveryoneData} matchups={matchups} maxWeek={regularSeasonWeekCap} />
+                  <LuckCard teams={teamStats} playEveryone={playEveryoneData} matchups={matchups} maxWeek={regularSeasonWeekCap} schedules={scheduleLuckSimulation} />
+                </section>
+              </ErrorBoundary>
+            ) : (
+              <ErrorBoundary>
+                <section>
+                  <ScheduleLuckDistribution data={scheduleLuckSimulation} />
                 </section>
               </ErrorBoundary>
             )}
-            <ErrorBoundary>
-              <section>
-                <ScheduleLuckDistribution data={scheduleLuckSimulation} />
-              </section>
-            </ErrorBoundary>
           </>
         )}
 
@@ -1093,6 +1132,7 @@ export default function App() {
         />
       )}
       {openPlayer && <PlayerSheet key={openPlayer} playerId={openPlayer} onClose={closePlayer} />}
+      {gameLineups.dialog}
       {searchOpen && (
         <SearchDialog
           onClose={closeSearch}
@@ -1125,6 +1165,7 @@ export default function App() {
           }
         />
       )}
+      </GameLinkContext.Provider>
       </PlayerLinkContext.Provider>
       </ManagerLinkContext.Provider>
       </MyTeamContext.Provider>

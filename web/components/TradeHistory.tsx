@@ -3,6 +3,7 @@
 import { managerName } from '@/lib/managerName';
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import SectionCard from '@/components/ui/SectionCard';
+import Segmented from '@/components/ui/Segmented';
 import HowItWorks from '@/components/ui/HowItWorks';
 import RetryButton from '@/components/ui/RetryButton';
 import LoadingSpinner from '@/components/ui/LoadingSpinner';
@@ -84,13 +85,14 @@ function Avatar({ url, name }: { url: string | null; name: string }) {
   );
 }
 
-// The season filter for this visit, so leaving the History tab and coming back keeps it
-let rememberedFilter = 'all';
+// The season filter for this visit, so leaving the History tab and coming back keeps it (null: the
+// latest season with a trade, once the seasons load)
+let rememberedFilter: string | null = null;
 
 // Managers in the Traders table before "Show all"
 const TRADERS_SHOWN = 8;
 // Trades listed before "Show all", so the list doesn't bury the sections below it
-const COLLAPSED_TRADES = 5;
+const COLLAPSED_TRADES = 3;
 
 /** Completed seasons are pre-built; the season in progress is built live */
 export async function loadSeason(season: string, complete: boolean) {
@@ -109,13 +111,15 @@ export default function TradeHistory({ history }: TradeHistoryProps) {
   const [error, setError] = useState<string | null>(null);
   // Bumped by "Try again" to re-run the fetch
   const [attempt, setAttempt] = useState(0);
-  const [filter, setFilterState] = useState(() => rememberedFilter);
+  const [chosenFilter, setFilterState] = useState(() => rememberedFilter);
   const setFilter = (f: string) => {
     rememberedFilter = f;
     setFilterState(f);
   };
   const sort = useTableSort('traders');
   const [showAll, setShowAll] = useState(false);
+  // Phones: which of the four lists shows
+  const [listView, setListView] = useState<'gains' | 'losses' | 'hindsight' | 'others'>('gains');
   // The Traders table's top rows (by its current sort), the rest behind Show all
   const [allTraders, setAllTraders] = useState(false);
   // Trade partners grid: a pair of managers whose trades the list shows
@@ -144,6 +148,8 @@ export default function TradeHistory({ history }: TradeHistoryProps) {
     };
   }, [sleeperSeasons]);
 
+  // Opens on the latest season with a trade: every season's trades at once is a very long card
+  const filter = chosenFilter ?? (seasons ?? []).find((s) => s.trades.length > 0)?.season ?? 'all';
   const shown = useMemo(() => (seasons ?? []).filter((s) => filter === 'all' || s.season === filter), [seasons, filter]);
   const trades: SeasonTrade[] = useMemo(
     () => shown.flatMap((s) => [...s.trades].reverse().map((trade) => ({ season: s.season, trade }))),
@@ -215,6 +221,21 @@ export default function TradeHistory({ history }: TradeHistoryProps) {
   const gotList = (side: TradeHistorySide): ReactNode => {
     const items = got(side);
     return items.length ? items.map((x, i) => <Fragment key={i}>{i > 0 && ', '}{x}</Fragment>) : 'nothing';
+  };
+  // What a side gave up: in a two-team trade, everything the other side got; in a bigger one, the
+  // players it sent (its picks and FAAB went to sides the record doesn't say)
+  const gaveList = (trade: TradeSideRef['trade'], side: TradeHistorySide): ReactNode => {
+    const others = trade.sides.filter((x) => x.rosterId !== side.rosterId);
+    if (others.length === 1) return gotList(others[0]);
+    if (!side.sends.length) return null;
+    return side.sends.map((p, i) => (
+      <Fragment key={p}>
+        {i > 0 && ', '}
+        <PlayerLink id={p} className="text-left">
+          {players[p] ? `${players[p].name}${players[p].position ? ` (${players[p].position})` : ''}` : p}
+        </PlayerLink>
+      </Fragment>
+    ));
   };
 
   const sideRow = (season: string, side: TradeHistorySide) => {
@@ -395,6 +416,10 @@ export default function TradeHistory({ history }: TradeHistoryProps) {
                 <span className="text-[var(--foreground)]">{nameOf(s.userId)}</span>
                 <span className="text-[var(--muted)]">
                   {' '}· {s.season} wk {s.trade.week} · got {gotList(s.side)}
+                  {(() => {
+                    const gave = gaveList(s.trade, s.side);
+                    return gave ? <span className="block">for {gave}</span> : null;
+                  })()}
                 </span>
               </span>
             </li>
@@ -513,10 +538,30 @@ export default function TradeHistory({ history }: TradeHistoryProps) {
             </div>
 
             <div className="grid gap-4 md:grid-cols-2">
-              {sideList('Biggest playoff odds gains at the time', stats.bestAtTheTime.filter((s) => stats.playoffDelta(s) > 0), (s) => `${pp(stats.playoffDelta(s))} pp`)}
-              {sideList('Biggest playoff odds losses at the time', stats.worstAtTheTime.filter((s) => stats.playoffDelta(s) < 0), (s) => `${pp(stats.playoffDelta(s))} pp`)}
-              {sideList('Best trades in hindsight', stats.bestHauls, (s) => `${signed(netHindsight(s.trade, s.side), 1)} pts net${hasOverWaiver(s.trade) ? ' over waiver' : ''}`)}
-              <div className="rounded-lg border border-[var(--border)] p-4">
+              {/* Phones: one list at a time (four stacked ran about 1,800px); wider screens show all four */}
+              <div className="md:hidden">
+                <Segmented
+                  label="Trade list"
+                  value={listView}
+                  onChange={setListView}
+                  options={[
+                    { id: 'gains', label: 'Gains' },
+                    { id: 'losses', label: 'Losses' },
+                    { id: 'hindsight', label: 'Hindsight' },
+                    { id: 'others', label: 'Others' },
+                  ]}
+                />
+              </div>
+              <div className={listView === 'gains' ? '' : 'hidden md:block'}>
+                {sideList('Biggest playoff odds gains at the time', stats.bestAtTheTime.filter((s) => stats.playoffDelta(s) > 0), (s) => `${pp(stats.playoffDelta(s))} pp`)}
+              </div>
+              <div className={listView === 'losses' ? '' : 'hidden md:block'}>
+                {sideList('Biggest playoff odds losses at the time', stats.worstAtTheTime.filter((s) => stats.playoffDelta(s) < 0), (s) => `${pp(stats.playoffDelta(s))} pp`)}
+              </div>
+              <div className={listView === 'hindsight' ? '' : 'hidden md:block'}>
+                {sideList('Best trades in hindsight', stats.bestHauls, (s) => `${signed(netHindsight(s.trade, s.side), 1)} pts net${hasOverWaiver(s.trade) ? ' over waiver' : ''}`)}
+              </div>
+              <div className={`rounded-lg border border-[var(--border)] p-4 ${listView === 'others' ? '' : 'hidden md:block'}`}>
                 <h3 className="mb-2 font-sans text-sm font-semibold text-[var(--foreground)]">Biggest swings for teams not in the trade</h3>
                 {stats.biggestBystanders.filter((b) => Math.abs(b.delta) >= 0.005).length === 0 ? (
                   <p className="text-xs text-[var(--muted)]">None yet.</p>

@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo } from 'react';
+import { useMemo, type ReactNode } from 'react';
 import { BarChart, Bar, Cell, XAxis, YAxis, CartesianGrid, Tooltip, ReferenceLine, ResponsiveContainer } from 'recharts';
 import LazyMount from '@/components/ui/LazyMount';
 import SectionCard from '@/components/ui/SectionCard';
@@ -23,6 +23,8 @@ interface LuckBreakdownProps {
   playEveryone: PlayEveryoneStats[];
   matchups: Record<number, WeekMatchup[]>;
   maxWeek: number;
+  /** A toggle shown above the chart (LuckCard's) */
+  controls?: ReactNode;
 }
 
 /** Columns a phone can add */
@@ -44,7 +46,7 @@ function LuckTooltip({ active, payload }: { active?: boolean; payload?: Array<{ 
  * Luck: each team's real wins against the wins its scoring deserved (from play-all), and its
  * record in close games (lib/analyze/luck.ts)
  */
-export default function LuckBreakdown({ teams, playEveryone, matchups, maxWeek }: LuckBreakdownProps) {
+export default function LuckBreakdown({ teams, playEveryone, matchups, maxWeek, controls }: LuckBreakdownProps) {
   const sort = useTableSort('luckBreakdown');
   const cols = useColumnPicker('luck-breakdown', LUCK_TABLE_COLUMNS, sortKeys(sort.state));
   const me = useMyTeam();
@@ -90,6 +92,7 @@ export default function LuckBreakdown({ teams, playEveryone, matchups, maxWeek }
       }
     >
       <div className="border-b border-[var(--border)] p-4 sm:p-6">
+        {controls && <div className="mb-4">{controls}</div>}
         <LazyMount height={44 + chartData.length * 30}>
           <ResponsiveContainer width="100%" height={44 + chartData.length * 30}>
             <BarChart data={chartData} layout="vertical" margin={{ left: 0, right: 8 }} {...tap.chartProps}>

@@ -23,6 +23,7 @@ import HistoryFilters from '@/components/HistoryFilters';
 import { lifetimeLuck } from '@/lib/analyze/lifetimeLuck';
 import { getHeatmapColorByRatio } from '@/lib/constants';
 import { signed } from '@/lib/format';
+import { useGameLink, type GameRef } from '@/hooks/useGameLink';
 import {
   allTimeStandings,
   DEFAULT_ERA,
@@ -107,6 +108,7 @@ export default function HistoryTab({ manager = null, onManager, decisionsFocus =
   // Bumped by "Try again" to re-run the fetch
   const [attempt, setAttempt] = useState(0);
   const [selected, setSelected] = useState<[string, string] | null>(null);
+  const openGame = useGameLink();
   const standingsSort = useTableSort('allTimeStandings');
   const standingsColumns = useColumnPicker('standings', STANDINGS_COLUMNS, sortKeys(standingsSort.state));
   const col = standingsColumns.col;
@@ -238,15 +240,54 @@ export default function HistoryTab({ manager = null, onManager, decisionsFocus =
     );
   };
 
+  // A game as the lineups dialog opens it (postseason games name both sides: Sleeper gives them no matchup ID)
+  const gameRef = (g: HistoryGame, x: string, y: string): GameRef => ({
+    season: g.season,
+    week: g.week,
+    userId: x,
+    ...(g.kind === 'regular' ? {} : { opponent: y, label: KIND_LABEL[g.kind] }),
+  });
   const gameLine = (g: HistoryGame, me?: string) => {
     const [x, y, px, py] = me === g.b ? [g.b, g.a, g.pb, g.pa] : [g.a, g.b, g.pa, g.pb];
-    return (
-      <span>
+    const text = (
+      <>
         <span className="text-[var(--muted)]">{g.season} wk {g.week}{KIND_LABEL[g.kind] ? ` · ${KIND_LABEL[g.kind]}` : ''}:</span>{' '}
         <span className={px > py ? 'font-semibold text-[var(--foreground)]' : 'text-[var(--foreground)]'}>{nameOf(x)} {px.toFixed(2)}</span>
         <span className="text-[var(--muted)]"> – </span>
         <span className={py > px ? 'font-semibold text-[var(--foreground)]' : 'text-[var(--foreground)]'}>{py.toFixed(2)} {nameOf(y)}</span>
-      </span>
+      </>
+    );
+    return openGame ? (
+      <button type="button" onClick={() => openGame(gameRef(g, x, y))} className="-my-1 py-1 text-left decoration-dotted underline-offset-2 hover:underline">
+        {text}
+      </button>
+    ) : (
+      <span>{text}</span>
+    );
+  };
+  // A season's final (the champion's last playoff game against the runner-up)
+  const finalOf = (season: string, champion: string | null, runnerUp: string | null) =>
+    champion && runnerUp && data
+      ? data.games
+          .filter((g) => g.season === season && g.kind === 'playoff' && ((g.a === champion && g.b === runnerUp) || (g.a === runnerUp && g.b === champion)))
+          .sort((p, q) => q.week - p.week)[0]
+      : undefined;
+  const finalLine = (season: string, champion: string | null, runnerUp: string | null) => {
+    const g = finalOf(season, champion, runnerUp);
+    if (!g || !champion || !runnerUp) return null;
+    const [pc, pr] = g.a === champion ? [g.pa, g.pb] : [g.pb, g.pa];
+    const score = `${pc.toFixed(1)}–${pr.toFixed(1)}`;
+    return openGame ? (
+      <button
+        type="button"
+        onClick={() => openGame({ ...gameRef(g, champion, runnerUp), label: 'Final' })}
+        aria-label={`${season} final, ${score}. Open the lineups`}
+        className="-my-1 block whitespace-nowrap py-1 text-left text-[11px] tabular-nums sm:ml-[1.875rem] text-[var(--muted)] decoration-dotted underline-offset-2 hover:text-[var(--foreground)] hover:underline"
+      >
+        {score}
+      </button>
+    ) : (
+      <div className="whitespace-nowrap text-[11px] tabular-nums text-[var(--muted)] sm:ml-[1.875rem]">{score}</div>
     );
   };
 
@@ -387,7 +428,10 @@ export default function HistoryTab({ manager = null, onManager, decisionsFocus =
                   </td>
                   {s.complete ? (
                     <>
-                      <td className="px-1 py-2.5">{person(s.champion, s.season, true)}</td>
+                      <td className="px-1 py-2.5">
+                        {person(s.champion, s.season, true)}
+                        {finalLine(s.season, s.champion, s.runnerUp)}
+                      </td>
                       <td className="px-1 py-2.5">
                         {s.championOnly && !s.runnerUp ? <span className="text-xs text-[var(--muted)]">Not recorded</span> : person(s.runnerUp, s.season, true)}
                       </td>

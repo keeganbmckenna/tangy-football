@@ -8,6 +8,7 @@ import { useTableSort } from '@/hooks/useTableSort';
 import { sortRows } from '@/lib/tableSort';
 import { mineRow, useMyTeam } from '@/hooks/useMyTeam';
 import { median } from '@/lib/analyze/draft';
+import { useGameLink } from '@/hooks/useGameLink';
 
 interface WeeklyScoresProps {
   teams: TeamStats[];
@@ -21,6 +22,7 @@ export default function WeeklyScores({ teams, maxWeek }: WeeklyScoresProps) {
   const weeks = Array.from({ length: numWeeks }, (_, i) => i + 1);
   const sort = useTableSort('weeklyScores');
   const me = useMyTeam();
+  const openGame = useGameLink();
   const rows = sortRows(teams, sort.state, (team, key) => {
     // Week columns are w1, w2, …; winAvg and winMargin start with a w too
     if (/^w\d+$/.test(key)) return team.weeklyScores[Number(key.slice(1)) - 1];
@@ -107,16 +109,24 @@ export default function WeeklyScores({ teams, maxWeek }: WeeklyScoresProps) {
                           : 'bg-[var(--warning-bg)] text-[var(--warning-text)]'
                       }`}
                     >
-                      <div className="text-sm font-semibold">{score.toFixed(2)}</div>
-                      <div className={`text-xs font-medium ${
-                        result === 'W'
-                          ? 'text-[var(--success-text)]'
-                          : result === 'L'
-                          ? 'text-[var(--danger-text)]'
-                          : 'text-[var(--muted)]'
-                      }`}>
-                        {marginText}
-                      </div>
+                      <button
+                        type="button"
+                        disabled={!openGame}
+                        onClick={() => openGame?.({ week: index + 1, rosterId: team.rosterId })}
+                        aria-label={`${team.teamName}, week ${index + 1}: ${score.toFixed(2)} (${marginText}). Open the lineups`}
+                        className="-mx-2 -my-1 block rounded px-2 py-1 hover:underline decoration-dotted underline-offset-2 disabled:no-underline"
+                      >
+                        <div className="text-sm font-semibold">{score.toFixed(2)}</div>
+                        <div className={`text-xs font-medium ${
+                          result === 'W'
+                            ? 'text-[var(--success-text)]'
+                            : result === 'L'
+                            ? 'text-[var(--danger-text)]'
+                            : 'text-[var(--muted)]'
+                        }`}>
+                          {marginText}
+                        </div>
+                      </button>
                     </td>
                   );
                 })}
