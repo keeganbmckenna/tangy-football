@@ -198,7 +198,9 @@ stats instead (`web/lib/winReplay.ts`).
   the fewest wins that get it in, the other results it needs, and where it would come down to
   points for. `withinScenarios` keeps the simulated odds inside what's still possible.
 - **The week being played** (`lib/liveWeek.ts`): once its first NFL game kicks off, its games
-  use the Live tab's odds everywhere above and in the trade tools. `simulatePlayoffOdds` takes
+  use the Live tab's odds everywhere above and in the trade tools. Before then, the matchup
+  cards show each game's single-game odds instead of the Live tab's (`withPregameOdds` in
+  `lib/analyze/live.ts`), so a game has one number everywhere until kickoff. `simulatePlayoffOdds` takes
   them as `live` (each game's projected finals, margin spread and win chance): a's share of the
   runs is its live chance (the margin drawn around the z that gives it), and points around the
   projected finals. `/api/playoff-odds` returns that run as `live`, leaving `odds` and `gameOdds`
