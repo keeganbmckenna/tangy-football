@@ -123,7 +123,7 @@ function WeekBars({ season, league, colors }: { season: PlayerSeason; league: Pl
           );
         })}
       </div>
-      <div className="mt-1 flex justify-between text-[10px] tabular-nums text-[var(--muted)]">
+      <div className="mt-1 flex justify-between text-[11px] tabular-nums text-[var(--muted)]">
         <span>Wk 1</span>
         {league && league.playoffStart <= lastWeek && <span>Playoffs from wk {league.playoffStart}</span>}
         <span>Wk {lastWeek}</span>

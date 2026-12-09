@@ -1,29 +1,12 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import SectionCard from '@/components/ui/SectionCard';
 import Term from '@/components/ui/Term';
 import { fetchFirst, useSharedFetch } from '@/hooks/useSharedFetch';
 import { gameAccuracy, playoffAccuracy, type AccuracyData, type AccuracySummary, type Band } from '@/lib/analyze/accuracy';
 
-/** The address of this card: shareable, and what the links to it use */
-export const ACCURACY_LINK = '?tab=postseason&section=accuracy';
-/** Asks the app to switch to the Playoffs tab and open this card (components/App.tsx listens) */
-export const OPEN_ACCURACY_EVENT = 'tangy:open-accuracy';
-
-/** "How accurate?": opens this card in place (a real link, so it can be shared or opened in a new tab) */
-export function AccuracyLink({ className = '' }: { className?: string }) {
-  const open = (e: MouseEvent<HTMLAnchorElement>) => {
-    if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
-    e.preventDefault();
-    window.dispatchEvent(new Event(OPEN_ACCURACY_EVENT));
-  };
-  return (
-    <a href={ACCURACY_LINK} onClick={open} className={`text-[var(--accent)] hover:underline ${className}`}>
-      How accurate are these odds?
-    </a>
-  );
-}
+export { ACCURACY_LINK, OPEN_ACCURACY_EVENT, AccuracyLink } from '@/components/ui/AccuracyLink';
 
 /** Remembers, per viewer, whether the details are open */
 const OPEN_KEY = 'tangy-football:accuracy-open';
@@ -75,7 +58,7 @@ function Calibration({ summary, scale, noun, hitWord, caption }: { summary: Accu
   return (
     <div className="space-y-2">
       <p className="text-sm text-[var(--foreground)]">{caption}</p>
-      <div className="grid grid-cols-[4.5rem_1fr_5.5rem] gap-2 text-[10px] font-semibold uppercase tracking-wider text-[var(--muted)] sm:grid-cols-[5rem_1fr_7rem]">
+      <div className="grid grid-cols-[4.5rem_1fr_5.5rem] gap-2 text-[11px] font-semibold uppercase tracking-wider text-[var(--muted)] sm:grid-cols-[5rem_1fr_7rem]">
         <span>Odds given</span>
         <span className="flex justify-between">
           <span>{pct(scale[0])}</span>

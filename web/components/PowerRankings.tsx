@@ -102,7 +102,7 @@ export default function PowerRankings({ season, teamStats }: PowerRankingsProps)
           );
         })}
       </ul>
-      <div className="flex justify-end gap-3 px-4 pb-3 text-[10px] text-[var(--muted)] sm:px-6">
+      <div className="flex justify-end gap-3 px-4 pb-3 text-[11px] text-[var(--muted)] sm:px-6">
         <span>Range: 1st ← → {n}th</span>
       </div>
     </SectionCard>

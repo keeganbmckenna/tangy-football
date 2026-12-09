@@ -93,7 +93,7 @@ export function MatchupPlaceholders({ count }: { count: number }) {
         <div key={i} className="rounded-lg border border-[var(--border)] px-3 py-2.5">
           <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2">
             {side('left')}
-            <span className="text-[10px] font-semibold uppercase text-[var(--muted)]">vs</span>
+            <span className="text-[11px] font-semibold uppercase text-[var(--muted)]">vs</span>
             {side('right')}
           </div>
           <div className="mt-1.5 flex h-4 items-center gap-2">

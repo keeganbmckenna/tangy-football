@@ -52,7 +52,8 @@ export default function LazyMount({ height, children }: { height: number; childr
 
   return (
     <div ref={ref} style={{ minHeight: height }}>
-      {shown ? children : null}
+      {/* Until it's built: a soft block where the chart will be, not an empty card */}
+      {shown ? children : <div aria-busy="true" aria-label="Loading chart" className="animate-pulse rounded-md bg-[var(--neutral-bg)]" style={{ height }} />}
     </div>
   );
 }

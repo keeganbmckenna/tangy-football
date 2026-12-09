@@ -38,8 +38,11 @@ type Outcome = keyof OddsSnapshot;
  */
 export default function OddsHistoryChart({ season, teamStats, liveOdds, lastScoredWeek, complete = false }: OddsHistoryChartProps) {
   const [outcome, setOutcome] = useState<Outcome>('playoffs');
-  const { setHoveredItem, clearHovered, isHovered, isOtherHovered } = useChartHover<string>();
+  const { hoveredItem, setHoveredItem, clearHovered, isHovered, isOtherHovered } = useChartHover<string>();
   const me = useMyTeam();
+  // Your line stands out and the rest step back, until one is hovered or tapped
+  const lineOpacity = (username: string) =>
+    isOtherHovered(username) ? CHART_CONFIG.opacity.dimmed : hoveredItem === null && me.username !== null && username !== me.username ? 0.4 : CHART_CONFIG.opacity.default;
   const tap = useTapTooltip()();
 
   const { data, error, retry } = useOddsHistory(season, complete);
@@ -166,8 +169,8 @@ export default function OddsHistoryChart({ season, teamStats, liveOdds, lastScor
                   stroke={color}
                   connectNulls
                   strokeWidth={isHovered(username) || username === me.username ? CHART_CONFIG.strokeWidth.hovered : CHART_CONFIG.strokeWidth.default}
-                  strokeOpacity={isOtherHovered(username) ? CHART_CONFIG.opacity.dimmed : CHART_CONFIG.opacity.default}
-                  dot={{ r: isHovered(username) ? CHART_CONFIG.dotRadius.hovered : CHART_CONFIG.dotRadius.default }}
+                  strokeOpacity={lineOpacity(username)}
+                  dot={{ r: isHovered(username) ? CHART_CONFIG.dotRadius.hovered : CHART_CONFIG.dotRadius.default, opacity: lineOpacity(username) }}
                   activeDot={{ r: CHART_CONFIG.dotRadius.active }}
                 />
               ))}

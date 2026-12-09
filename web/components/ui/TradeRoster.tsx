@@ -127,7 +127,7 @@ export default function TradeRoster({
           .filter((g) => g.players.length)
           .map((g) => (
             <div key={g.pos}>
-              <div className="flex items-center gap-2 border-b border-[var(--border)] bg-[var(--neutral-bg)] px-3 py-1 text-[10px] font-semibold uppercase tracking-wider text-[var(--muted)]">
+              <div className="flex items-center gap-2 border-b border-[var(--border)] bg-[var(--neutral-bg)] px-3 py-1 text-[11px] font-semibold uppercase tracking-wider text-[var(--muted)]">
                 <span>{g.pos}</span>
                 {otherNeeds?.positions.includes(g.pos) && (
                   <span title={`${otherNeeds.name} is short of a starting ${g.pos}`} className="min-w-0 truncate rounded bg-[var(--danger-bg)] px-1.5 py-0.5 normal-case tracking-normal text-[var(--danger-text)]">
@@ -171,7 +171,7 @@ export default function TradeRoster({
                         style={on ? { boxShadow: `inset 4px 0 0 ${color}`, backgroundColor: 'var(--neutral-bg)' } : undefined}
                       >
                         <span
-                          className="flex h-4 w-4 shrink-0 items-center justify-center rounded border text-[10px] font-bold text-white"
+                          className="flex h-4 w-4 shrink-0 items-center justify-center rounded border text-[11px] font-bold text-white"
                           style={{ borderColor: on ? color : 'var(--chart-axis)', backgroundColor: on ? color : 'transparent' }}
                           aria-hidden
                         >

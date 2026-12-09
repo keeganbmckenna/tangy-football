@@ -48,7 +48,7 @@ function PickCell({ pick }: { pick: DraftPickData }) {
   return (
     <div className="min-w-[128px] max-w-[160px]">
       <div className="flex items-center justify-between gap-1">
-        <span className="text-[10px] text-[var(--muted)]">#{pick.pick_no}</span>
+        <span className="text-[11px] text-[var(--muted)]">#{pick.pick_no}</span>
         <span className="text-[11px] font-semibold text-[var(--foreground)]">
           {ppwOf(pick).toFixed(1)}<span className="font-normal text-[var(--muted)]">/wk</span>
         </span>
@@ -57,13 +57,13 @@ function PickCell({ pick }: { pick: DraftPickData }) {
         <PlayerLink id={pick.player_id} className="text-left">{pick.name}</PlayerLink>
       </div>
       <div className="flex items-center gap-1 mt-0.5">
-        <span className={`text-[10px] font-bold px-1 rounded ${positionBadgeClass(pick.position)}`}>
+        <span className={`text-[11px] font-bold px-1 rounded ${positionBadgeClass(pick.position)}`}>
           {pick.position}
         </span>
-        <span className="text-[10px] text-[var(--muted)]">{pick.nfl_team}</span>
-        <span className="text-[10px] text-[var(--muted)]">· {pick.games}g</span>
+        <span className="text-[11px] text-[var(--muted)]">{pick.nfl_team}</span>
+        <span className="text-[11px] text-[var(--muted)]">· {pick.games}g</span>
       </div>
-      <div className="text-[10px] text-[var(--muted)]">{pick.median_ppg.toFixed(1)} healthy</div>
+      <div className="text-[11px] text-[var(--muted)]">{pick.median_ppg.toFixed(1)} healthy</div>
     </div>
   );
 }
@@ -175,7 +175,7 @@ function AuctionBoard({ data, leagueData, core }: { data: DraftData; leagueData:
                     ${pick.amount ?? '—'}
                   </td>
                   <td className="truncate px-2 py-2 whitespace-nowrap sm:px-4" title={pick.name}>
-                    <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded mr-2 ${positionBadgeClass(pick.position)}`}>
+                    <span className={`text-[11px] font-bold px-1.5 py-0.5 rounded mr-2 ${positionBadgeClass(pick.position)}`}>
                       {pick.position}
                     </span>
                     <PlayerLink id={pick.player_id} className="text-left text-sm font-medium text-[var(--foreground)]">{pick.name}</PlayerLink>
@@ -243,7 +243,7 @@ function DraftCore({ data, leagueData, core }: {
                       <div className="text-xs font-medium text-[var(--foreground)] truncate" title={pick.name}>
                         <PlayerLink id={pick.player_id} className="text-left">{pick.name}</PlayerLink>
                       </div>
-                      <div className="text-[10px] text-[var(--muted)] whitespace-nowrap">
+                      <div className="text-[11px] text-[var(--muted)] whitespace-nowrap">
                         <span className="font-semibold text-[var(--foreground)]">{ppwOf(pick).toFixed(1)}</span>/wk
                         {' · '}
                         {isAuction ? `$${pick.amount ?? 0}` : `#${pick.pick_no}`}

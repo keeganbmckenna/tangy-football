@@ -11,7 +11,7 @@ import GamesAhead from '@/components/GamesAhead';
 import WhatIf from '@/components/WhatIf';
 import LoadingSpinner from '@/components/ui/LoadingSpinner';
 import SortableTh, { SortStatus } from '@/components/ui/SortableTh';
-import { AccuracyLink } from '@/components/OddsAccuracy';
+import { AccuracyLink } from '@/components/ui/AccuracyLink';
 import { clinchText, pathLines, thisWeekLine } from '@/lib/analyze/liveNeeds';
 import TeamName, { PIN_TD, PIN_TH } from '@/components/ui/TeamName';
 import { useTableSort } from '@/hooks/useTableSort';

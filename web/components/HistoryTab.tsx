@@ -252,7 +252,7 @@ export default function HistoryTab({ manager = null, onManager, decisionsFocus =
 
   const gameList = (title: string, items: GameRecord[]) => (
     <div className="rounded-lg border border-[var(--border)] p-4">
-      <h4 className="mb-2 text-sm font-semibold text-[var(--foreground)]">{title}</h4>
+      <h3 className="mb-2 font-sans text-sm font-semibold text-[var(--foreground)]">{title}</h3>
       <Capped items={items} initial={RECORDS_SHOWN}>
         {(shown) => (
           <ol className="space-y-1.5 text-xs">
@@ -270,7 +270,7 @@ export default function HistoryTab({ manager = null, onManager, decisionsFocus =
 
   const seasonList = (title: string, items: SeasonRecord[], show: 'record' | 'points') => (
     <div className="rounded-lg border border-[var(--border)] p-4">
-      <h4 className="mb-2 text-sm font-semibold text-[var(--foreground)]">{title}</h4>
+      <h3 className="mb-2 font-sans text-sm font-semibold text-[var(--foreground)]">{title}</h3>
       <ol className="space-y-1.5 text-xs">
         {items.map((r, i) => (
           <li key={i} className="flex gap-2">
@@ -296,7 +296,7 @@ export default function HistoryTab({ manager = null, onManager, decisionsFocus =
   const closest = [...series].sort((a, b) => Math.abs(a.wins - a.losses) - Math.abs(b.wins - b.losses) || Math.abs(a.margin) - Math.abs(b.margin)).slice(0, 5);
   const rivalList = (title: string, items: typeof rivals) => (
     <div className="rounded-lg border border-[var(--border)] p-4">
-      <h4 className="mb-2 text-sm font-semibold text-[var(--foreground)]">{title}</h4>
+      <h3 className="mb-2 font-sans text-sm font-semibold text-[var(--foreground)]">{title}</h3>
       <ol className="space-y-1.5 text-xs">
         {items.map((r) => (
           <li key={`${r.a}-${r.b}`}>
@@ -371,7 +371,7 @@ export default function HistoryTab({ manager = null, onManager, decisionsFocus =
               <col />
             </colgroup>
             <thead>
-              <tr className="border-b border-[var(--border)] text-left text-[10px] font-semibold uppercase tracking-wider text-[var(--muted)]">
+              <tr className="border-b border-[var(--border)] text-left text-[11px] font-semibold uppercase tracking-wider text-[var(--muted)]">
                 <th className="px-2 py-2 sm:px-4">Year</th>
                 <th className="px-1 py-2">🏆 Champion</th>
                 <th className="px-1 py-2">🥈 Runner-up</th>
@@ -383,7 +383,7 @@ export default function HistoryTab({ manager = null, onManager, decisionsFocus =
                 <tr key={s.season} className="align-middle">
                   <td className="px-2 py-2.5 font-bold text-[var(--foreground)] sm:px-4">
                     {s.season}
-                    {s.legacy && <div className="text-[10px] font-normal text-[var(--muted)]">Pre-Sleeper</div>}
+                    {s.legacy && <div className="text-[11px] font-normal text-[var(--muted)]">Pre-Sleeper</div>}
                   </td>
                   {s.complete ? (
                     <>
@@ -545,9 +545,9 @@ export default function HistoryTab({ manager = null, onManager, decisionsFocus =
           {selected && pair && (
             <div className="mt-5 ml-4 rounded-lg border border-[var(--border)] p-4 sm:ml-6">
               <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
-                <h4 className="text-sm font-semibold text-[var(--foreground)]">
+                <h3 className="font-sans text-sm font-semibold text-[var(--foreground)]">
                   {nameOf(selected[0])} vs {nameOf(selected[1])}: {record(pair.wins, pair.losses, pair.ties)}
-                </h4>
+                </h3>
                 <span className="text-xs text-[var(--muted)]">
                   Points {pair.pointsFor.toFixed(1)} – {pair.pointsAgainst.toFixed(1)} · avg margin{' '}
                   {signed((pair.pointsFor - pair.pointsAgainst) / pair.games.length)}

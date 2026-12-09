@@ -59,12 +59,12 @@ export default function HistoryFilters({ era, onEra, postseason, onPostseason, s
       </div>
       <div className="grid gap-3 sm:grid-cols-2 sm:gap-4">
         <div className="space-y-1.5">
-          <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--muted)]">Seasons</div>
+          <div className="text-[11px] font-semibold uppercase tracking-wider text-[var(--muted)]">Seasons</div>
           <Segmented label="Seasons" options={HISTORY_ERAS.map((e) => ({ value: e.key, label: e.label }))} value={era} onChange={onEra} />
           <p className="text-xs text-[var(--muted)]">{current.detail}</p>
         </div>
         <div className="space-y-1.5">
-          <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--muted)]">Games counted</div>
+          <div className="text-[11px] font-semibold uppercase tracking-wider text-[var(--muted)]">Games counted</div>
           <Segmented
             label="Games counted"
             options={[

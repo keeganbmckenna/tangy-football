@@ -58,7 +58,7 @@ export default function PlayerList({
                   style={on ? { boxShadow: `inset 4px 0 0 ${color}`, backgroundColor: 'var(--neutral-bg)' } : undefined}
                 >
                   <span
-                    className="flex h-4 w-4 shrink-0 items-center justify-center rounded border text-[10px] font-bold text-white"
+                    className="flex h-4 w-4 shrink-0 items-center justify-center rounded border text-[11px] font-bold text-white"
                     style={{ borderColor: on ? color : 'var(--chart-axis)', backgroundColor: on ? color : 'transparent' }}
                     aria-hidden
                   >

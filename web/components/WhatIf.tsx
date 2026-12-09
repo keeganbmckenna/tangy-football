@@ -190,7 +190,7 @@ export default function WhatIf({ data: loaded, teamStats }: WhatIfProps) {
     const d = pointsChange(now, then);
     if (Math.abs(d) < 1) return null;
     return (
-      <span className="ml-0.5 text-[10px] font-medium sm:ml-1 sm:text-xs" style={{ color: d > 0 ? 'var(--success-text)' : 'var(--danger-text)' }}>
+      <span className="ml-0.5 text-[11px] font-medium sm:ml-1 sm:text-xs" style={{ color: d > 0 ? 'var(--success-text)' : 'var(--danger-text)' }}>
         {d > 0 ? '+' : '−'}
         {Math.abs(d)}
       </span>
@@ -268,7 +268,7 @@ export default function WhatIf({ data: loaded, teamStats }: WhatIfProps) {
                     >
                       <div className="truncate font-medium">{name(id)}</div>
                       {p !== null && (
-                        <div className="text-[10px] text-[var(--muted)] sm:text-xs">
+                        <div className="text-[11px] text-[var(--muted)] sm:text-xs">
                           {decided ? (on ? 'Won · final' : 'Lost · final') : `${formatOdds(p)} to win`}
                         </div>
                       )}

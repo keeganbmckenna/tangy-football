@@ -21,7 +21,7 @@ export function ManagerLink({ username, className = '' }: { username: string; cl
         e.stopPropagation();
         open(username);
       }}
-      className={`text-left hover:underline ${className}`}
+      className={`-my-1 py-1 text-left hover:underline ${className}`}
       title={`${username}: see their page`}
     >
       {label}

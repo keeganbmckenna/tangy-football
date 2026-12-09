@@ -9,9 +9,7 @@ import type { HistoryData } from '@/lib/analyze/history';
 import type { SeasonInsights } from '@/lib/analyze/insights';
 import { against, middleHalf, summarize, teamSeasonDecisions, type DecisionSummary, type TeamSeasonDecisions } from '@/lib/analyze/decisions';
 
-/** Asks the app to open a manager's page at this section (components/App.tsx listens; detail: their user ID) */
-export const OPEN_DECISIONS_EVENT = 'tangy:open-decisions';
-export const decisionsLink = (userId: string) => `?tab=history&manager=${userId}&section=decisions`;
+export { OPEN_DECISIONS_EVENT, decisionsLink } from '@/lib/decisionsLink';
 
 export interface ManagerTrades {
   count: number;
@@ -36,7 +34,7 @@ function Strip({ value, band, all, better, label }: { value: number; band: [numb
         <div className="absolute inset-y-0 rounded-sm bg-[var(--accent)] opacity-25" style={{ left: `${x(band[0])}%`, width: `${Math.max(x(band[1]) - x(band[0]), 1)}%` }} />
         <div className="absolute top-1/2 h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-[var(--surface)] bg-[var(--foreground)]" style={{ left: `${x(value)}%` }} />
       </div>
-      <div className="mt-0.5 flex justify-between text-[10px] text-[var(--muted)]">
+      <div className="mt-0.5 flex justify-between text-[11px] text-[var(--muted)]">
         <span>{better === 'low' ? 'Better' : 'Fewer'}</span>
         <span>Shaded: a typical season here</span>
         <span>{better === 'low' ? 'Worse' : 'More'}</span>
@@ -55,7 +53,7 @@ function Badge({ luck }: { luck: boolean }) {
           : "In thousands of other leagues, managers who do well at this one season tend to again the next: it's a habit, not luck."
       }
     >
-      <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider ${luck ? 'bg-[var(--neutral-bg)] text-[var(--neutral-text)]' : 'bg-[var(--info-bg)] text-[var(--info-text)]'}`}>
+      <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wider ${luck ? 'bg-[var(--neutral-bg)] text-[var(--neutral-text)]' : 'bg-[var(--info-bg)] text-[var(--info-text)]'}`}>
         {luck ? 'Swings with luck' : 'Carries over'}
       </span>
     </Term>

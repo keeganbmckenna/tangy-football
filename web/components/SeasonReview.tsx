@@ -18,7 +18,7 @@ import type { DraftData } from '@/lib/analyze/draft';
 import { POINT_SOURCES, averageTeam, pointSources, slope, type PointSource } from '@/lib/analyze/pointSources';
 import Term from '@/components/ui/Term';
 import { teamSeasonDecisions } from '@/lib/analyze/decisions';
-import { OPEN_DECISIONS_EVENT, decisionsLink } from '@/components/ManagerDecisions';
+import { OPEN_DECISIONS_EVENT, decisionsLink } from '@/lib/decisionsLink';
 
 interface SeasonReviewProps {
   season: string;
@@ -39,7 +39,7 @@ function Tile({ label, children, sub, wide = false }: { label: string; children:
   const clamp = wide ? '' : 'line-clamp-2';
   return (
     <div className={`min-w-0 rounded-lg border border-[var(--border)] bg-[var(--surface)] p-3 ${wide ? 'col-span-2' : ''}`}>
-      <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--muted)]">{label}</div>
+      <div className="text-[11px] font-semibold uppercase tracking-wider text-[var(--muted)]">{label}</div>
       <div className={`${clamp} text-base font-semibold leading-snug text-[var(--foreground)] sm:text-lg`}>{children}</div>
       {/* Up to two lines, so longer notes (a trade partner, an odds range) aren't cut off */}
       {sub && <div className={`${clamp} text-xs text-[var(--muted)]`}>{sub}</div>}
@@ -214,7 +214,7 @@ export default function SeasonReview({ season, leagueData, teamStats, playEveryo
           )}
           {sources && mySources && (
             <div className="col-span-2 min-w-0 rounded-lg border border-[var(--border)] bg-[var(--surface)] p-3">
-              <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--muted)]">
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-[var(--muted)]">
                 <Term
                   align="left"
                   tip={`Each start counts for how the team got that player: drafted, picked up, or traded for (the latest before that week), against the league's average team. It shows where the points came from, not a grade: a team that rarely trades gets more from its draft and less from trades. Wins are what its scoring would win on an average schedule, against an average team's${

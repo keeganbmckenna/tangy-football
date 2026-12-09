@@ -66,7 +66,7 @@ function Slot({ team, decided }: { team: BoardTeam; decided: boolean }) {
       {/* No bubble at all where seeds aren't known (seed left out); null is an unseeded team */}
       {team.seed !== undefined && (
         <span
-          className={`relative flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[var(--neutral-bg)] text-[10px] font-bold text-[var(--foreground)] ${team.ruleSeed !== undefined ? 'cursor-help ring-1 ring-[var(--muted)]' : ''}`}
+          className={`relative flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[var(--neutral-bg)] text-[11px] font-bold text-[var(--foreground)] ${team.ruleSeed !== undefined ? 'cursor-help ring-1 ring-[var(--muted)]' : ''}`}
           {...(team.ruleSeed !== undefined && {
             role: 'img',
             title: `Seeded ${team.seed} by the commissioner in Sleeper (${team.ruleSeed} by the league's rules)`,
@@ -101,7 +101,7 @@ function GameCard({ game, subtitle }: { game: BoardGame; subtitle?: string }) {
   const body = (
     <>
       {(game.label || subtitle) && (
-        <div className="mb-2 flex items-center justify-between gap-2 text-[10px] font-semibold uppercase tracking-wider text-[var(--muted)]">
+        <div className="mb-2 flex items-center justify-between gap-2 text-[11px] font-semibold uppercase tracking-wider text-[var(--muted)]">
           <span>{game.label}</span>
           {subtitle && <span className="normal-case tracking-normal font-normal">{subtitle}</span>}
         </div>

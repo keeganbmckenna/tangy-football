@@ -42,7 +42,7 @@ export default function LineupWeeks({ rows, summary }: { rows: LineupWeek[]; sum
       </summary>
       <table className="mt-1 text-xs tabular-nums">
         <thead>
-          <tr className="text-[10px] uppercase tracking-wider text-[var(--muted)]">
+          <tr className="text-[11px] uppercase tracking-wider text-[var(--muted)]">
             <th className="pr-3 text-left font-medium">Week</th>
             <th className="px-2 text-right font-medium">Without</th>
             <th className="px-2 text-right font-medium">With</th>

@@ -2,7 +2,10 @@
 
 import { useCallback, useState } from 'react';
 import MatchupDetail, { type MatchupPlayer, type MatchupSide } from '@/components/MatchupDetail';
-import WinSwing from '@/components/WinSwing';
+import dynamic from 'next/dynamic';
+
+// The game-flow chart (and its charting library) loads when a game's lineups first open
+const WinSwing = dynamic(() => import('@/components/WinSwing'));
 import type { MatchupPlayersData } from '@/app/api/matchup-players/route';
 import { getTeamName, teamAvatarUrl } from '@/lib/analyze/teamIdentity';
 import { useMyTeam } from '@/hooks/useMyTeam';

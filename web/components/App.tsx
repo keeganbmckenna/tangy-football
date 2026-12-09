@@ -4,32 +4,29 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import type { ChangeEvent } from 'react';
 import Image from 'next/image';
+import dynamic from 'next/dynamic';
 import PlayoffRace from '@/components/PlayoffRace';
-import AskTab, { AskButton } from '@/components/ask/AskTab';
+import { AskButton } from '@/components/ask/AskButton';
 import { useClinches } from '@/hooks/useClinches';
 import { usePlayoffOdds } from '@/hooks/useOddsData';
-import WeeklyScores from '@/components/WeeklyScores';
-import ScoreDistribution from '@/components/ScoreDistribution';
+
 import WeeklyMatchups from '@/components/WeeklyMatchups';
-import PlayoffBracket from '@/components/PlayoffBracket';
-import ToiletBowlBracket from '@/components/ToiletBowlBracket';
-import { PointsOverTime, RankOverTime } from '@/components/StatsCharts';
-import WeeklyRankingsHeatmap from '@/components/WeeklyRankingsHeatmap';
-import ScheduleLuckDistribution from '@/components/ScheduleLuckDistribution';
-import LuckBreakdown from '@/components/LuckBreakdown';
-import DraftBoard from '@/components/DraftBoard';
-import LiveTab from '@/components/LiveTab';
+
+
+
+
+
+
+
 import SectionCard from '@/components/ui/SectionCard';
-import { ChampionBanner, PlayoffOddsCard } from '@/components/PlayoffsNow';
 import { leaguePlayoffWeek } from '@/lib/analyze/playoffGames';
-import TradesTab from '@/components/TradesTab';
-import HistoryTab from '@/components/HistoryTab';
-import RostersTab from '@/components/RostersTab';
-import LegacySeasonOverview from '@/components/LegacySeasonOverview';
+
+
+
 import { MANAGER_FIRST_NAMES, PRE_SLEEPER_SEASONS, isPreSleeper } from '@/lib/data/legacyHistory';
 import { readChat, readLinkTarget, readManager, readSection, readUrlState, urlSearchFor } from '@/lib/urlState';
-import OddsAccuracy, { OPEN_ACCURACY_EVENT } from '@/components/OddsAccuracy';
-import { OPEN_DECISIONS_EVENT } from '@/components/ManagerDecisions';
+import { OPEN_ACCURACY_EVENT } from '@/components/ui/AccuracyLink';
+import { OPEN_DECISIONS_EVENT } from '@/lib/decisionsLink';
 import { resetTableSorts } from '@/hooks/useTableSort';
 import { MyTeamContext, readMyTeam, saveMyTeam } from '@/hooks/useMyTeam';
 import { usePageTitleBase } from '@/hooks/usePageTitle';
@@ -37,11 +34,9 @@ import { backToCloseActive } from '@/hooks/useBackToClose';
 import { restoreScroll, savedScroll, useScrollMemory } from '@/hooks/useScrollMemory';
 import { ManagerLinkContext } from '@/hooks/useManagerLink';
 import { PlayerLinkContext } from '@/hooks/usePlayerLink';
-import PlayerSheet from '@/components/PlayerSheet';
-import PlayoffPicture from '@/components/PlayoffPicture';
+
 import PowerRankings from '@/components/PowerRankings';
-import SeasonReview from '@/components/SeasonReview';
-import OddsHistoryChart from '@/components/OddsHistoryChart';
+
 
 import LoadingSpinner from '@/components/ui/LoadingSpinner';
 import { FootballSpinner } from '@/components/ui/Football';
@@ -74,6 +69,32 @@ import SearchDialog, { SearchIcon } from '@/components/SearchDialog';
 import { SITE_SECTIONS, type SitePage } from '@/lib/search';
 import { ASK_DRAFT_EVENT, ASK_DRAFT_KEY } from '@/lib/chat/draft';
 import { currentWeek, liveWeekNumber } from '@/lib/analyze/live';
+
+// Everything not on Overview's first screen loads when it's first needed, so the first visit
+// downloads only Overview's code
+const AskTab = dynamic(() => import('@/components/ask/AskTab'));
+const WeeklyScores = dynamic(() => import('@/components/WeeklyScores'));
+const ScoreDistribution = dynamic(() => import('@/components/ScoreDistribution'));
+const PlayoffBracket = dynamic(() => import('@/components/PlayoffBracket'));
+const ToiletBowlBracket = dynamic(() => import('@/components/ToiletBowlBracket'));
+const WeeklyRankingsHeatmap = dynamic(() => import('@/components/WeeklyRankingsHeatmap'));
+const ScheduleLuckDistribution = dynamic(() => import('@/components/ScheduleLuckDistribution'));
+const LuckBreakdown = dynamic(() => import('@/components/LuckBreakdown'));
+const DraftBoard = dynamic(() => import('@/components/DraftBoard'));
+const LiveTab = dynamic(() => import('@/components/LiveTab'));
+const TradesTab = dynamic(() => import('@/components/TradesTab'));
+const HistoryTab = dynamic(() => import('@/components/HistoryTab'));
+const RostersTab = dynamic(() => import('@/components/RostersTab'));
+const LegacySeasonOverview = dynamic(() => import('@/components/LegacySeasonOverview'));
+const OddsAccuracy = dynamic(() => import('@/components/OddsAccuracy'));
+const PlayerSheet = dynamic(() => import('@/components/PlayerSheet'));
+const PlayoffPicture = dynamic(() => import('@/components/PlayoffPicture'));
+const SeasonReview = dynamic(() => import('@/components/SeasonReview'));
+const OddsHistoryChart = dynamic(() => import('@/components/OddsHistoryChart'));
+const PointsOverTime = dynamic(() => import('@/components/StatsCharts').then((m) => m.PointsOverTime));
+const RankOverTime = dynamic(() => import('@/components/StatsCharts').then((m) => m.RankOverTime));
+const ChampionBanner = dynamic(() => import('@/components/PlayoffsNow').then((m) => m.ChampionBanner));
+const PlayoffOddsCard = dynamic(() => import('@/components/PlayoffsNow').then((m) => m.PlayoffOddsCard));
 
 /** View Transitions, except in Safari (and so every iPhone browser), where they flicker */
 function canViewTransition() {
@@ -404,6 +425,25 @@ export default function App() {
   };
 
   const navRef = useRef<HTMLElement | null>(null);
+  // On phones the tab row scrolls sideways: a soft fade on each side that has more tabs
+  const [tabFade, setTabFade] = useState({ left: false, right: false });
+  useEffect(() => {
+    const nav = navRef.current;
+    if (!nav) return;
+    const read = () => {
+      const left = nav.scrollLeft > 2;
+      const right = nav.scrollLeft + nav.clientWidth < nav.scrollWidth - 2;
+      setTabFade((f) => (f.left === left && f.right === right ? f : { left, right }));
+    };
+    read();
+    nav.addEventListener('scroll', read, { passive: true });
+    const ro = new ResizeObserver(read);
+    ro.observe(nav);
+    return () => {
+      nav.removeEventListener('scroll', read);
+      ro.disconnect();
+    };
+  }, []);
   const tabsScrolled = useRef<string | null>(null);
   useEffect(() => {
     const nav = navRef.current;
@@ -743,6 +783,11 @@ export default function App() {
             <nav
               ref={navRef}
               className={`flex overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${activeTab === 'ask' ? 'py-2 md:py-3' : 'py-3'}`}
+              style={
+                tabFade.left || tabFade.right
+                  ? { maskImage: `linear-gradient(to right, ${tabFade.left ? 'transparent, #000 2rem' : '#000'}, ${tabFade.right ? '#000 calc(100% - 2rem), transparent' : '#000'})` }
+                  : undefined
+              }
               aria-label="Tabs"
             >
               <div className="tab-pills mx-auto flex gap-1 rounded-full border border-[var(--border)] bg-[var(--surface)] p-1">

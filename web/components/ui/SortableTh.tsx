@@ -33,7 +33,7 @@ export default function SortableTh({ sort, col, best = 'desc', label, className 
       <button
         type="button"
         onClick={() => sort.toggle(col, best, name)}
-        className={`inline-flex items-center gap-1 uppercase tracking-[inherit] hover:text-[var(--foreground)] ${
+        className={`-mx-1 -my-1 inline-flex items-center gap-1 px-1 py-1 uppercase tracking-[inherit] hover:text-[var(--foreground)] ${
           active ? 'text-[var(--foreground)]' : ''
         }`}
       >
@@ -53,11 +53,11 @@ const arrow = (dir: SortDir) => (
 );
 
 /**
- * The line above a sortable table: a hint while it's in its own order, then
- * "Sorted by X · Default order". Always the same height, so sorting never
- * moves anything below it.
+ * The line above a sortable table once it's sorted: "Sorted by X · Default order". Nothing while
+ * it's in its own order (the headers say they sort).
  */
 export function SortStatus({ sort, className = 'px-4 sm:px-6' }: { sort: TableSort; className?: string }) {
+  if (!sort.state) return null;
   return (
     <div className={`flex h-9 items-center justify-end gap-2 overflow-hidden whitespace-nowrap text-xs text-[var(--muted)] ${className}`}>
       {sort.state ? (
@@ -86,9 +86,7 @@ export function SortStatus({ sort, className = 'px-4 sm:px-6' }: { sort: TableSo
             ↺ Default order
           </button>
         </>
-      ) : (
-        <span className="opacity-70">Tap a column header to sort</span>
-      )}
+      ) : null}
     </div>
   );
 }

@@ -11,11 +11,14 @@ import { OddsBar, SideName, SideScore } from '@/components/ui/MatchupSides';
 import Segmented from '@/components/ui/Segmented';
 import { getTeamName, teamAvatarUrl } from '@/lib/analyze/teamIdentity';
 import { formatStatLine } from '@/lib/analyze/statLine';
-import WinSwing from '@/components/WinSwing';
+import dynamic from 'next/dynamic';
+
+// The game-flow chart (and its charting library) loads when a game's lineups first open
+const WinSwing = dynamic(() => import('@/components/WinSwing'));
 import WhatItTakes from '@/components/WhatItTakes';
 import MatchupDetail, { type MatchupPlayer, type MatchupSide } from '@/components/MatchupDetail';
 import SortableTh, { SortStatus } from '@/components/ui/SortableTh';
-import { AccuracyLink } from '@/components/OddsAccuracy';
+import { AccuracyLink } from '@/components/ui/AccuracyLink';
 import TeamName, { PIN_TD, PIN_TH } from '@/components/ui/TeamName';
 import { useTableSort } from '@/hooks/useTableSort';
 import { useColumnPicker, type PickableColumn } from '@/hooks/useColumnPicker';
@@ -138,7 +141,7 @@ function MatchupCard({ m, info, hero, labelled = true, names, username, avatar, 
       )}
       <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2">
         <SideScore name={nameA} avatarUrl={avatar(m.a.rosterId)} align="left" score={m.a.started ? <LiveScore value={m.a.score} align={"right"} /> : <span className="text-[var(--muted)]" title="No starter has played yet">–</span>} sub={`proj ${m.a.projected.toFixed(1)}`} />
-        <span className="text-[10px] font-semibold uppercase text-[var(--muted)]">vs</span>
+        <span className="text-[11px] font-semibold uppercase text-[var(--muted)]">vs</span>
         <SideScore name={nameB} avatarUrl={avatar(m.b.rosterId)} align="right" score={m.b.started ? <LiveScore value={m.b.score} align={"left"} /> : <span className="text-[var(--muted)]" title="No starter has played yet">–</span>} sub={`proj ${m.b.projected.toFixed(1)}`} />
       </div>
       <OddsBar a={m.aWinOdds} />

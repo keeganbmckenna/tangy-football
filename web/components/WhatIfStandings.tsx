@@ -61,7 +61,7 @@ export default function WhatIfStandings({
             .map(([label, rows]) => (
               <tbody key={label} className="divide-y divide-[var(--border)]">
                 <tr>
-                  <th colSpan={5} className="bg-[var(--neutral-bg)] px-2.5 py-1 text-left text-[10px] font-semibold uppercase tracking-wider text-[var(--muted)]">
+                  <th colSpan={5} className="bg-[var(--neutral-bg)] px-2.5 py-1 text-left text-[11px] font-semibold uppercase tracking-wider text-[var(--muted)]">
                     {label}
                   </th>
                 </tr>

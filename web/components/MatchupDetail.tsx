@@ -117,7 +117,7 @@ function DriveInfo({ drive, right, defense }: { drive: Drive; right: boolean; de
   const where = `${drive.downDistance ? `${drive.downDistance} at ` : drive.offense ? 'Ball at ' : ''}${drive.spot}`;
   const ball = Math.min(Math.max(drive.fromOwnGoal, 0), 100);
   const redZone = 'color-mix(in srgb, var(--danger-text) 30%, transparent)';
-  const row = `flex items-center gap-1 text-[10px] sm:text-[11px] ${right ? 'justify-end' : ''}`;
+  const row = `flex items-center gap-1 text-[11px] sm:text-[11px] ${right ? 'justify-end' : ''}`;
   if (defense && drive.offense) {
     return (
       <div className={`mt-0.5 ${row} whitespace-nowrap text-[var(--muted)]`}>
@@ -191,7 +191,7 @@ function PlayerCell({ p, align, projLabel }: { p: MatchupPlayer | null; align: '
             {injury}
           </div>
           {clock && (
-            <div className="text-[10px] text-[var(--muted)] sm:text-[11px]">
+            <div className="text-[11px] text-[var(--muted)] sm:text-[11px]">
               {clock}
               {game && <>{' '}{game}</>}
             </div>
@@ -293,7 +293,7 @@ export default function MatchupDetail({ title, a, b, slots, projLabel = 'proj', 
       <tbody key={`${key}${i}`} className="border-t border-[var(--border)] first:border-t-0">
         <tr>
           <PlayerCell p={left[i] ?? null} align="left" projLabel={projLabel} />
-          <td className="pt-2 text-center text-[10px] font-semibold uppercase tracking-wide text-[var(--muted)]">{label(i)}</td>
+          <td className="pt-2 text-center text-[11px] font-semibold uppercase tracking-wide text-[var(--muted)]">{label(i)}</td>
           <PlayerCell p={rightSide[i] ?? null} align="right" projLabel={projLabel} />
         </tr>
         <tr>

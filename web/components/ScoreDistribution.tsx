@@ -101,7 +101,7 @@ export default function ScoreDistribution({ teams, maxWeek }: ScoreDistributionP
           {/* Axis */}
           <div className="flex items-center gap-2 sm:gap-3">
             <div className="w-24 shrink-0 sm:w-36" />
-            <div className="relative h-4 flex-1 text-[10px] text-[var(--muted)] sm:text-xs">
+            <div className="relative h-4 flex-1 text-[11px] text-[var(--muted)] sm:text-xs">
               {ticks.map((v) => (
                 <span key={v} className="absolute -translate-x-1/2 tabular-nums" style={{ left: x(v) }}>
                   {v}

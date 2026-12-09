@@ -30,7 +30,7 @@ const FIRST_SEASON = 2022;
 function Loading() {
   return (
     <div className="px-2 pt-3 sm:px-3" aria-busy="true" aria-label="Loading the game flow chart">
-      <div className="mb-1 text-[10px] text-[var(--muted)] sm:text-xs">
+      <div className="mb-1 text-[11px] text-[var(--muted)] sm:text-xs">
         <div className="flex items-center gap-2">
           <span className="font-semibold uppercase tracking-wider">Game flow</span>
           <span className="invisible flex gap-0.5 rounded-full border p-0.5" aria-hidden>
@@ -40,7 +40,7 @@ function Loading() {
         <div className="mt-0.5 w-40 max-w-full animate-pulse rounded bg-[var(--surface)]">&nbsp;</div>
       </div>
       <div className="h-20 w-full animate-pulse rounded bg-[var(--surface)]" />
-      <div className="text-[10px]">&nbsp;</div>
+      <div className="text-[11px]">&nbsp;</div>
     </div>
   );
 }
@@ -259,7 +259,7 @@ export default function WinSwing(props: WinSwingProps) {
   return (
     // Full screen: a column the height of the window, the chart fixed at the top and the plays scrolling under it
     <div className={full ? 'flex h-full min-h-0 flex-col' : 'px-2 pt-3 sm:px-3'}>
-      <div className={`mb-1 text-[var(--muted)] ${full ? 'text-xs sm:text-sm' : 'text-[10px] sm:text-xs'}`}>
+      <div className={`mb-1 text-[var(--muted)] ${full ? 'text-xs sm:text-sm' : 'text-[11px] sm:text-xs'}`}>
         {full && (
           <div className="mb-2 flex items-center justify-between gap-3">
             <h2 className="truncate text-base font-semibold text-[var(--foreground)] sm:text-lg">
@@ -425,7 +425,7 @@ export default function WinSwing(props: WinSwingProps) {
           );
         })}
       </div>
-      <div className="flex justify-between gap-2 text-[10px] text-[var(--muted)]">
+      <div className="flex justify-between gap-2 text-[11px] text-[var(--muted)]">
         {view === 'score' ? (
           <>
             <span className="flex min-w-0 items-center gap-1">

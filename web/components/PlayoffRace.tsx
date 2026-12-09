@@ -201,7 +201,7 @@ function TeamRow({
           {team.wins}-{team.losses}
           {team.ties > 0 && `-${team.ties}`}
           {annotation && <span className="ml-2"><ResultDot result={annotation.liveResult} live /></span>}
-          {annotation?.tossUp && <span className="ml-1.5 text-[10px] font-semibold uppercase tracking-wide text-[var(--muted)]">toss-up</span>}
+          {annotation?.tossUp && <span className="ml-1.5 text-[11px] font-semibold uppercase tracking-wide text-[var(--muted)]">toss-up</span>}
         </td>
         {cols && odds !== undefined && (
           <td className={`${cols.col('odds')} whitespace-nowrap px-4 py-3 text-sm tabular-nums text-[var(--foreground)]`}>

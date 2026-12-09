@@ -180,7 +180,7 @@ export default function WeeklyMatchups({ matchups, lastScoredWeek, leagueData, l
                 <div key={`${g.a}-${g.b}`} className={`rounded-lg border px-3 py-2.5 ${g.a === me.rosterId ? 'border-[var(--accent)]' : 'border-[var(--border)]'}`}>
                   <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2">
                     <SideScore name={name(g.a)} avatarUrl={teamAvatarUrl(leagueData, g.a)} align="left" score={dash} sub={sub(g.a)} />
-                    <span className="text-[10px] font-semibold uppercase text-[var(--muted)]">vs</span>
+                    <span className="text-[11px] font-semibold uppercase text-[var(--muted)]">vs</span>
                     <SideScore name={name(g.b)} avatarUrl={teamAvatarUrl(leagueData, g.b)} align="right" score={dash} sub={sub(g.b)} />
                   </div>
                   <OddsBar a={g.aWins} />
@@ -203,7 +203,7 @@ export default function WeeklyMatchups({ matchups, lastScoredWeek, leagueData, l
                 key={a.id}
                 className={`w-44 shrink-0 rounded-lg border px-3 py-2 sm:w-auto sm:max-w-[16rem] ${a.rosterId === me.rosterId ? 'border-[var(--accent)]' : 'border-[var(--border)]'} bg-[var(--surface)]`}
               >
-                <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--muted)]">{a.label}</div>
+                <div className="text-[11px] font-semibold uppercase tracking-wider text-[var(--muted)]">{a.label}</div>
                 <div className="truncate text-sm font-medium text-[var(--foreground)]" title={a.who}>{a.who}</div>
                 <div className="text-xs tabular-nums text-[var(--muted)]">{a.detail}</div>
               </li>
@@ -229,7 +229,7 @@ export default function WeeklyMatchups({ matchups, lastScoredWeek, leagueData, l
               <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2">
                 <SideScore name={matchup.team1.name} avatarUrl={teamAvatarUrl(leagueData, matchup.team1.rosterId)} align="left" score={<>{matchup.team1.points.toFixed(2)}<EditMark score={matchup.team1.points} edit={matchup.team1.edit} /></>} faded={matchup.winner === 'team2'} />
                 {/* The result in the middle: who won is the trophy and the faded score, so just the margin here */}
-                <div className="text-center text-[10px] font-semibold uppercase leading-tight text-[var(--muted)]">
+                <div className="text-center text-[11px] font-semibold uppercase leading-tight text-[var(--muted)]">
                   {lineups.isLoading(game(matchup)) ? (
                     'loading'
                   ) : matchup.winner === 'tie' ? (

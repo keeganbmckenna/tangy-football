@@ -815,7 +815,7 @@ function Conversation({ chat, chatCount, pcOnline, onCreated, onWithdrawn, onCha
         <button type="button" onClick={onChats} className="relative -ml-2 flex h-10 w-10 shrink-0 items-center justify-center rounded-md text-[var(--foreground)] hover:bg-[var(--hover)] md:hidden" aria-label={`Your chats (${chatCount})`}>
           <ChatsIcon />
           {chatCount > 0 && (
-            <span className="absolute right-0.5 top-0.5 min-w-[1.125rem] rounded-full bg-[var(--neutral-bg)] px-1 text-center text-[10px] font-semibold leading-[1.125rem] text-[var(--neutral-text)]" aria-hidden>
+            <span className="absolute right-0.5 top-0.5 min-w-[1.125rem] rounded-full bg-[var(--neutral-bg)] px-1 text-center text-[11px] font-semibold leading-[1.125rem] text-[var(--neutral-text)]" aria-hidden>
               {chatCount}
             </span>
           )}
@@ -1093,17 +1093,4 @@ export default function AskTab({ chatId, onChat }: { chatId: string | null; onCh
   );
 }
 
-/** The Ask shortcut, bottom right on every other tab: opens a new chat */
-export function AskButton({ onOpen }: { onOpen: () => void }) {
-  return (
-    <button
-      type="button"
-      onClick={onOpen}
-      className="fixed bottom-[max(1rem,env(safe-area-inset-bottom))] right-4 z-40 flex items-center gap-1.5 rounded-full bg-[var(--primary)] px-4 py-2.5 text-sm font-semibold text-white shadow-lg ring-1 ring-black/10 hover:bg-[var(--primary-hover)]"
-      aria-label="Ask about the league"
-    >
-      <span aria-hidden>💬</span> Ask
-    </button>
-  );
-}
 

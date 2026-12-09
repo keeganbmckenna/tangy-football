@@ -43,7 +43,7 @@ interface Props {
 function Tile({ label, value, sub }: { label: string; value: string; sub?: string }) {
   return (
     <div className="min-w-0 rounded-lg border border-[var(--border)] bg-[var(--surface)] p-3">
-      <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--muted)]">{label}</div>
+      <div className="text-[11px] font-semibold uppercase tracking-wider text-[var(--muted)]">{label}</div>
       <div className="text-lg font-semibold text-[var(--foreground)]">{value}</div>
       {sub && <div className="truncate text-xs text-[var(--muted)]">{sub}</div>}
     </div>
@@ -295,14 +295,14 @@ export default function ManagerPage({ data, userId, postseason, luck, onBack, on
           ].map(([label, g]) =>
             g ? (
               <div key={label as string}>
-                <dt className="text-[10px] font-semibold uppercase tracking-wider text-[var(--muted)]">{label as string}</dt>
+                <dt className="text-[11px] font-semibold uppercase tracking-wider text-[var(--muted)]">{label as string}</dt>
                 <dd>{game(g as ProfileGame)}</dd>
               </div>
             ) : null
           )}
           {trades?.best && (
             <div>
-              <dt className="text-[10px] font-semibold uppercase tracking-wider text-[var(--muted)]">Best trade (net points over waiver, in hindsight)</dt>
+              <dt className="text-[11px] font-semibold uppercase tracking-wider text-[var(--muted)]">Best trade (net points over waiver, in hindsight)</dt>
               <dd>
                 <span className="font-semibold text-[var(--foreground)]">{signed(trades.best.net)}</span>
                 <span className="text-[var(--muted)]"> · {trades.best.season} wk {trades.best.week} with {trades.best.with.map(nameOf).join(', ')}: got {trades.best.got.join(', ') || 'nothing'} for {trades.best.gave.join(', ') || 'nothing'}</span>
@@ -311,7 +311,7 @@ export default function ManagerPage({ data, userId, postseason, luck, onBack, on
           )}
           {trades?.worst && (
             <div>
-              <dt className="text-[10px] font-semibold uppercase tracking-wider text-[var(--muted)]">Worst trade</dt>
+              <dt className="text-[11px] font-semibold uppercase tracking-wider text-[var(--muted)]">Worst trade</dt>
               <dd>
                 <span className="font-semibold text-[var(--foreground)]">{signed(trades.worst.net)}</span>
                 <span className="text-[var(--muted)]"> · {trades.worst.season} wk {trades.worst.week} with {trades.worst.with.map(nameOf).join(', ')}: got {trades.worst.got.join(', ') || 'nothing'} for {trades.worst.gave.join(', ') || 'nothing'}</span>

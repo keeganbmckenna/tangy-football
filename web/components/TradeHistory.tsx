@@ -41,11 +41,15 @@ function Change({ before, after, bad = false }: { before: number; after: number;
 }
 
 function FromTo({ before, after }: { before: number; after: number }) {
+  // Both rounding to the same figure while the change shows (14% → 14% −0.9 reads as a mistake):
+  // one decimal on both
+  const same = formatOdds(before) === formatOdds(after) && Math.abs(after - before) >= 0.0005;
+  const show = (p: number) => (same ? `${(p * 100).toFixed(1)}%` : formatOdds(p));
   return (
     <span className="whitespace-nowrap">
-      <span className="text-[var(--muted)]">{formatOdds(before)}</span>
+      <span className="text-[var(--muted)]">{show(before)}</span>
       <span className="mx-1 text-[var(--muted)]">→</span>
-      <span className="font-semibold text-[var(--foreground)]">{formatOdds(after)}</span>
+      <span className="font-semibold text-[var(--foreground)]">{show(after)}</span>
     </span>
   );
 }
@@ -65,7 +69,7 @@ function Delta({ before, after, bad = false, className = 'text-right' }: { befor
 /** Odds without the % sign, for tables headed "%" */
 const pct = (p: number) => formatOdds(p).replace('%', '');
 
-const HEAD = 'text-[10px] font-semibold uppercase tracking-wider text-[var(--muted)]';
+const HEAD = 'text-[11px] font-semibold uppercase tracking-wider text-[var(--muted)]';
 
 function Avatar({ url, name }: { url: string | null; name: string }) {
   const [failed, setFailed] = useState(false);
@@ -230,7 +234,7 @@ export default function TradeHistory({ history }: TradeHistoryProps) {
           </div>
         </div>
         <div className="text-sm">
-          <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--muted)] md:hidden">At the time</div>
+          <div className="text-[11px] font-semibold uppercase tracking-wider text-[var(--muted)] md:hidden">At the time</div>
           {side.atTime ? (
             <div className="space-y-0.5">
               <div>
@@ -265,7 +269,7 @@ export default function TradeHistory({ history }: TradeHistoryProps) {
           )}
         </div>
         <div className="text-sm">
-          <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--muted)] md:hidden">Hindsight</div>
+          <div className="text-[11px] font-semibold uppercase tracking-wider text-[var(--muted)] md:hidden">Hindsight</div>
           <span className="font-semibold text-[var(--foreground)]">{side.hindsight.points.toFixed(1)} pts</span>
           <span className="text-xs text-[var(--muted)]">
             {' '}in {side.hindsight.starts} start{side.hindsight.starts === 1 ? '' : 's'}
@@ -379,7 +383,7 @@ export default function TradeHistory({ history }: TradeHistoryProps) {
 
   const sideList = (title: string, items: TradeSideRef[], value: (s: TradeSideRef) => string) => (
     <div className="rounded-lg border border-[var(--border)] p-4">
-      <h4 className="mb-2 text-sm font-semibold text-[var(--foreground)]">{title}</h4>
+      <h3 className="mb-2 font-sans text-sm font-semibold text-[var(--foreground)]">{title}</h3>
       {items.length === 0 ? (
         <p className="text-xs text-[var(--muted)]">None yet.</p>
       ) : (
@@ -428,7 +432,7 @@ export default function TradeHistory({ history }: TradeHistoryProps) {
         ) : (
           <>
             <div>
-              <h4 className="mb-2 text-sm font-semibold text-[var(--foreground)]">Traders ({seasonLabel})</h4>
+              <h3 className="mb-2 font-sans text-sm font-semibold text-[var(--foreground)]">Traders ({seasonLabel})</h3>
               <SortStatus sort={sort} className="px-0" />
               <div className="overflow-x-auto">
                 <table className="min-w-full text-sm">
@@ -513,7 +517,7 @@ export default function TradeHistory({ history }: TradeHistoryProps) {
               {sideList('Biggest playoff odds losses at the time', stats.worstAtTheTime.filter((s) => stats.playoffDelta(s) < 0), (s) => `${pp(stats.playoffDelta(s))} pp`)}
               {sideList('Best trades in hindsight', stats.bestHauls, (s) => `${signed(netHindsight(s.trade, s.side), 1)} pts net${hasOverWaiver(s.trade) ? ' over waiver' : ''}`)}
               <div className="rounded-lg border border-[var(--border)] p-4">
-                <h4 className="mb-2 text-sm font-semibold text-[var(--foreground)]">Biggest swings for teams not in the trade</h4>
+                <h3 className="mb-2 font-sans text-sm font-semibold text-[var(--foreground)]">Biggest swings for teams not in the trade</h3>
                 {stats.biggestBystanders.filter((b) => Math.abs(b.delta) >= 0.005).length === 0 ? (
                   <p className="text-xs text-[var(--muted)]">None yet.</p>
                 ) : (
@@ -539,7 +543,7 @@ export default function TradeHistory({ history }: TradeHistoryProps) {
               const most = Math.max(...partners.values());
               return (
                 <div>
-                  <h4 className="mb-2 text-sm font-semibold text-[var(--foreground)]">Trade partners ({seasonLabel})</h4>
+                  <h3 className="mb-2 font-sans text-sm font-semibold text-[var(--foreground)]">Trade partners ({seasonLabel})</h3>
                   <div className="overflow-x-auto">
                     <table className="text-xs">
                       <thead>
@@ -591,7 +595,7 @@ export default function TradeHistory({ history }: TradeHistoryProps) {
             })()}
 
             <div ref={listRef} className="scroll-mt-48">
-              <h4 className="mb-2 text-sm font-semibold text-[var(--foreground)]">
+              <h3 className="mb-2 font-sans text-sm font-semibold text-[var(--foreground)]">
                 {pair
                   ? `${nameOf(pair[0])} and ${nameOf(pair[1])}: ${listed.length} trade${listed.length === 1 ? '' : 's'}`
                   : showAll || trades.length <= COLLAPSED_TRADES
@@ -602,8 +606,8 @@ export default function TradeHistory({ history }: TradeHistoryProps) {
                     Show all
                   </button>
                 )}
-              </h4>
-              <div className="mb-2 hidden grid-cols-[minmax(0,1.3fr)_minmax(0,1.6fr)_minmax(0,1fr)_minmax(0,0.8fr)] gap-3 text-[10px] font-semibold uppercase tracking-wider text-[var(--muted)] md:grid">
+              </h3>
+              <div className="mb-2 hidden grid-cols-[minmax(0,1.3fr)_minmax(0,1.6fr)_minmax(0,1fr)_minmax(0,0.8fr)] gap-3 text-[11px] font-semibold uppercase tracking-wider text-[var(--muted)] md:grid">
                 <span>Manager</span>
                 <span>At the time</span>
                 <span>Hindsight</span>

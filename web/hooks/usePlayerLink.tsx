@@ -21,7 +21,7 @@ export function PlayerLink({ id, children, className = '' }: { id: string | null
         e.stopPropagation();
         open(id);
       }}
-      className={`max-w-full hover:underline ${className}`}
+      className={`-my-1 max-w-full py-1 hover:underline ${className}`}
     >
       {children}
     </button>

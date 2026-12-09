@@ -131,7 +131,7 @@ export default function WeeklyRankingsHeatmap({ rankingsData, teams, maxWeek }: 
                         title={`Week ${index + 1}: ranked ${ranking}, play-all ${formatRecord(pa.wins, pa.losses, pa.ties)}, ${result === 'W' ? 'won' : result === 'L' ? 'lost' : 'tied'}`}
                       >
                         <div className="text-sm font-semibold">{ranking}</div>
-                        <div className="flex items-center justify-center gap-1 text-[10px] opacity-85">
+                        <div className="flex items-center justify-center gap-1 text-[11px] opacity-85">
                           {result && <span aria-hidden className="inline-block h-1.5 w-1.5 rounded-full ring-1 ring-black/20" style={{ backgroundColor: RESULT_DOT_COLORS[result] }} />}
                           {formatRecord(pa.wins, pa.losses, pa.ties)}
                         </div>
