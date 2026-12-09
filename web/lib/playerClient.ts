@@ -20,12 +20,14 @@ async function getJson<T>(url: string): Promise<T> {
 
 /** His page: the one already on its way or loaded (in the last few minutes), else a new request */
 export function loadPlayer(id: string): Promise<PlayerPageData> {
-  const hit = cache.get(id);
+  // By address, which names the league where the site has several
+  const url = playerUrl(id);
+  const hit = cache.get(url);
   if (hit && Date.now() - hit.at < KEEP_MS) return hit.promise;
-  const promise = getJson<PlayerPageData>(playerUrl(id));
-  cache.set(id, { at: Date.now(), promise });
+  const promise = getJson<PlayerPageData>(url);
+  cache.set(url, { at: Date.now(), promise });
   // A failure isn't kept: the next try asks again
-  promise.catch(() => cache.get(id)?.promise === promise && cache.delete(id));
+  promise.catch(() => cache.get(url)?.promise === promise && cache.delete(url));
   return promise;
 }
 
