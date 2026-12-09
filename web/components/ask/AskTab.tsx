@@ -139,7 +139,7 @@ function ChatMenu({ onRename, onDelete, onCopyDebug, label, className = '' }: { 
               Copy for debugging
             </button>
           )}
-          <button type="button" role="menuitem" className={`${item} text-red-500`} onClick={(e) => { e.stopPropagation(); setOpen(false); onDelete(); }}>
+          <button type="button" role="menuitem" className={`${item} text-[var(--danger-text)]`} onClick={(e) => { e.stopPropagation(); setOpen(false); onDelete(); }}>
             Delete
           </button>
         </div>
@@ -436,7 +436,7 @@ function ModeSwitch({ mode, onMode, pass, onPass }: { mode: ChatMode; onMode: (m
           <button type="button" onClick={() => setAsking(false)} className="min-h-10 rounded-lg px-2 text-sm text-[var(--muted)] hover:text-[var(--foreground)]">
             Cancel
           </button>
-          {error && <p className="w-full text-xs text-red-500">{error}</p>}
+          {error && <p className="w-full text-xs text-[var(--danger-text)]">{error}</p>}
         </form>
       )}
     </div>
@@ -452,7 +452,7 @@ function Answer({ m, pending, question, status, local, onRetry }: { m: StoredMes
       {pending && !m.content && <Working queries={queries} status={status ?? null} />}
       {/* Still writing: a dot pulsing where the next words come */}
       {pending && m.content && <span className="ask-writing mt-1 inline-block h-2 w-2 rounded-full bg-[var(--foreground)]" aria-hidden />}
-      {m.error && <p className="text-red-500">{m.error}</p>}
+      {m.error && <p className="text-[var(--danger-text)]">{m.error}</p>}
       {m.error && onRetry && (
         <button type="button" onClick={onRetry} className="mt-2 flex min-h-10 items-center gap-1.5 rounded-md border border-[var(--border)] px-3 text-sm text-[var(--foreground)] hover:bg-[var(--hover)] md:min-h-8">
           <span aria-hidden>↻</span> Try again

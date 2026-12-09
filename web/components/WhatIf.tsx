@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import SectionCard from '@/components/ui/SectionCard';
 import { mineRow, useMyTeam } from '@/hooks/useMyTeam';
 import { formatRecord } from '@/lib/analyze/playEveryone';
-import { formatOdds, liveGameFor, simulatePlayoffOdds, type LiveGameOdds, type PlayoffOddsResponse } from '@/lib/analyze/playoffOdds';
+import { formatOdds, liveGameFor, simulatePlayoffOdds, type LiveGameOdds, type PlayoffOddsResponse, type TeamOdds } from '@/lib/analyze/playoffOdds';
 import { matchupModels, scoreSpread } from '@/lib/analyze/live';
 import { useLiveFeed } from '@/hooks/useLiveFeed';
 import { useOddsWorker } from '@/hooks/useOddsSimulator';
@@ -62,6 +62,32 @@ function useWhatIfOdds(data: PlayoffOddsResponse, picks: Record<number, number>)
   return odds;
 }
 
+type Odds = Record<number, Pick<TeamOdds, 'playoffs' | 'bye' | 'division'>>;
+
+/**
+ * The official odds moved by the picks' effect on this card's simulation (picked − base, on the
+ * same draws). A result the picks settle (0 or 100% in the simulation) stays settled, and nothing
+ * else is pushed to 0 or 100% by the shift.
+ */
+export function anchorOdds(official: Odds, base: Odds, picked: Odds): Odds {
+  const out: Odds = {};
+  for (const [id, p] of Object.entries(picked)) {
+    const o = official[Number(id)];
+    const b = base[Number(id)];
+    if (!o || !b) {
+      out[Number(id)] = p;
+      continue;
+    }
+    const move = (k: 'playoffs' | 'bye' | 'division') => {
+      if (p[k] === 0 || p[k] === 1) return p[k];
+      const x = o[k] + (p[k] - b[k]);
+      return x <= 0 || x >= 1 ? p[k] : x;
+    };
+    out[Number(id)] = { playoffs: move('playoffs'), bye: move('bye'), division: move('division') };
+  }
+  return out;
+}
+
 interface WhatIfProps {
   data: PlayoffOddsResponse;
   teamStats: TeamStats[];
@@ -113,7 +139,12 @@ export default function WhatIf({ data: loaded, teamStats }: WhatIfProps) {
   }, [data, model]);
   // A pick made before its game finished no longer counts
   const activePicks = useMemo(() => Object.fromEntries(Object.entries(picks).filter(([i]) => finals[Number(i)] === undefined)), [picks, finals]);
-  const { base, picked } = useWhatIfOdds(data, activePicks);
+  const { base, picked: simulated } = useWhatIfOdds(data, activePicks);
+  // Shown: the playoff odds card's own figures (its bigger server run), moved by what the picks
+  // change on this card's runs. With no picks the two cards agree exactly; a pick moves a team only
+  // by its effect, not by the gap between two simulations
+  const official = (data.live?.odds ?? data.odds)?.teams;
+  const picked = official ? anchorOdds(official, base, simulated) : simulated;
   if (!model || !weeks.length) return null;
 
   const shownWeek = week ?? weeks[0];
@@ -176,8 +207,8 @@ export default function WhatIf({ data: loaded, teamStats }: WhatIfProps) {
         <span>
           Games you don&apos;t pick are simulated as in the playoff odds ({SIMS.toLocaleString()} runs here)
           {liveWeek !== null && <>, week {liveWeek}&apos;s at the Live tab&apos;s odds now that it has kicked off (a finished game shows its result, counted in the odds and the records below)</>}. A picked team still scores
-          what the model expects, so points tiebreakers stay realistic. Changes are in percentage points against the same
-          simulation without your picks.
+          what the model expects, so points tiebreakers stay realistic. With nothing picked the odds are the Playoff Odds card&apos;s; a
+          pick moves them by what it changes in this card&apos;s runs (with and without your picks on the same draws), in percentage points.
         </span>
       }
     >
@@ -276,7 +307,7 @@ export default function WhatIf({ data: loaded, teamStats }: WhatIfProps) {
             </thead>
             <tbody className="divide-y divide-[var(--border)]">
               {rows.map((t) => {
-                const now = base[t.rosterId];
+                const now = official?.[t.rosterId] ?? base[t.rosterId];
                 const then = picked[t.rosterId];
                 if (!now || !then) return null;
                 return (

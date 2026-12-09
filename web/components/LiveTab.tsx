@@ -23,7 +23,7 @@ import ColumnChips from '@/components/ui/ColumnChips';
 import { sortKeys, sortRows } from '@/lib/tableSort';
 import { mineRow, useMyTeam } from '@/hooks/useMyTeam';
 import { myLiveMatchupFirst } from '@/lib/analyze/myMatchup';
-import { getHeatmapColorByRatio, RESULT_DOT_COLORS } from '@/lib/constants';
+import { getHeatmapColorByRatio, RESULT_DOT_COLORS, RESULT_TEXT_COLORS } from '@/lib/constants';
 import { formatRecord } from '@/lib/analyze/playEveryone';
 import {
   liveMatchupStatus,
@@ -452,7 +452,7 @@ export default function LiveTab({ leagueData, regularSeasonEnd, lastWeek, playof
           sub: (
             <>
               {`proj ${s.projected.toFixed(1)} · `}
-              <span className="font-semibold" style={{ color: odds >= 0.5 ? RESULT_DOT_COLORS.W : 'var(--muted)' }}>{oddsText(odds)}</span>
+              <span className="font-semibold" style={{ color: odds >= 0.5 ? RESULT_TEXT_COLORS.W : 'var(--muted)' }}>{oddsText(odds)}</span>
             </>
           ),
           starters: liveLineup(sm, projections, games, false, defense).map(toPlayer),
@@ -657,7 +657,7 @@ export default function LiveTab({ leagueData, regularSeasonEnd, lastWeek, playof
                           vs {view.names.get(s.opponentRosterId) ?? `Team ${s.opponentRosterId}`}{' '}
                           {s.opponentScore?.toFixed(2)}
                           {margin !== null && (
-                            <span className="ml-1 font-medium" style={{ color: RESULT_DOT_COLORS[s.result ?? 'T'] }}>
+                            <span className="ml-1 font-medium" style={{ color: RESULT_TEXT_COLORS[s.result ?? 'T'] }}>
                               ({margin > 0 ? '+' : ''}{margin.toFixed(2)})
                             </span>
                           )}

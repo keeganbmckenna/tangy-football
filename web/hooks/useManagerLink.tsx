@@ -1,5 +1,6 @@
 'use client';
 
+import { managerLabel } from '@/lib/managerName';
 import { createContext, useContext } from 'react';
 
 /**
@@ -10,7 +11,9 @@ export const ManagerLinkContext = createContext<((username: string) => boolean) 
 
 export function ManagerLink({ username, className = '' }: { username: string; className?: string }) {
   const open = useContext(ManagerLinkContext);
-  if (!open || !username) return <span className={className}>@{username}</span>;
+  // Their name as the site names them (lib/managerName.ts); "@username" when there's no other
+  const label = managerLabel(username);
+  if (!open || !username) return <span className={className}>{label}</span>;
   return (
     <button
       type="button"
@@ -21,7 +24,7 @@ export function ManagerLink({ username, className = '' }: { username: string; cl
       className={`text-left hover:underline ${className}`}
       title={`${username}: see their page`}
     >
-      @{username}
+      {label}
     </button>
   );
 }

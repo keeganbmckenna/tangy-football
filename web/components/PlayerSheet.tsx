@@ -1,5 +1,6 @@
 'use client';
 
+import { managerLabel } from '@/lib/managerName';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import Image from 'next/image';
@@ -309,7 +310,7 @@ export default function PlayerSheet({ playerId, onClose }: { playerId: string; o
                     <>
                       <TeamAvatar url={data.rosteredBy.avatarUrl} name={data.rosteredBy.name} size="h-5 w-5" />
                       <span className="truncate">
-                        On <span className="font-medium text-[var(--foreground)]">{data.rosteredBy.name}</span> (@{data.rosteredBy.username})
+                        On <span className="font-medium text-[var(--foreground)]">{data.rosteredBy.name}</span> ({managerLabel(data.rosteredBy.username)})
                       </span>
                     </>
                   ) : (

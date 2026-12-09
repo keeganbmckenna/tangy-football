@@ -1,10 +1,11 @@
 'use client';
 
+import { managerLabel } from '@/lib/managerName';
 import { EditMark } from '@/components/ui/MatchupSides';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import Image from 'next/image';
-import { RESULT_DOT_COLORS } from '@/lib/constants';
+import { RESULT_DOT_COLORS, RESULT_TEXT_COLORS } from '@/lib/constants';
 import type { Drive } from '@/lib/analyze/live';
 import LiveScore from '@/components/ui/LiveScore';
 import HowItWorks from '@/components/ui/HowItWorks';
@@ -58,7 +59,7 @@ const SLOT_LABEL: Record<string, string> = { SUPER_FLEX: 'SF', REC_FLEX: 'RWT', 
 
 /** Injury statuses worth flagging: red for ruled out, amber for doubtful or questionable */
 const injuryTone = (s?: string | null) =>
-  !s ? null : ['Out', 'IR', 'PUP', 'Sus', 'NA', 'DNR', 'COV'].includes(s) ? RESULT_DOT_COLORS.L : s === 'Doubtful' || s === 'Questionable' ? 'var(--warning-text)' : null;
+  !s ? null : ['Out', 'IR', 'PUP', 'Sus', 'NA', 'DNR', 'COV'].includes(s) ? RESULT_TEXT_COLORS.L : s === 'Doubtful' || s === 'Questionable' ? 'var(--warning-text)' : null;
 
 /** A player's Sleeper headshot (a defense's team logo), or his initials if there isn't one */
 function PlayerPhoto({ p }: { p: MatchupPlayer }) {
@@ -163,7 +164,7 @@ function PlayerCell({ p, align, projLabel }: { p: MatchupPlayer | null; align: '
   // own line (phones drop kickoff's "ET" and can wrap before the score)
   const et = p.status?.endsWith(' ET');
   const clock = p.status && (
-    <span className="whitespace-nowrap" style={p.state === 'in' ? { color: RESULT_DOT_COLORS.W } : undefined}>
+    <span className="whitespace-nowrap" style={p.state === 'in' ? { color: RESULT_TEXT_COLORS.W } : undefined}>
       {et ? p.status.slice(0, -3) : p.status}
       {et && <span className="hidden sm:inline"> ET</span>}
     </span>
@@ -276,7 +277,7 @@ export default function MatchupDetail({ title, a, b, slots, projLabel = 'proj', 
           <TeamAvatar url={s.avatarUrl} name={s.name} size="h-7 w-7" />
           <div className="min-w-0 truncate text-sm font-semibold text-[var(--foreground)]" title={s.name}>{s.name}</div>
         </div>
-        {s.username && <div className="truncate text-xs text-[var(--muted)]">@{s.username}</div>}
+        {s.username && <div className="truncate text-xs text-[var(--muted)]">{managerLabel(s.username)}</div>}
         <div className={`flex items-baseline gap-1.5 text-xl font-bold tabular-nums sm:text-2xl ${right ? 'flex-row-reverse' : ''} ${final && !won ? 'text-[var(--muted)]' : 'text-[var(--foreground)]'}`}>
           {s.started === false ? <span className="text-[var(--muted)]" title="No starter has played yet">–</span> : <LiveScore value={s.score} align={right ? 'right' : 'left'} />}
           <EditMark score={s.score} edit={s.edit} />

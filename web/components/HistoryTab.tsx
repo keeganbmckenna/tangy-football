@@ -1,5 +1,6 @@
 'use client';
 
+import { managerName } from '@/lib/managerName';
 import { useEffect, useMemo, useState } from 'react';
 import SectionCard from '@/components/ui/SectionCard';
 import Capped from '@/components/ui/Capped';
@@ -200,13 +201,13 @@ export default function HistoryTab({ manager = null, onManager, decisionsFocus =
   }
 
   const managers = new Map(data.managers.map((m) => [m.userId, m]));
-  const nameOf = (id: string | null) => (id ? managers.get(id)?.name ?? 'Unknown' : '—');
+  const nameOf = (id: string | null) => (id ? managerName(managers.get(id)?.name ?? 'Unknown') : '—');
   const teamIn = (season: string, id: string | null) => data.seasons.find((s) => s.season === season)?.teams.find((t) => t.userId === id);
   const { scoped, current, listed, fixedOrder, standings: allStandings, h2h, rivals, records, luck } = derived;
   const standings = allStandings.filter((r) => listed(r.userId));
   const formerNames = data.managers
     .filter((m) => !current.has(m.userId) && allStandings.some((r) => r.userId === m.userId))
-    .map((m) => m.firstName ?? m.name);
+    .map((m) => managerName(m.name));
   const resetFilters = () => {
     setEra(DEFAULT_ERA);
     setPostseason(false);
@@ -462,9 +463,6 @@ export default function HistoryTab({ manager = null, onManager, decisionsFocus =
                       >
                         {nameOf(r.userId)}
                       </button>
-                      {managers.get(r.userId)?.firstName && managers.get(r.userId)!.firstName !== nameOf(r.userId) && (
-                        <span className="hidden text-xs text-[var(--muted)] sm:inline">{managers.get(r.userId)!.firstName}</span>
-                      )}
                       {!current.has(r.userId) && <span className="hidden text-xs text-[var(--muted)] sm:inline">· former</span>}
                     </div>
                   </td>

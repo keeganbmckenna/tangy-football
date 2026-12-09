@@ -1,5 +1,6 @@
 'use client';
 
+import { managerName } from '@/lib/managerName';
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import SectionCard from '@/components/ui/SectionCard';
 import HowItWorks from '@/components/ui/HowItWorks';
@@ -191,7 +192,7 @@ export default function TradeHistory({ history }: TradeHistoryProps) {
   );
   const bySeason = new Map(seasons.map((s) => [s.season, s]));
   const players = Object.assign({}, ...seasons.map((s) => s.players)) as TradeHistoryResponse['players'];
-  const nameOf = (id: string | null) => (id ? managers.get(id)?.name ?? 'Unknown' : '—');
+  const nameOf = (id: string | null) => (id ? managerName(managers.get(id)?.name ?? 'Unknown') : '—');
   const got = (side: TradeHistorySide): ReactNode[] => [
     ...side.receives.map((p) => {
       const info = players[p];
@@ -222,7 +223,7 @@ export default function TradeHistory({ history }: TradeHistoryProps) {
           <Avatar url={team?.avatarUrl ?? m?.avatarUrl ?? null} name={m?.name ?? '?'} />
           <div className="min-w-0">
             <div className="truncate text-sm font-semibold text-[var(--foreground)]">
-              {m?.name ?? `Team ${side.rosterId}`}
+              {m ? managerName(m.name) : `Team ${side.rosterId}`}
               {team && <span className="ml-1.5 font-normal text-[var(--muted)]">{team.teamName.trim()}</span>}
             </div>
             <div className="text-xs text-[var(--muted)]">Got {gotList(side)}</div>

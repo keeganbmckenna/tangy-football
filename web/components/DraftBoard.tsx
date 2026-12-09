@@ -1,5 +1,6 @@
 'use client';
 
+import { managerName } from '@/lib/managerName';
 import { useEffect, useMemo, useState } from 'react';
 import { PlayerLink } from '@/hooks/usePlayerLink';
 import SectionCard from '@/components/ui/SectionCard';
@@ -40,7 +41,7 @@ function teamNameForRoster(leagueData: LeagueData | null, rosterId: number | nul
   if (!leagueData || rosterId === null || rosterId === undefined) return '—';
   const userId = leagueData.rosterToUserMap[rosterId];
   const user = userId ? leagueData.userMap[userId] : undefined;
-  return user?.display_name || user?.username || `Team ${rosterId}`;
+  return user ? managerName(user.display_name || user.username || '') || `Team ${rosterId}` : `Team ${rosterId}`;
 }
 
 function PickCell({ pick }: { pick: DraftPickData }) {
@@ -86,7 +87,7 @@ function SnakeBoard({ data, leagueData }: { data: DraftData; leagueData: LeagueD
               return (
                 <th
                   key={slot}
-                  className="px-2 py-2 text-center text-xs font-medium text-[var(--muted)] uppercase whitespace-nowrap max-w-[140px] overflow-hidden text-ellipsis"
+                  className="px-2 py-2 text-center text-xs font-medium text-[var(--muted)] whitespace-nowrap max-w-[140px] overflow-hidden text-ellipsis"
                   title={label}
                 >
                   {label}
@@ -155,7 +156,7 @@ function AuctionBoard({ data, leagueData, core }: { data: DraftData; leagueData:
             className="flex w-full items-baseline gap-2 px-3 py-3 text-left hover:bg-[var(--hover)] sm:px-6"
           >
             <span aria-hidden className={`inline-block text-[var(--muted)] transition-transform ${isOpen ? 'rotate-90' : ''}`}>›</span>
-            <span className="text-sm font-bold uppercase tracking-wider text-[var(--foreground)]">{teamNameForRoster(leagueData, team.rosterId)}</span>
+            <span className="text-sm font-bold text-[var(--foreground)]">{teamNameForRoster(leagueData, team.rosterId)}</span>
             <span className="text-xs text-[var(--muted)]">
               {team.picks.length} picks · ${team.spent} spent · {(team.core ?? 0).toFixed(1)}/wk core
             </span>

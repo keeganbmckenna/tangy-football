@@ -6,7 +6,7 @@ import { mineRow, useMyTeam } from '@/hooks/useMyTeam';
 import { TeamStats, DivisionStanding, WildCardStanding } from '@/lib/types';
 import SectionCard from './ui/SectionCard';
 import ResultDot from './ui/ResultDot';
-import { RESULT_DOT_COLORS } from '@/lib/constants';
+import { RESULT_TEXT_COLORS } from '@/lib/constants';
 import Term from './ui/Term';
 import { ManagerLink } from '@/hooks/useManagerLink';
 import { useColumnPicker, type ColumnPicker, type PickableColumn } from '@/hooks/useColumnPicker';
@@ -188,7 +188,7 @@ function TeamRow({
               {annotation?.playoffChange && (
                 <div
                   className="whitespace-nowrap text-xs font-medium"
-                  style={{ color: RESULT_DOT_COLORS[annotation.playoffChange === 'in' ? 'W' : 'L'] }}
+                  style={{ color: RESULT_TEXT_COLORS[annotation.playoffChange === 'in' ? 'W' : 'L'] }}
                 >
                   {annotation.playoffChange === 'in' ? 'moving in' : 'dropping out'}
                 </div>
@@ -218,7 +218,7 @@ function TeamRow({
         {cols && (
           <td className={`${cols.col('streak')} whitespace-nowrap px-4 py-3 text-sm font-medium`}>
             {team.streak ? (
-              <span style={{ color: RESULT_DOT_COLORS[team.streak.result] }}>
+              <span style={{ color: RESULT_TEXT_COLORS[team.streak.result] }}>
                 {team.streak.result}
                 {team.streak.count}
               </span>
@@ -264,7 +264,7 @@ function TeamRow({
           <td colSpan={99} className="px-0 py-0">
             <div className="border-t-2 border-dashed border-red-500 relative">
               {/* At the left on phones, where the middle of a wide table can be off-screen */}
-              <span className="absolute -top-2.5 left-3 bg-[var(--surface-elevated)] px-2 text-xs font-semibold text-red-500 sm:left-1/2 sm:-translate-x-1/2">
+              <span className="absolute -top-2.5 left-3 bg-[var(--surface-elevated)] px-2 text-xs font-semibold text-[var(--danger-text)] sm:left-1/2 sm:-translate-x-1/2">
                 PLAYOFF CUTOFF
               </span>
             </div>

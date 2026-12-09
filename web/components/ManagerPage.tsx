@@ -1,5 +1,6 @@
 'use client';
 
+import { managerName } from '@/lib/managerName';
 import { useMemo, useState } from 'react';
 import SectionCard from '@/components/ui/SectionCard';
 import TeamAvatar from '@/components/ui/TeamAvatar';
@@ -7,7 +8,7 @@ import ShareButton from '@/components/ui/ShareButton';
 import { usePageTitle } from '@/hooks/usePageTitle';
 import { loadSeason } from '@/components/TradeHistory';
 import { useSharedFetch } from '@/hooks/useSharedFetch';
-import { getHeatmapColorByRatio, RESULT_DOT_COLORS } from '@/lib/constants';
+import { getHeatmapColorByRatio, RESULT_TEXT_COLORS } from '@/lib/constants';
 import { signed } from '@/lib/format';
 import type { HistoryData, HistoryGame } from '@/lib/analyze/history';
 import { managerProfile, type ProfileGame, type ProfileSeason } from '@/lib/analyze/managerProfile';
@@ -67,8 +68,8 @@ function finish(s: ProfileSeason): { text: string; tone: 'win' | 'loss' | null }
  */
 export default function ManagerPage({ data, userId, postseason, luck, onBack, onManager, decisionsFocus = 0 }: Props) {
   const managers = useMemo(() => new Map(data.managers.map((m) => [m.userId, m])), [data]);
-  const nameOf = (id: string) => managers.get(id)?.name ?? 'Unknown';
-  usePageTitle([managers.get(userId)?.name]);
+  const nameOf = (id: string) => managerName(managers.get(id)?.name ?? 'Unknown');
+  usePageTitle([nameOf(userId)]);
   const profile = useMemo(() => managerProfile(data, userId, { postseason }), [data, userId, postseason]);
   // The opponent whose meetings are open
   const [open, setOpen] = useState<string | null>(null);
@@ -210,7 +211,7 @@ export default function ManagerPage({ data, userId, postseason, luck, onBack, on
                     <td className="px-4 py-2 font-semibold text-[var(--foreground)]">{s.season}</td>
                     <td className="max-w-[11rem] px-4 py-2 sm:max-w-none">
                       <div className="truncate text-[var(--foreground)]" title={s.teamName}>{s.championOnly ? 'Team not recorded' : s.teamName}</div>
-                      {f.text && <div className="truncate text-xs" style={{ color: f.tone === 'win' ? RESULT_DOT_COLORS.W : f.tone === 'loss' ? RESULT_DOT_COLORS.L : 'var(--muted)' }}>{f.text}</div>}
+                      {f.text && <div className="truncate text-xs" style={{ color: f.tone === 'win' ? RESULT_TEXT_COLORS.W : f.tone === 'loss' ? RESULT_TEXT_COLORS.L : 'var(--muted)' }}>{f.text}</div>}
                     </td>
                     <td className="whitespace-nowrap px-4 py-2 text-center tabular-nums text-[var(--foreground)]">
                       {s.championOnly ? '—' : record(s.wins, s.losses, s.ties)}

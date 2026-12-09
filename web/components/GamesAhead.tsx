@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import SectionCard from '@/components/ui/SectionCard';
 import { useMyTeam } from '@/hooks/useMyTeam';
-import { getHeatmapColorByRatio, RESULT_DOT_COLORS } from '@/lib/constants';
+import { getHeatmapColorByRatio, RESULT_DOT_COLORS, RESULT_TEXT_COLORS } from '@/lib/constants';
 import { formatRecord } from '@/lib/analyze/playEveryone';
 import { formatOdds, type PlayoffOddsResponse } from '@/lib/analyze/playoffOdds';
 import type { TeamStats } from '@/lib/types';
@@ -163,7 +163,8 @@ export default function GamesAhead({ gameOdds, liveWeek = null, teams, teamStats
           <>
             <ul className="divide-y divide-[var(--border)]">
               {games.map((g) => {
-                const color = g.win >= 0.5 ? RESULT_DOT_COLORS.W : RESULT_DOT_COLORS.L;
+                const color = g.win >= 0.5 ? RESULT_TEXT_COLORS.W : RESULT_TEXT_COLORS.L;
+                const bar = g.win >= 0.5 ? RESULT_DOT_COLORS.W : RESULT_DOT_COLORS.L;
                 return (
                   <li key={g.week} className="flex items-center gap-3 py-2">
                     <span className="w-8 shrink-0 text-xs font-medium text-[var(--muted)]">W{g.week}</span>
@@ -181,7 +182,7 @@ export default function GamesAhead({ gameOdds, liveWeek = null, teams, teamStats
                         {formatOdds(g.win)}
                       </div>
                       <div className="mt-1 h-1.5 rounded-full bg-[var(--border)]">
-                        <div className="h-full rounded-full" style={{ width: `${g.win * 100}%`, backgroundColor: color }} />
+                        <div className="h-full rounded-full" style={{ width: `${g.win * 100}%`, backgroundColor: bar }} />
                       </div>
                     </div>
                   </li>

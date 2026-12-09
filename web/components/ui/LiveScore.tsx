@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { RESULT_DOT_COLORS } from '@/lib/constants';
+import { RESULT_TEXT_COLORS } from '@/lib/constants';
 
 /**
  * A score that flashes when it changes: green with a "+6.40" floating up when it rises,
@@ -33,7 +33,7 @@ export default function LiveScore({
   }, [value]);
 
   const up = !!change && change.delta > 0;
-  const color = up ? RESULT_DOT_COLORS.W : RESULT_DOT_COLORS.L;
+  const color = up ? RESULT_TEXT_COLORS.W : RESULT_TEXT_COLORS.L;
   return (
     <span className="relative inline-block">
       {/* Keyed so each change replays the animation */}

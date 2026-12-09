@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { RESULT_DOT_COLORS } from '@/lib/constants';
+import { RESULT_TEXT_COLORS } from '@/lib/constants';
 import { percent, signed } from '@/lib/format';
 import type { DefenseContext, LiveGame, LiveProjection, MatchupModel } from '@/lib/analyze/live';
 import {
@@ -129,7 +129,7 @@ export default function WhatItTakes({ model, leftRosterId, names, matchups, proj
                 // The other side is done: the odds are just the chance of getting there
                 <p className="mt-1.5 text-xs tabular-nums text-[var(--muted)]">
                   Chance of getting there:{' '}
-                  <span className="font-semibold" style={{ color: sideOdds(k) >= 0.5 ? RESULT_DOT_COLORS.W : 'var(--foreground)' }}>{percent(sideOdds(k))}</span>
+                  <span className="font-semibold" style={{ color: sideOdds(k) >= 0.5 ? RESULT_TEXT_COLORS.W : 'var(--foreground)' }}>{percent(sideOdds(k))}</span>
                   {' '}(typical {signed(outcomes(model, k)[1].adds)}, great day {signed(outcomes(model, k)[2].adds)})
                 </p>
               ) : (
@@ -139,7 +139,7 @@ export default function WhatItTakes({ model, leftRosterId, names, matchups, proj
                     <tr key={o.label}>
                       <td className="py-0.5 text-[var(--muted)]">{o.label}</td>
                       <td className="py-0.5 text-right text-[var(--foreground)]">{signed(o.adds)}</td>
-                      <td className="w-14 py-0.5 text-right font-semibold" style={{ color: o.odds >= 0.5 ? RESULT_DOT_COLORS.W : 'var(--muted)' }}>
+                      <td className="w-14 py-0.5 text-right font-semibold" style={{ color: o.odds >= 0.5 ? RESULT_TEXT_COLORS.W : 'var(--muted)' }}>
                         {percent(o.odds)}
                       </td>
                     </tr>
@@ -198,7 +198,7 @@ export default function WhatItTakes({ model, leftRosterId, names, matchups, proj
                   </span>
                   <span className="shrink-0 text-xs tabular-nums">
                     <span className="text-[var(--muted)]">{percent(sw.before)} → </span>
-                    <span className="font-semibold" style={{ color: RESULT_DOT_COLORS.W }}>{percent(sw.after)}</span>
+                    <span className="font-semibold" style={{ color: RESULT_TEXT_COLORS.W }}>{percent(sw.after)}</span>
                   </span>
                 </li>
               ))

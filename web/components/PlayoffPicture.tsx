@@ -1,5 +1,6 @@
 'use client';
 
+import { managerLabel } from '@/lib/managerName';
 import { useState, type CSSProperties } from 'react';
 import { usePlayoffOdds } from '@/hooks/useOddsData';
 import SectionCard from '@/components/ui/SectionCard';
@@ -18,7 +19,7 @@ import { useColumnPicker, type PickableColumn } from '@/hooks/useColumnPicker';
 import ColumnChips from '@/components/ui/ColumnChips';
 import { recordValue, sortKeys, sortRows } from '@/lib/tableSort';
 import { mineRow, useMyTeam } from '@/hooks/useMyTeam';
-import { getHeatmapColorByRatio, RESULT_DOT_COLORS } from '@/lib/constants';
+import { getHeatmapColorByRatio, RESULT_TEXT_COLORS } from '@/lib/constants';
 import { formatRecord } from '@/lib/analyze/playEveryone';
 import { formatOdds, type OutcomeOdds, type OddsTeam, type ProjectedBracketGame, type TeamScenarios } from '@/lib/analyze/playoffOdds';
 import type { TeamStats } from '@/lib/types';
@@ -42,8 +43,8 @@ interface Line {
 }
 
 const TONE_COLOR: Record<Tone, string> = {
-  good: RESULT_DOT_COLORS.W,
-  bad: RESULT_DOT_COLORS.L,
+  good: RESULT_TEXT_COLORS.W,
+  bad: RESULT_TEXT_COLORS.L,
   neutral: 'var(--muted)',
 };
 
@@ -304,7 +305,7 @@ export default function PlayoffPicture({ teamStats }: PlayoffPictureProps) {
       !happened ? '' : side === happened ? 'bg-[var(--neutral-bg)] px-1.5 font-semibold' : 'px-1.5 opacity-45';
     // Green for the better result: higher odds, or lower for losing the toilet bowl
     const tone = (r: (typeof rows)[number], v: number, other: number) =>
-      v === other ? 'var(--foreground)' : (r.bad ? v < other : v > other) ? RESULT_DOT_COLORS.W : RESULT_DOT_COLORS.L;
+      v === other ? 'var(--foreground)' : (r.bad ? v < other : v > other) ? RESULT_TEXT_COLORS.W : RESULT_TEXT_COLORS.L;
     return (
       <table className="mt-3 w-full text-sm">
         <thead>
@@ -314,7 +315,7 @@ export default function PlayoffPicture({ teamStats }: PlayoffPictureProps) {
               {opp ? ` vs ${name(opp)}` : ''}
               {/* Its game is over: the score, and the column for what happened stands out */}
               {split.score && (
-                <span className="font-semibold" style={{ color: happened === 'win' ? RESULT_DOT_COLORS.W : RESULT_DOT_COLORS.L }}>
+                <span className="font-semibold" style={{ color: happened === 'win' ? RESULT_TEXT_COLORS.W : RESULT_TEXT_COLORS.L }}>
                   {' · '}
                   {happened === 'win' ? 'Won' : 'Lost'} {split.score[0].toFixed(1)}–{split.score[1].toFixed(1)}
                 </span>
@@ -351,7 +352,7 @@ export default function PlayoffPicture({ teamStats }: PlayoffPictureProps) {
   const teamLabel = (id: number) => (
     <>
       <div className="text-sm font-medium text-[var(--foreground)]">{name(id)}</div>
-      <div className="text-xs text-[var(--muted)]">@{user(id)}</div>
+      <div className="text-xs text-[var(--muted)]">{managerLabel(user(id))}</div>
     </>
   );
 
@@ -555,9 +556,9 @@ export default function PlayoffPicture({ teamStats }: PlayoffPictureProps) {
                           const look = (side: 'win' | 'loss') => (!sp.happened ? '' : sp.happened === side ? 'font-semibold' : 'opacity-45');
                           return (
                             <>
-                              <span className={look('win')} style={{ color: RESULT_DOT_COLORS.W }}>{sp.happened === 'win' ? '✓ ' : ''}{pct(w)}</span>
+                              <span className={look('win')} style={{ color: RESULT_TEXT_COLORS.W }}>{sp.happened === 'win' ? '✓ ' : ''}{pct(w)}</span>
                               <span className="text-[var(--muted)]"> / </span>
-                              <span className={look('loss')} style={{ color: RESULT_DOT_COLORS.L }}>{sp.happened === 'loss' ? '✓ ' : ''}{pct(l)}</span>
+                              <span className={look('loss')} style={{ color: RESULT_TEXT_COLORS.L }}>{sp.happened === 'loss' ? '✓ ' : ''}{pct(l)}</span>
                               <span className="ml-1.5 text-xs text-[var(--muted)]">±{Math.abs(pointsChange(l, w))}</span>
                             </>
                           );

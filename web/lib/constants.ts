@@ -150,3 +150,14 @@ export const RESULT_DOT_COLORS: Record<'W' | 'L' | 'T', string> = {
   L: '#ef4444',
   T: '#94a3b8',
 };
+
+/**
+ * The same results as text (scores, odds, deltas, streaks): the theme's darker green and red,
+ * which stay readable on light and dark backgrounds where the dot colors don't (#22c55e is 2.3:1
+ * on white)
+ */
+export const RESULT_TEXT_COLORS: Record<'W' | 'L' | 'T', string> = {
+  W: 'var(--success-text)',
+  L: 'var(--danger-text)',
+  T: 'var(--muted)',
+};
