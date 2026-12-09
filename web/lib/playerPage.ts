@@ -15,7 +15,9 @@ import { getAvatarUrl, getTeamName } from '@/lib/analyze/teamIdentity';
 import type { LeagueData, SleeperDraft, SleeperDraftPick, SleeperLeague, SleeperMatchup, SleeperRoster, SleeperTransaction, SleeperUser } from '@/lib/types';
 
 const SLEEPER_COM = 'https://api.sleeper.com';
-/** NFL seasons shown at most (newest first) */
+/** NFL seasons on a player's page at first (more if the league goes back further); earlier ones come on request */
+const FIRST_SEASONS = 5;
+/** At most this many: the rest come on request, this many at a time */
 const MAX_SEASONS = 10;
 /** Before Sleeper had stats for every season */
 const FIRST_STATS_SEASON = 2009;
@@ -105,6 +107,8 @@ export interface PlayerPageData {
   /** The league's first season on Sleeper */
   leagueSince: string;
   seasons: PlayerSeason[];
+  /** Whether he has NFL seasons before the earliest here (playerEarlierSeasons fetches them) */
+  moreSeasons: boolean;
   league: PlayerLeagueSeason[];
 }
 
@@ -364,6 +368,35 @@ async function leagueSeason(id: string, league: SleeperLeague): Promise<{ data: 
 }
 
 /** Everything on a player's page */
+/** His first NFL season with stats */
+function firstSeason(player: SleeperPlayer, currentSeason: number): number {
+  const rookie = Number(player.metadata?.rookie_year) || (player.years_exp != null ? currentSeason - player.years_exp : NaN);
+  return Math.max(Number.isFinite(rookie) ? rookie : FIRST_STATS_SEASON, FIRST_STATS_SEASON);
+}
+
+/** One NFL season under the scoring the league used then (its first season's before then) */
+function seasonFor(id: string, position: string, season: string, chain: SleeperLeague[], player: SleeperPlayer) {
+  const current = chain[0];
+  const oldest = chain[chain.length - 1];
+  const l = chain.find((c) => c.season === season) ?? (Number(season) < Number(oldest.season) ? oldest : current);
+  const final = Number(season) < Number(current.season) || current.status === 'complete';
+  return nflSeason(id, position, season, l.scoring_settings ?? {}, l.season, final, final ? 18 : current.settings?.last_scored_leg ?? 0, player);
+}
+
+/** His NFL seasons before `before`, up to ten (the player page's "earlier seasons") */
+export async function playerEarlierSeasons(id: string, before: number): Promise<{ seasons: PlayerSeason[]; moreSeasons: boolean } | null> {
+  const player = await fetchJson<SleeperPlayer | null>(`${SLEEPER_COM}/players/nfl/${id}`, CACHE_CONFIG.playerData).catch(() => null);
+  if (!player?.player_id) return null;
+  const chain = await buildLeagueChain(SLEEPER_CONFIG.baseUrl, SLEEPER_CONFIG.leagueId);
+  const first = firstSeason(player, Number(chain[0].season));
+  const from = Math.max(first, before - MAX_SEASONS);
+  const names = Array.from({ length: Math.max(0, before - from) }, (_, i) => String(before - 1 - i));
+  const seasons = await Promise.all(names.map((s) => seasonFor(id, player.position ?? '', s, chain, player)));
+  const found = seasons.filter((s): s is PlayerSeason => !!s);
+  // Ten seasons with no stats: his career doesn't go back further (an unknown rookie year)
+  return { seasons: found, moreSeasons: found.length > 0 && from > first };
+}
+
 export async function playerPage(id: string): Promise<PlayerPageData | null> {
   const player = await fetchJson<SleeperPlayer | null>(`${SLEEPER_COM}/players/nfl/${id}`, CACHE_CONFIG.playerData).catch(() => null);
   if (!player?.player_id) return null;
@@ -372,23 +405,13 @@ export async function playerPage(id: string): Promise<PlayerPageData | null> {
   const current = chain[0];
   const oldest = chain[chain.length - 1];
   const currentSeason = Number(current.season);
-  const rookie = Number(player.metadata?.rookie_year) || (player.years_exp != null ? currentSeason - player.years_exp : NaN);
-  const first = Math.max(Number.isFinite(rookie) ? rookie : currentSeason - MAX_SEASONS + 1, currentSeason - MAX_SEASONS + 1, FIRST_STATS_SEASON);
-  const leagueBySeason = new Map(chain.map((l) => [l.season, l]));
-  // Each season under its own league's scoring; before the league, its first season's
-  const scoringOf = (season: string) => {
-    const l = leagueBySeason.get(season) ?? (Number(season) < Number(oldest.season) ? oldest : current);
-    return { scoring: l.scoring_settings ?? {}, from: l.season };
-  };
-  const seasonNames = Array.from({ length: currentSeason - first + 1 }, (_, i) => String(currentSeason - i));
+  const first = firstSeason(player, currentSeason);
+  // The last few seasons, back to the league's first on Sleeper (so every league season has its NFL
+  // season beside it), ten at most; earlier ones come on request (playerEarlierSeasons)
+  const from = Math.max(first, Math.min(currentSeason - FIRST_SEASONS + 1, Number(oldest.season)), currentSeason - MAX_SEASONS + 1);
+  const seasonNames = Array.from({ length: currentSeason - from + 1 }, (_, i) => String(currentSeason - i));
   const [seasons, league] = await Promise.all([
-    Promise.all(
-      seasonNames.map((s) => {
-        const { scoring, from } = scoringOf(s);
-        const final = Number(s) < currentSeason || current.status === 'complete';
-        return nflSeason(id, position, s, scoring, from, final, final ? 18 : current.settings?.last_scored_leg ?? 0, player);
-      })
-    ),
+    Promise.all(seasonNames.map((s) => seasonFor(id, position, s, chain, player))),
     Promise.all(chain.filter((l) => Number(l.season) >= first).map((l) => leagueSeason(id, l).catch(() => null))),
   ]);
   // The current season comes first (it's always on or after his first)
@@ -409,6 +432,7 @@ export async function playerPage(id: string): Promise<PlayerPageData | null> {
     rosteredBy,
     leagueSince: oldest.season,
     seasons: seasons.filter((s): s is PlayerSeason => !!s),
+    moreSeasons: from > first,
     league: league.map((l) => l?.data).filter((l): l is PlayerLeagueSeason => !!l),
   };
 }

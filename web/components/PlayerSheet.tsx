@@ -9,6 +9,7 @@ import { TEAM_COLORS } from '@/lib/constants';
 import { useBackToClose } from '@/hooks/useBackToClose';
 import { usePageTitle } from '@/hooks/usePageTitle';
 import type { LeagueTeamRef, PlayerLeagueSeason, PlayerMove, PlayerPageData, PlayerSeason } from '@/lib/playerPage';
+import { loadEarlierSeasons, loadPlayer } from '@/lib/playerClient';
 
 const fmt = (n: number) => n.toFixed(1);
 
@@ -219,18 +220,15 @@ export default function PlayerSheet({ playerId, onClose }: { playerId: string; o
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [season, setSeason] = useState<string | null>(null);
+  // Seasons before the first ones the page came with ("Show earlier seasons")
+  const [earlier, setEarlier] = useState<{ seasons: PlayerSeason[]; more: boolean | null; loading: boolean; failed: boolean }>({ seasons: [], more: null, loading: false, failed: false });
   const closeRef = useRef<HTMLButtonElement | null>(null);
   usePageTitle([data?.name ?? 'Player']);
   const isTop = useBackToClose(onClose);
 
   useEffect(() => {
     let live = true;
-    fetch(`/api/player?id=${encodeURIComponent(playerId)}`)
-      .then(async (r) => {
-        const body = await r.json().catch(() => null);
-        if (!r.ok) throw new Error(body?.error ?? 'Couldn’t load the player');
-        return body as PlayerPageData;
-      })
+    loadPlayer(playerId)
       .then((d) => {
         if (!live) return;
         setData(d);
@@ -261,11 +259,21 @@ export default function PlayerSheet({ playerId, onClose }: { playerId: string; o
     for (const w of l?.weeks ?? []) if (!m.has(w.roster)) m.set(w.roster, TEAM_COLORS[m.size % TEAM_COLORS.length]);
     return m;
   };
-  const shown = data?.seasons.find((s) => s.season === season) ?? null;
+  const allSeasons = useMemo(() => [...(data?.seasons ?? []), ...earlier.seasons], [data, earlier.seasons]);
+  const moreSeasons = earlier.more ?? data?.moreSeasons ?? false;
+  const showEarlier = () => {
+    const oldest = allSeasons[allSeasons.length - 1]?.season;
+    if (!oldest || earlier.loading) return;
+    setEarlier((e) => ({ ...e, loading: true, failed: false }));
+    loadEarlierSeasons(playerId, oldest)
+      .then((r) => setEarlier((e) => ({ seasons: [...e.seasons, ...r.seasons], more: r.moreSeasons, loading: false, failed: false })))
+      .catch(() => setEarlier((e) => ({ ...e, loading: false, failed: true })));
+  };
+  const shown = allSeasons.find((s) => s.season === season) ?? null;
   const shownLeague = season ? leagueBySeason.get(season) : undefined;
   const colors = colorsFor(shownLeague);
   // League seasons where he only moved (dropped right after a pick-up, say) still list
-  const leagueOnly = data?.league.filter((l) => !data.seasons.some((s) => s.season === l.season)) ?? [];
+  const leagueOnly = data?.league.filter((l) => !allSeasons.some((s) => s.season === l.season)) ?? [];
 
   const facts = data
     ? [
@@ -282,7 +290,7 @@ export default function PlayerSheet({ playerId, onClose }: { playerId: string; o
         role="dialog"
         aria-modal="true"
         aria-label={data?.name ?? 'Player'}
-        className="flex max-h-[88vh] w-full max-w-xl flex-col rounded-t-xl border border-[var(--border)] bg-[var(--solid-elevated)] shadow-2xl sm:rounded-xl"
+        className="flex h-[88vh] max-h-[88vh] w-full max-w-xl flex-col rounded-t-xl sm:h-auto border border-[var(--border)] bg-[var(--solid-elevated)] shadow-2xl sm:rounded-xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start gap-3 border-b border-[var(--border)] p-4">
@@ -357,7 +365,7 @@ export default function PlayerSheet({ playerId, onClose }: { playerId: string; o
                       </tr>
                     </thead>
                     <tbody>
-                      {data.seasons.map((s) => (
+                      {allSeasons.map((s) => (
                         <tr
                           key={s.season}
                           onClick={() => setSeason(s.season)}
@@ -378,6 +386,16 @@ export default function PlayerSheet({ playerId, onClose }: { playerId: string; o
                       ))}
                     </tbody>
                   </table>
+                  {moreSeasons && (
+                    <button
+                      type="button"
+                      onClick={showEarlier}
+                      disabled={earlier.loading}
+                      className="mt-2 w-full rounded-md border border-[var(--border)] py-1.5 text-sm font-medium text-[var(--muted)] hover:bg-[var(--hover)] hover:text-[var(--foreground)] disabled:opacity-60"
+                    >
+                      {earlier.loading ? 'Loading earlier seasons…' : earlier.failed ? 'Couldn’t load them: try again' : 'Show earlier seasons'}
+                    </button>
+                  )}
                   {shown && (
                     <div className="mt-4">
                       <h3 className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-[var(--muted)]">{shown.season} week by week</h3>

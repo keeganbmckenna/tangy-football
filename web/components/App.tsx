@@ -651,26 +651,24 @@ export default function App() {
       <header className="site-header relative bg-[var(--surface-elevated)] shadow-md border-b border-[var(--border)] md:sticky md:top-0 z-40">
         {/* On Ask, phones get a slimmer header (no team picker), so the chat has the room */}
         <div className={`relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 ${activeTab === 'ask' ? 'pt-2 pb-0 md:pt-4 md:pb-2' : 'pt-4 pb-2'}`}>
-          {/* Refresh on the left, settings on the right: the title stays centered between them */}
-          <div className={`absolute left-4 sm:left-6 lg:left-8 ${activeTab === 'ask' ? 'top-2 md:top-4' : 'top-4'}`}>
+          {/* Refresh and settings on the left, search on the right: the title stays centered between them */}
+          <div className={`absolute left-4 flex items-center gap-1 sm:left-6 sm:gap-2 lg:left-8 ${activeTab === 'ask' ? 'top-2 md:top-4' : 'top-4'}`}>
             <RefreshButton onRefresh={refreshAll} />
+            <SettingsMenu />
           </div>
           <div className={`absolute right-4 sm:right-6 lg:right-8 ${activeTab === 'ask' ? 'top-2 md:top-4' : 'top-4'}`}>
-            <div className="flex items-center gap-1 sm:gap-2">
-              <button
-                type="button"
-                onClick={() => setSearchOpen(true)}
-                className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--surface-elevated)] text-[var(--foreground)] shadow-sm transition hover:bg-[var(--hover)]"
-                aria-label="Search"
-                aria-haspopup="dialog"
-                title="Search (/ or ⌘K)"
-              >
-                <SearchIcon />
-              </button>
-              <SettingsMenu />
-            </div>
+            <button
+              type="button"
+              onClick={() => setSearchOpen(true)}
+              className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--surface-elevated)] text-[var(--foreground)] shadow-sm transition hover:bg-[var(--hover)]"
+              aria-label="Search"
+              aria-haspopup="dialog"
+              title="Search (/ or ⌘K)"
+            >
+              <SearchIcon />
+            </button>
           </div>
-          {/* Room for the search and settings buttons on either side, so the title stays centered (phones leave out the league's photo to fit it) */}
+          {/* Room for the buttons on either side, so the title stays centered (phones leave out the league's photo to fit it) */}
           <div className="px-[5.5rem] text-center sm:px-0">
             <HomeLink onHome={goHome}>
               {leagueData?.league?.avatar && (

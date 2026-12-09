@@ -67,7 +67,7 @@ export default function SettingsMenu() {
         <div
           role="dialog"
           aria-label="Settings"
-          className="absolute right-0 top-12 z-50 w-72 max-w-[calc(100vw-2rem)] rounded-xl border border-[var(--border)] bg-[var(--solid-elevated)] p-4 text-left shadow-lg"
+          className="absolute left-0 top-12 z-50 w-72 max-w-[calc(100vw-2rem)] rounded-xl border border-[var(--border)] bg-[var(--solid-elevated)] p-4 text-left shadow-lg"
         >
           <div className="text-xs font-medium uppercase tracking-wide text-[var(--muted)]">Theme</div>
           <div className="mt-2 flex gap-1" role="radiogroup" aria-label="Theme">

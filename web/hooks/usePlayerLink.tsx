@@ -1,6 +1,7 @@
 'use client';
 
 import { createContext, useContext, type ReactNode } from 'react';
+import { prefetchPlayer } from '@/lib/playerClient';
 
 /**
  * A player's name anywhere in the site opens his page (components/PlayerSheet.tsx). The app
@@ -14,6 +15,8 @@ export function PlayerLink({ id, children, className = '' }: { id: string | null
   return (
     <button
       type="button"
+      // His page starts loading as the press begins, ahead of the click
+      onPointerDown={() => prefetchPlayer(id)}
       onClick={(e) => {
         e.stopPropagation();
         open(id);

@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import Image from 'next/image';
 import { useBackToClose } from '@/hooks/useBackToClose';
+import { prefetchPlayer } from '@/lib/playerClient';
 import { search, type SearchFilter, type SearchResult, type SitePage } from '@/lib/search';
 import type { SearchIndex, SearchPlayer } from '@/lib/searchIndex';
 
@@ -39,13 +40,17 @@ function readRecent(): SearchResult[] {
     return [];
   }
 }
-function saveRecent(r: SearchResult) {
+function writeRecent(list: SearchResult[]) {
   try {
-    localStorage.setItem(RECENT_KEY, JSON.stringify([r, ...readRecent().filter((x) => x.key !== r.key)].slice(0, MAX_RECENT)));
+    localStorage.setItem(RECENT_KEY, JSON.stringify(list.slice(0, MAX_RECENT)));
   } catch {
     // Private browsing: no recent searches
   }
 }
+const saveRecent = (r: SearchResult) => writeRecent([r, ...readRecent().filter((x) => x.key !== r.key)]);
+
+/** Which filter a result belongs under (a season is with the pages) */
+const filterOf = (r: SearchResult): SearchFilter => (r.kind === 'season' ? 'page' : r.kind);
 
 /**
  * Run fn once the closed dialog's history entry is gone (hooks/useBackToClose.ts takes it off with
@@ -172,7 +177,14 @@ export default function SearchDialog({ onClose, pages, seasons, indexUrl, popula
   const [index, setIndex] = useState<SearchIndex | null>(null);
   const [failed, setFailed] = useState(false);
   const [active, setActive] = useState(0);
-  const [recent] = useState(readRecent);
+  const [recent, setRecent] = useState(readRecent);
+  const removeRecent = (key: string) => {
+    const next = recent.filter((r) => r.key !== key);
+    setRecent(next);
+    writeRecent(next);
+    setActive(0);
+    inputRef.current?.focus();
+  };
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const isTop = useBackToClose(onClose);
@@ -200,11 +212,29 @@ export default function SearchDialog({ onClose, pages, seasons, indexUrl, popula
   const typed = query.trim();
   const groups = useMemo(() => {
     if (!typed) {
-      const pageKeys = new Set(recent.map((r) => r.key));
-      const pop: SearchResult[] = popular.map((page): SearchResult => ({ kind: 'page', key: `s:${page.tab}:${page.section ?? ''}`, tier: 0, page })).filter((r) => !pageKeys.has(r.key));
+      // Nothing typed: your recent picks and a starting list, both of the filter's kind only
+      const players = new Map(index?.players.map((p) => [p.i, p]));
+      const managers = new Map(index?.managers.map((m) => [m.userId, m]));
+      // As they are now (a player's team and points change), not as they were when picked
+      const fresh = (r: SearchResult): SearchResult =>
+        r.kind === 'player' && players.has(r.player.i) ? { ...r, player: players.get(r.player.i)! } : r.kind === 'manager' && managers.has(r.manager.userId) ? { ...r, manager: managers.get(r.manager.userId)! } : r;
+      const mine = recent.filter((r) => filter === 'all' || filterOf(r) === filter).map(fresh);
+      const seen = new Set(mine.map((r) => r.key));
+      let start: { label: string; results: SearchResult[] } | null = null;
+      if (filter === 'all' || filter === 'page') {
+        start = { label: 'Popular', results: popular.map((page): SearchResult => ({ kind: 'page', key: `s:${page.tab}:${page.section ?? ''}`, tier: 0, page })) };
+      } else if (filter === 'player' && index) {
+        // This season's top scorers
+        const top = index.players.filter((p) => p.s && !p.x && p.t).sort((a, b) => (b.s ?? 0) - (a.s ?? 0));
+        start = { label: 'Top scorers this season', results: top.slice(0, 20).map((player): SearchResult => ({ kind: 'player', key: `p:${player.i}`, tier: 0, player })) };
+      } else if (filter === 'manager' && index) {
+        // Everyone, the most recent first
+        const all = [...index.managers].filter((m) => m.to).sort((a, b) => b.to.localeCompare(a.to) || (a.firstName ?? a.name).localeCompare(b.firstName ?? b.name));
+        start = { label: 'Managers', results: all.map((manager): SearchResult => ({ kind: 'manager', key: `m:${manager.userId}`, tier: 0, manager })) };
+      }
       return [
-        ...(recent.length ? [{ kind: 'recent', label: 'Recent', results: recent }] : []),
-        { kind: 'page', label: 'Popular', results: pop.slice(0, 6) },
+        ...(mine.length ? [{ kind: 'recent', label: 'Recent', results: mine }] : []),
+        ...(start ? [{ kind: 'start', label: start.label, results: start.results.filter((r) => !seen.has(r.key)).slice(0, filter === 'all' ? 6 : 20) }] : []),
       ];
     }
     return search(index, pages, seasons, typed, filter);
@@ -214,6 +244,8 @@ export default function SearchDialog({ onClose, pages, seasons, indexUrl, popula
   const count = flat.length + (askRow ? 1 : 0);
 
   const choose = (r: SearchResult) => {
+    // His page starts loading while search closes
+    if (r.kind === 'player') prefetchPlayer(r.player.i);
     saveRecent(r);
     onClose();
     afterClose(() => {
@@ -313,15 +345,36 @@ export default function SearchDialog({ onClose, pages, seasons, indexUrl, popula
               <div className="px-3 pb-1 pt-2 text-xs font-semibold uppercase tracking-wide text-[var(--muted)]">{g.label}</div>
               {g.results.map((r) => {
                 const i = row++;
+                if (g.kind !== 'recent') {
+                  return (
+                    <button key={r.key} type="button" data-row={i} onClick={() => choose(r)} onMouseMove={() => setActive(i)} className={rowClass(i)}>
+                      <Row r={r} />
+                    </button>
+                  );
+                }
+                // A recent pick, with an ✕ to take it off the list
                 return (
-                  <button key={r.key} type="button" data-row={i} onClick={() => choose(r)} onMouseMove={() => setActive(i)} className={rowClass(i)}>
-                    <Row r={r} />
-                  </button>
+                  <div key={r.key} className="flex items-center" onMouseMove={() => setActive(i)}>
+                    <button type="button" data-row={i} onClick={() => choose(r)} className={`${rowClass(i)} min-w-0 flex-1`}>
+                      <Row r={r} />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => removeRecent(r.key)}
+                      aria-label="Remove from recent"
+                      title="Remove from recent"
+                      className="ml-1 shrink-0 rounded-full p-2 text-[var(--muted)] hover:bg-[var(--hover)] hover:text-[var(--foreground)]"
+                    >
+                      <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" aria-hidden>
+                        <path d="M6 6l12 12M18 6 6 18" />
+                      </svg>
+                    </button>
+                  </div>
                 );
               })}
             </div>
           ))}
-          {typed && !index && !failed && (filter === 'all' || filter === 'player' || filter === 'manager') && (
+          {!index && !failed && (typed ? filter !== 'page' : filter === 'player' || filter === 'manager') && (
             <p className="px-3 py-2 text-sm text-[var(--muted)]">Loading players and managers…</p>
           )}
           {typed && failed && <p className="px-3 py-2 text-sm text-[var(--muted)]">Couldn&apos;t load players and managers; pages still search.</p>}
