@@ -9,7 +9,7 @@
 import { unstable_cache } from 'next/cache';
 import { CACHE_CONFIG, SLEEPER_CONFIG } from '@/lib/config';
 import { buildLeagueChain, rostersUrl } from '@/lib/sleeper';
-import { fetchJson } from '@/lib/oddsData';
+import { discountInjured, fetchJson, projectedPoints, teamsPlaying, weekValues, type ProjectedPlayer, type SeasonProduction } from '@/lib/oddsData';
 import { leaguePoints } from '@/lib/analyze/live';
 import { getAvatarUrl, getTeamName } from '@/lib/analyze/teamIdentity';
 import type { LeagueData, SleeperDraft, SleeperDraftPick, SleeperLeague, SleeperMatchup, SleeperRoster, SleeperTransaction, SleeperUser } from '@/lib/types';
@@ -44,8 +44,14 @@ export interface PlayerSeason {
   teams: string[];
   /** The last week counted (a season in progress: the last one Sleeper has scored) */
   throughWeek: number;
-  /** A season in progress: Sleeper's projection for each week still to be scored, under the league's scoring */
+  /**
+   * A season in progress: his expected points for each week still to be scored, the site's player
+   * value (what the playoff odds, trade tools and Lineup Assistant use: half Sleeper's projection,
+   * half his points per game, injured players discounted by their chance of being back), half-PPR
+   */
   projected?: PlayerWeek[];
+  /** The week being played, not yet scored by Sleeper: his points so far */
+  inProgress?: PlayerWeek[];
   weeks: PlayerWeek[];
 }
 
@@ -158,8 +164,70 @@ const positionTotals = (season: string, position: string, scoring: Record<string
     { revalidate: final ? CACHE_CONFIG.completedWeek * 7 : CACHE_CONFIG.draftData }
   )();
 
+/**
+ * His player value for each week still to be scored, built exactly as the odds and trade tools build
+ * everyone's (lib/oddsData.ts currentValues): each week's projection blended with his season so far,
+ * nothing on a bye, discounted while he's hurt by his chance of being back
+ */
+async function expectedWeeks(
+  id: string,
+  player: SleeperPlayer,
+  season: string,
+  throughWeek: number,
+  stats: Record<string, (StatsRow & { week?: number }) | null>,
+  playedNowWeeks: Set<string>
+): Promise<PlayerWeek[]> {
+  const position = player.position ?? '';
+  const [proj, schedule] = await Promise.all([
+    fetchJson<Record<string, (StatsRow & { week?: number }) | null>>(
+      `${SLEEPER_COM}/projections/nfl/player/${id}?season_type=regular&season=${season}&grouping=week`,
+      CACHE_CONFIG.draftData
+    ),
+    teamsPlaying(season),
+  ]);
+  const weeks = Array.from({ length: LAST_FANTASY_WEEK - throughWeek }, (_, i) => throughWeek + 1 + i);
+  const players: Record<number, Record<string, ProjectedPlayer>> = {};
+  for (const w of weeks) {
+    const row = proj?.[String(w)];
+    const team = row?.team ?? player.team ?? null;
+    players[w] = {
+      [id]: { position, points: row?.stats ? projectedPoints(position, row.stats) : 0, name: '', team, injury: player.injury_status ?? null },
+    };
+  }
+  const production: SeasonProduction = { points: { [id]: 0 }, games: { [id]: 0 }, playedWeeks: { [id]: [] } };
+  for (const [w, row] of Object.entries(stats)) {
+    if (!row?.stats?.gp || Number(w) > throughWeek) continue;
+    production.points[id] += row.stats.pts_half_ppr ?? 0;
+    production.games[id] += row.stats.gp;
+    production.playedWeeks[id].push(Number(w));
+  }
+  const values: Record<number, Record<string, { position: string; points: number }>> = {};
+  for (const w of weeks) values[w] = weekValues(players[w], production);
+  const current = String(throughWeek + 1);
+  if (schedule) discountInjured(values, players, production, schedule, throughWeek, weeks, playedNowWeeks.has(current) ? new Set([id]) : new Set());
+  return weeks
+    .filter((w) => {
+      const p = players[w][id];
+      // A bye: nothing to show
+      return !(schedule?.[w] && !(position === 'DEF' ? schedule[w].has(id) : p.team && schedule[w].has(p.team)));
+    })
+    .map((w) => {
+      const row = proj?.[String(w)];
+      return { week: w, team: row?.team ?? players[w][id].team, opponent: row?.opponent ?? null, points: Math.round((values[w][id]?.points ?? 0) * 100) / 100 };
+    });
+}
+
 /** One NFL season, week by week, under a scoring setup */
-async function nflSeason(id: string, position: string, season: string, scoring: Record<string, number>, scoringFrom: string, final: boolean, throughWeek = 18): Promise<PlayerSeason | null> {
+async function nflSeason(
+  id: string,
+  position: string,
+  season: string,
+  scoring: Record<string, number>,
+  scoringFrom: string,
+  final: boolean,
+  throughWeek = 18,
+  player?: SleeperPlayer
+): Promise<PlayerSeason | null> {
   const byWeek = await fetchJson<Record<string, (StatsRow & { week?: number }) | null>>(
     `${SLEEPER_COM}/stats/nfl/player/${id}?season_type=regular&season=${season}&grouping=week`,
     final ? CACHE_CONFIG.completedWeek : CACHE_CONFIG.draftData
@@ -171,18 +239,17 @@ async function nflSeason(id: string, position: string, season: string, scoring: 
     if (!row?.stats || !((row.stats.gp ?? 0) > 0) || Number(w) > throughWeek) continue;
     weeks.push({ week: Number(w), team: row.team ?? null, opponent: row.opponent ?? null, points: leaguePoints(row.stats, scoring) });
   }
-  // The weeks still to come (and the one being played): Sleeper's projections, not results
-  const projected: PlayerWeek[] = [];
-  if (!final) {
-    const proj = await fetchJson<Record<string, (StatsRow & { week?: number }) | null>>(
-      `${SLEEPER_COM}/projections/nfl/player/${id}?season_type=regular&season=${season}&grouping=week`,
-      CACHE_CONFIG.draftData
-    ).catch(() => null);
-    for (const [w, row] of Object.entries(proj ?? {})) {
-      if (!row?.stats || Number(w) <= throughWeek || Number(w) > LAST_FANTASY_WEEK) continue;
-      projected.push({ week: Number(w), team: row.team ?? null, opponent: row.opponent ?? null, points: leaguePoints(row.stats, scoring) });
+  // A season in progress: the week being played (his points so far) and the site's expected points
+  // for each week still to come
+  const inProgress: PlayerWeek[] = [];
+  let projected: PlayerWeek[] = [];
+  if (!final && player) {
+    for (const [w, row] of Object.entries(byWeek)) {
+      if (row?.stats && (row.stats.gp ?? 0) > 0 && Number(w) > throughWeek) {
+        inProgress.push({ week: Number(w), team: row.team ?? null, opponent: row.opponent ?? null, points: leaguePoints(row.stats, scoring) });
+      }
     }
-    projected.sort((a, b) => a.week - b.week);
+    projected = await expectedWeeks(id, player, season, throughWeek, byWeek, new Set(inProgress.filter((w) => w.points !== 0).map((w) => String(w.week)))).catch(() => []);
   }
   if (!weeks.length && !projected.length) return null;
   weeks.sort((a, b) => a.week - b.week);
@@ -191,7 +258,7 @@ async function nflSeason(id: string, position: string, season: string, scoring: 
   const at = totals?.findIndex(([pid]) => pid === id) ?? -1;
   const teams: string[] = [];
   for (const w of weeks) if (w.team && teams[teams.length - 1] !== w.team) teams.push(w.team);
-  return { season, scoringFrom, games: weeks.length, points, rank: at >= 0 ? at + 1 : null, teams, throughWeek: Math.min(throughWeek, 18), weeks, ...(projected.length ? { projected } : {}) };
+  return { season, scoringFrom, games: weeks.length, points, rank: at >= 0 ? at + 1 : null, teams, throughWeek: Math.min(throughWeek, 18), weeks, ...(projected.length ? { projected } : {}), ...(inProgress.length ? { inProgress } : {}) };
 }
 
 /** The scored weeks he was on a roster: whose, whether started, his points there (weeks by index, week 1 first) */
@@ -317,7 +384,7 @@ export async function playerPage(id: string): Promise<PlayerPageData | null> {
       seasonNames.map((s) => {
         const { scoring, from } = scoringOf(s);
         const final = Number(s) < currentSeason || current.status === 'complete';
-        return nflSeason(id, position, s, scoring, from, final, final ? 18 : current.settings?.last_scored_leg ?? 0);
+        return nflSeason(id, position, s, scoring, from, final, final ? 18 : current.settings?.last_scored_leg ?? 0, player);
       })
     ),
     Promise.all(chain.filter((l) => Number(l.season) >= first).map((l) => leagueSeason(id, l).catch(() => null))),

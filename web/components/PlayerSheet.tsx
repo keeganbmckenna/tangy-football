@@ -49,10 +49,12 @@ function WeekBars({ season, league, colors }: { season: PlayerSeason; league: Pl
   const [picked, setPicked] = useState<number | null>(null);
   // A season in progress: through the last scored week; a finished one: through week 17 (18 if he played it)
   const projected = new Map(season.projected?.map((w) => [w.week, w]) ?? []);
-  const lastWeek = Math.max(Math.min(17, season.throughWeek), ...season.weeks.map((w) => w.week), ...projected.keys(), ...(league?.weeks.map((w) => w.week) ?? []));
+  // The week being played: his points so far, not final
+  const live = new Map(season.inProgress?.map((w) => [w.week, w]) ?? []);
+  const lastWeek = Math.max(Math.min(17, season.throughWeek), ...season.weeks.map((w) => w.week), ...projected.keys(), ...live.keys(), ...(league?.weeks.map((w) => w.week) ?? []));
   const nfl = new Map(season.weeks.map((w) => [w.week, w]));
   const held = new Map(league?.weeks.map((w) => [w.week, w]) ?? []);
-  const max = Math.max(10, ...season.weeks.map((w) => w.points), ...[...projected.values()].map((w) => w.points));
+  const max = Math.max(10, ...season.weeks.map((w) => w.points), ...[...projected.values(), ...live.values()].map((w) => w.points));
   const min = Math.min(0, ...season.weeks.map((w) => w.points));
   const range = max - min;
   const show = picked ?? null;
@@ -62,7 +64,9 @@ function WeekBars({ season, league, colors }: { season: PlayerSeason; league: Pl
     const team = h && league?.teams[h.roster];
     const parts = [`Week ${week}`];
     const proj = projected.get(week);
-    if (proj) return `${parts[0]} · projected ${fmt(proj.points)}${proj.opponent ? ` vs ${proj.opponent}` : ''} · not played yet`;
+    const now = live.get(week);
+    if (now) return `${parts[0]} · ${fmt(now.points)} so far${now.opponent ? ` vs ${now.opponent}` : ''}${proj ? ` · expected ${fmt(proj.points)}` : ''} · not final`;
+    if (proj) return `${parts[0]} · expected ${fmt(proj.points)}${proj.opponent ? ` vs ${proj.opponent}` : ''} · not played yet`;
     parts.push(n ? `${fmt(n.points)} pts${n.opponent ? ` vs ${n.opponent}` : ''}${n.team && season.teams.length > 1 ? ` (${n.team})` : ''}` : 'Didn’t play');
     if (team) parts.push(`${h.started ? 'started' : 'benched'} by ${team.name}`);
     else if (league) parts.push('not on a roster');
@@ -75,6 +79,7 @@ function WeekBars({ season, league, colors }: { season: PlayerSeason; league: Pl
           const n = nfl.get(week);
           const h = held.get(week);
           const proj = projected.get(week);
+          const now = live.get(week);
           const color = h ? colors.get(h.roster) ?? 'var(--accent)' : 'var(--muted)';
           const height = n ? Math.max(3, ((Math.max(n.points, 0) - min) / range) * 100) : 0;
           return (
@@ -87,12 +92,22 @@ function WeekBars({ season, league, colors }: { season: PlayerSeason; league: Pl
               onClick={() => setPicked(picked === week ? null : week)}
               className={`relative flex h-full min-w-0 flex-1 flex-col justify-end rounded-sm ${picked === week ? 'bg-[var(--hover)]' : ''}`}
             >
-              {proj ? (
-                // Not final: an outline at the projection
-                <span
-                  className="block w-full rounded-sm border border-dashed border-[var(--muted)]"
-                  style={{ height: `${Math.max(3, ((Math.max(proj.points, 0) - min) / range) * 100)}%` }}
-                />
+              {proj || now ? (
+                // Not final: an outline at his expected points, filled to his points so far in the week being played
+                <span className="relative block h-full w-full">
+                  {proj && (
+                    <span
+                      className="absolute bottom-0 block w-full rounded-sm border border-dashed border-[var(--muted)]"
+                      style={{ height: `${Math.max(3, ((Math.max(proj.points, 0) - min) / range) * 100)}%` }}
+                    />
+                  )}
+                  {now && (
+                    <span
+                      className="absolute bottom-0 block w-full rounded-sm"
+                      style={{ height: `${Math.max(3, ((Math.max(now.points, 0) - min) / range) * 100)}%`, backgroundColor: 'var(--muted)', opacity: 0.45 }}
+                    />
+                  )}
+                </span>
               ) : n ? (
                 <span
                   className="block w-full rounded-sm"
@@ -112,7 +127,7 @@ function WeekBars({ season, league, colors }: { season: PlayerSeason; league: Pl
         <span>Wk {lastWeek}</span>
       </div>
       <p className="mt-1 min-h-[1.25rem] text-xs text-[var(--muted)]">
-        {show ? detail(show) : projected.size ? 'Tap a week for its game. Dashed: projected, not played yet.' : 'Tap a week for its game.'}
+        {show ? detail(show) : projected.size || live.size ? 'Tap a week for its game. Dashed: expected points, not final.' : 'Tap a week for its game.'}
       </p>
     </div>
   );
@@ -388,7 +403,7 @@ export default function PlayerSheet({ playerId, onClose }: { playerId: string; o
                 </section>
               ))}
               <p className="text-[11px] leading-relaxed text-[var(--muted)]">
-                Points use the league’s scoring for each season (its first season’s before then), regular-season NFL weeks only; the rank is among everyone at his position by total points. Bars are in the color of the league team that had him, faded on its bench and gray on no roster; dashed outlines are Sleeper’s projections for the weeks still to be scored.
+                Points use the league’s scoring for each season (its first season’s before then), regular-season NFL weeks only; the rank is among everyone at his position by total points. Bars are in the color of the league team that had him, faded on its bench and gray on no roster; dashed outlines are his expected points for the weeks still to be scored (the same player value the playoff odds, trade tools and Lineup Assistant use: half Sleeper’s projection, half his points per game, half-PPR, discounted while he’s hurt), with the week being played filled to his points so far.
               </p>
             </div>
           )}
