@@ -748,9 +748,11 @@ export default function App() {
               <SearchIcon />
             </button>
           </div>
-          {/* Room for the buttons on either side, so the title stays centered (phones leave out the league's photo to fit it) */}
-          <div className="px-[5.5rem] text-center sm:px-0">
-            <HomeLink onHome={goHome}>
+          {/* Room for the buttons on either side, so the title stays centered (phones leave out the league's photo to fit it).
+              On phones the title is as tall as the buttons, so the pickers below start under them instead of beside them */}
+          <div className="text-center">
+            <div className="flex min-h-10 items-center justify-center px-[5.5rem] sm:block sm:min-h-0 sm:px-0">
+              <HomeLink onHome={goHome}>
               {leagueData?.league?.avatar && (
                 <Image
                   src={`https://sleepercdn.com/avatars/${leagueData.league.avatar}`}
@@ -763,9 +765,10 @@ export default function App() {
               <h1 className={`font-bold tracking-tight text-[var(--foreground)] text-xl sm:text-3xl`}>
                 {leagueData?.league?.name || 'Fantasy Football'}
               </h1>
-            </HomeLink>
+              </HomeLink>
+            </div>
             {/* On phones one row: the year speaks for itself, so its label is for screen readers only there */}
-            <div className={`mt-1 items-center justify-center gap-x-2 gap-y-2 text-sm text-[var(--muted)] sm:flex-wrap sm:gap-x-4 sm:text-base ${activeTab === 'ask' ? 'hidden md:flex' : 'flex'}`}>
+            <div className={`mt-2 sm:mt-1 items-center justify-center gap-x-2 gap-y-2 text-sm text-[var(--muted)] sm:flex-wrap sm:gap-x-4 sm:text-base ${activeTab === 'ask' ? 'hidden md:flex' : 'flex'}`}>
               {/* Ask covers every season: no season to pick there */}
               {activeTab !== 'ask' && (
                 <>
