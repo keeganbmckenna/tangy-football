@@ -209,7 +209,7 @@ The data maintenance scripts are described in [scripts/README.md](scripts/README
 
 ### League
 
-The web app uses the `NEXT_PUBLIC_LEAGUE_ID` environment variable, falling back to the ID in `web/lib/config.ts`. Point it at the current season's league; earlier seasons are found automatically.
+The web app uses the `NEXT_PUBLIC_LEAGUE_ID` environment variable, falling back to the ID in `web/lib/config.ts`. Any season's league ID works: earlier seasons are found through `previous_league_id`, and later ones by following Sleeper's renewals forward (`web/lib/newestLeague.ts`, `scripts/current_league.py`), so a new season needs no change. A renewed league is picked up once its draft starts.
 
 ```bash
 NEXT_PUBLIC_LEAGUE_ID=YOUR_LEAGUE_ID

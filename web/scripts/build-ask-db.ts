@@ -16,6 +16,7 @@ import { addLegacy, addOdds, addSeason, addSite, createLeagueDb, dbSeasons } fro
 import { fillWinners } from '@/lib/chat/siteTables';
 import { archivedSeason, hasArchivedSeason } from '@/lib/chat/archiveSource';
 import { fetchSeasonSource, leagueChain, legacySources, plainIo, savedAccuracy, savedOdds, savedSiteSources } from '@/lib/chat/seasonLoader';
+import { newestLeagueId, plainNewestLeagueIo } from '@/lib/newestLeague';
 
 const OUT_DIR = path.join(process.cwd(), '.ask');
 const OUT = path.join(OUT_DIR, 'history.db');
@@ -25,7 +26,8 @@ async function main() {
   mkdirSync(OUT_DIR, { recursive: true });
   const tmp = `${OUT}.tmp`;
   rmSync(tmp, { force: true });
-  const chain = await leagueChain(plainIo, SLEEPER_CONFIG.leagueId);
+  // From the newest season Sleeper has (a renewed league has a new ID)
+  const chain = await leagueChain(plainIo, await newestLeagueId(plainNewestLeagueIo(SLEEPER_CONFIG.baseUrl), SLEEPER_CONFIG.leagueId));
   const finished = chain.filter((l) => l.status === 'complete').reverse();
   const db = createLeagueDb(tmp);
   const { legacy, legacyChampions, firstNames } = legacySources();

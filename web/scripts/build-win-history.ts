@@ -24,6 +24,7 @@ import { allowedPoints, gameRemaining, liveWinOdds, scoreSpread, type LiveGame }
 import { allowedScoring, starterProjections } from '../lib/liveProjections';
 import { teamsPlaying } from '../lib/oddsData';
 import { BIG_PLAYS_KEPT, biggestPlays, cleanPlay, roundOdds, type PlayEvent, type WinHistory } from '../lib/winHistory';
+import { newestLeagueId, plainNewestLeagueIo } from '../lib/newestLeague';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const TIMELINES = join(HERE, '..', '..', 'scripts', 'cache', 'timelines');
@@ -57,7 +58,9 @@ const getJson = async <T>(url: string): Promise<T> => {
 };
 
 async function leagueFor(season: string): Promise<SleeperLeague> {
-  let league: SleeperLeague | null = await getJson(`${SLEEPER_CONFIG.baseUrl}/league/${SLEEPER_CONFIG.leagueId}`);
+  // From the newest season Sleeper has (a renewed league has a new ID), back to the one asked for
+  const newest = await newestLeagueId(plainNewestLeagueIo(SLEEPER_CONFIG.baseUrl), SLEEPER_CONFIG.leagueId);
+  let league: SleeperLeague | null = await getJson(`${SLEEPER_CONFIG.baseUrl}/league/${newest}`);
   while (league && league.season !== season) {
     const prev = league.previous_league_id;
     league = prev && prev !== '0' ? await getJson<SleeperLeague>(`${SLEEPER_CONFIG.baseUrl}/league/${prev}`) : null;

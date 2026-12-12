@@ -7,8 +7,9 @@
  */
 export const SLEEPER_CONFIG = {
   /**
-   * League ID - can be overridden via NEXT_PUBLIC_LEAGUE_ID environment variable
-   * Default: Tangy Football league
+   * Any season of the league (NEXT_PUBLIC_LEAGUE_ID overrides it): the site follows Sleeper's
+   * renewals from here to the newest season on its own (lib/currentLeague.ts), so a new season needs
+   * no change. Server code asks currentLeagueId(), not this.
    */
   leagueId: process.env.NEXT_PUBLIC_LEAGUE_ID || '1323741311471194112',
 

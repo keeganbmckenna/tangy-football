@@ -33,7 +33,7 @@ The Ask tab needs `OPENROUTER_API_KEY` in `.env.local` (an [OpenRouter](https://
 
 ## League
 
-The app reads the `NEXT_PUBLIC_LEAGUE_ID` environment variable, falling back to the ID in `lib/config.ts`. To point it at another league, put this in `.env.local`:
+The app reads the `NEXT_PUBLIC_LEAGUE_ID` environment variable, falling back to the ID in `lib/config.ts`. Any season of the league will do: the app follows Sleeper's renewals to the newest season on its own (`lib/currentLeague.ts`), once a renewed league's draft starts. To point it at another league, put this in `.env.local`:
 
 ```env
 NEXT_PUBLIC_LEAGUE_ID=your_league_id_here

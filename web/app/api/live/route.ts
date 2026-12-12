@@ -4,6 +4,7 @@ import type { SleeperLeague } from '@/lib/types';
 import { currentWeek, type LiveWeekData } from '@/lib/analyze/live';
 import { liveMatchups, scoreboard } from '@/lib/liveData';
 import { allowedScoring, fetchJson, starterProjections } from '@/lib/liveProjections';
+import { currentLeagueId } from '@/lib/currentLeague';
 
 // Always run on request; freshness comes from the short fetch cache below
 export const dynamic = 'force-dynamic';
@@ -15,7 +16,8 @@ export const dynamic = 'force-dynamic';
  */
 export async function GET() {
   try {
-    const { leagueId, baseUrl, maxWeeks } = SLEEPER_CONFIG;
+    const { baseUrl, maxWeeks } = SLEEPER_CONFIG;
+    const leagueId = await currentLeagueId();
     const league = await fetchJson<SleeperLeague>(`${baseUrl}/league/${leagueId}`);
     const week = Math.min(currentWeek(league.settings?.leg ?? 0, league.settings?.last_scored_leg ?? 0), maxWeeks);
     const lastScoredWeek = league.settings?.last_scored_leg ?? 0;

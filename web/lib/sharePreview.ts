@@ -13,6 +13,7 @@ import { managerProfile } from '@/lib/analyze/managerProfile';
 import { firstSide, picturePath, shareMatchup, shareWeek, type ShareMatchup, type ShareWeek } from '@/lib/shareData';
 import type { SleeperLeague } from '@/lib/types';
 import { percent } from '@/lib/format';
+import { currentLeagueId } from '@/lib/currentLeague';
 
 const SITE = 'Tangy Football';
 
@@ -55,7 +56,7 @@ export function weekLines(w: ShareWeek): string[] {
 
 /** The league's current season (the address's season when it names one) */
 async function currentSeason(): Promise<string> {
-  const league = await fetchJson<SleeperLeague>(`${SLEEPER_CONFIG.baseUrl}/league/${SLEEPER_CONFIG.leagueId}`, CACHE_CONFIG.leagueData);
+  const league = await fetchJson<SleeperLeague>(`${SLEEPER_CONFIG.baseUrl}/league/${(await currentLeagueId())}`, CACHE_CONFIG.leagueData);
   return league.season;
 }
 

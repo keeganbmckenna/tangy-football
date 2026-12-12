@@ -32,18 +32,17 @@ from pathlib import Path
 
 import requests
 
+from current_league import league_chain
+
 BASE = "https://api.sleeper.app/v1"
 REPO = Path(__file__).resolve().parent.parent
 OUT_DIR = REPO / "web" / "public" / "data" / "drafts"
 
-# season -> (league_id, draft_id)
-SEASONS = {
-    "2022": ("861690796477394944", "861690796846514176"),
-    "2023": ("917137955070992384", "917137955070992385"),
-    "2024": ("1121136670960701440", "1121136670960701441"),
-    "2025": ("1227033344391254016", "1227033344399646720"),
-    "2026": ("1323741311471194112", "1400320763667435520"),
-}
+
+
+def seasons() -> dict[str, tuple[str, str]]:
+    """season -> (league_id, draft_id), every Sleeper season of the league (current_league.py)"""
+    return {l["season"]: (l["league_id"], l["draft_id"]) for l in league_chain() if l.get("draft_id")}
 
 
 def get(url: str, retries: int = 3):
@@ -167,13 +166,14 @@ def build_season(season: str, league_id: str, draft_id: str) -> dict:
 
 
 def main() -> None:
-    only = sys.argv[1:] or list(SEASONS)
+    known = seasons()
+    only = sys.argv[1:] or sorted(known)
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     for season in only:
-        if season not in SEASONS:
+        if season not in known:
             print(f"Unknown season {season}, skipping")
             continue
-        league_id, draft_id = SEASONS[season]
+        league_id, draft_id = known[season]
         data = build_season(season, league_id, draft_id)
         path = OUT_DIR / f"{season}.json"
         path.write_text(json.dumps(data))

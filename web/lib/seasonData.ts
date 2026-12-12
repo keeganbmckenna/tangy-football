@@ -11,6 +11,7 @@ import { buildSeasonInsights } from '@/lib/seasonInsights';
 import { buildTradeHistory } from '@/lib/tradeHistory';
 import { buildDraftData } from '@/lib/analyze/draft';
 import type { SleeperDraft, SleeperDraftPick, SleeperLeague, SleeperPlayerWeekStats, SleeperRoster } from '@/lib/types';
+import { currentLeagueId } from '@/lib/currentLeague';
 
 // Bump when a response shape changes: cached results outlive deploys
 const INSIGHTS_VERSION = 'v5';
@@ -20,7 +21,7 @@ const DRAFT_VERSION = 'v1';
 
 /** The league for a season in the chain (null if the league didn't play it on Sleeper) */
 export async function leagueForSeason(season: string): Promise<SleeperLeague | null> {
-  const leagues = await buildLeagueChain(SLEEPER_CONFIG.baseUrl, SLEEPER_CONFIG.leagueId);
+  const leagues = await buildLeagueChain(SLEEPER_CONFIG.baseUrl, (await currentLeagueId()));
   return leagues.find((l) => l.season === season) ?? null;
 }
 

@@ -13,7 +13,6 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import type { DatabaseSync } from 'node:sqlite';
 import { DatabaseSync as Database } from 'node:sqlite';
-import { SLEEPER_CONFIG } from '@/lib/config';
 import { addLegacy, addOdds, addSeason, addSite, createLeagueDb, dbSeasons, runQuery } from '@/lib/chat/leagueDb';
 import { fillWinners } from '@/lib/chat/siteTables';
 import { fetchSeasonSource, leagueChain, legacySources, savedAccuracy, savedOdds, savedSiteSources } from '@/lib/chat/seasonLoader';
@@ -24,6 +23,7 @@ import { getPlayoffOdds } from '@/lib/playoffOddsServer';
 import { getTradeData } from '@/lib/tradeDataServer';
 import { liveMatchups } from '@/lib/liveData';
 import type { SleeperLeague } from '@/lib/types';
+import { currentLeagueId } from '@/lib/currentLeague';
 
 /** The history built ahead of time (next.config.ts ships it with the Ask route) */
 export const HISTORY_FILE = join(process.cwd(), '.ask', 'history.db');
@@ -117,7 +117,7 @@ async function refreshNow(s: State, league: SleeperLeague) {
   if (Date.now() - s.nowAt < (s.nowLive ? 60_000 : 300_000)) return;
   const [odds, trade] = await Promise.all([getPlayoffOdds().catch(() => null), getTradeData().catch(() => null)]);
   if (!odds) return;
-  const live = odds.live ? await liveMatchups(SLEEPER_CONFIG.leagueId, league.season, odds.live.week, league.scoring_settings ?? {}).catch(() => null) : null;
+  const live = odds.live ? await liveMatchups((await currentLeagueId()), league.season, odds.live.week, league.scoring_settings ?? {}).catch(() => null) : null;
   const names = runQuery(s.db, `SELECT roster_id, team_name FROM teams WHERE season = '${league.season.replace(/'/g, '')}' LIMIT 50`);
   const nameOf = new Map(names.ok ? names.rows.map(([id, n]) => [Number(id), String(n)]) : []);
   const rows = nowRows(odds, (id) => nameOf.get(id) ?? `Team ${id}`, { trade, liveMatchups: live?.matchups ?? null });
@@ -141,7 +141,7 @@ export async function askDatabase(): Promise<{ db: DatabaseSync; queries: QueryR
     state = await opening;
   }
   const s = state;
-  const chain = await leagueChain(siteIo, SLEEPER_CONFIG.leagueId);
+  const chain = await leagueChain(siteIo, (await currentLeagueId()));
   syncing ??= sync(s, chain)
     .catch((e) => console.error('Ask: loading seasons failed:', e))
     .finally(() => (syncing = null));

@@ -11,6 +11,7 @@ import type { SleeperLeague } from '@/lib/types';
 import { fetchJson, loadOddsInputs, teamsPlaying } from '@/lib/oddsData';
 import { liveWeekOdds } from '@/lib/liveWeek';
 import { earlierTradeModel, type TradeDataResponse, type TradeInputs, type TradePlayerInfo } from '@/lib/analyze/trade';
+import { currentLeagueId } from '@/lib/currentLeague';
 
 
 // Bump when the response shape changes: cached results outlive deploys
@@ -162,7 +163,8 @@ async function build(league: SleeperLeague): Promise<TradeDataResponse> {
 
 /** The tools' data, with the week being played at its live odds once it has kicked off */
 export async function getTradeData(): Promise<TradeDataResponse> {
-  const { leagueId, baseUrl } = SLEEPER_CONFIG;
+  const { baseUrl } = SLEEPER_CONFIG;
+  const leagueId = await currentLeagueId();
   const league = await fetchJson<SleeperLeague>(`${baseUrl}/league/${leagueId}`, CACHE_CONFIG.leagueData);
   const lastScored = league.settings?.last_scored_leg ?? 0;
   const cached = unstable_cache(() => build(league), ['trade-data', CACHE_VERSION, league.league_id, String(lastScored)], {

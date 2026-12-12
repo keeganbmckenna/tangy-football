@@ -1,7 +1,5 @@
 import { ImageResponse } from 'next/og';
-import { SLEEPER_CONFIG } from '@/lib/config';
-
-const LEAGUE_ID = SLEEPER_CONFIG.leagueId;
+import { currentLeagueId } from '@/lib/currentLeague';
 
 export const size = {
   width: 32,
@@ -13,7 +11,7 @@ export default async function Icon() {
   try {
     // Fetch league data directly from Sleeper API
     const response = await fetch(
-      `https://api.sleeper.app/v1/league/${LEAGUE_ID}`,
+      `https://api.sleeper.app/v1/league/${(await currentLeagueId())}`,
       { next: { revalidate: 3600 } } // Cache for 1 hour
     );
 

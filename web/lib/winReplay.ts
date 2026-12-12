@@ -20,6 +20,7 @@ import { seasonSpread } from '@/lib/liveSave';
 import { logHours, weekLog, type GameState, type LogEntry } from '@/lib/statsLog';
 import type { SleeperLeague, SleeperMatchup } from '@/lib/types';
 import { BIG_PLAYS_KEPT, biggestPlays, dropRetractions, liveMoments, roundOdds, type GamePlays, type LiveState, type PlayEvent, type WinHistory } from '@/lib/winHistory';
+import { currentLeagueId } from '@/lib/currentLeague';
 
 /** Seconds between the chart's points while games are on (the log has one entry per 30 at most) */
 export const STEP_SECONDS = 60;
@@ -331,7 +332,7 @@ export async function replayWeek(league: SleeperLeague, week: number): Promise<W
 
 /** This league's week from the shared log, in the chart's shape (null for another season or without a log) */
 export async function replayHistory(season: string, week: number): Promise<WinHistory | null> {
-  const league = await fetchJson<SleeperLeague>(`${SLEEPER_CONFIG.baseUrl}/league/${SLEEPER_CONFIG.leagueId}`, 60);
+  const league = await fetchJson<SleeperLeague>(`${SLEEPER_CONFIG.baseUrl}/league/${(await currentLeagueId())}`, 60);
   if (league.season !== season) return null;
   return replayWeek(league, week);
 }

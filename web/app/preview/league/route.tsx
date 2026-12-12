@@ -3,13 +3,15 @@ import { fetchJson } from '@/lib/oddsData';
 import { getCustomTeamName } from '@/lib/analyze/teamIdentity';
 import { leagueImage } from '@/lib/shareImage';
 import type { SleeperLeague, SleeperRoster, SleeperUser } from '@/lib/types';
+import { currentLeagueId } from '@/lib/currentLeague';
 
 /** Teams shown on the league's card */
 const TOP = 6;
 
 /** The league's preview picture (a plain link to the site): its photo, the week and the standings' top */
 export async function GET() {
-  const { baseUrl, leagueId } = SLEEPER_CONFIG;
+  const { baseUrl } = SLEEPER_CONFIG;
+  const leagueId = await currentLeagueId();
   const [league, users, rosters] = await Promise.all([
     fetchJson<SleeperLeague>(`${baseUrl}/league/${leagueId}`, CACHE_CONFIG.leagueData),
     fetchJson<SleeperUser[]>(`${baseUrl}/league/${leagueId}/users`, CACHE_CONFIG.leagueData),

@@ -14,6 +14,7 @@ import { positionTotals } from '@/lib/playerPage';
 import { getTeamName } from '@/lib/analyze/teamIdentity';
 import type { HistoryData } from '@/lib/analyze/history';
 import type { LeagueData, SleeperLeague, SleeperRoster, SleeperUser } from '@/lib/types';
+import { currentLeagueId } from '@/lib/currentLeague';
 
 const POSITIONS = ['QB', 'RB', 'WR', 'TE', 'K', 'DEF'];
 
@@ -138,7 +139,8 @@ async function standingsOrder(league: SleeperLeague, history: HistoryData | null
 
 /** The search index: players (with who has them now) and managers */
 export async function searchIndex(): Promise<SearchIndex> {
-  const { baseUrl, leagueId } = SLEEPER_CONFIG;
+  const { baseUrl } = SLEEPER_CONFIG;
+  const leagueId = await currentLeagueId();
   const league = await fetchJson<SleeperLeague>(`${baseUrl}/league/${leagueId}`, CACHE_CONFIG.leagueData);
   const final = league.status === 'complete';
   const [list, rosters, users, history] = await Promise.all([

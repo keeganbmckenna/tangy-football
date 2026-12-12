@@ -32,6 +32,7 @@ import { liveWeekOdds } from '@/lib/liveWeek';
 import { weeklyWinProbability } from '@/lib/analyze/trade';
 import { loadPlayoffRunBase, runPlayoffs, type PlayoffRunBase } from '@/lib/playoffRunData';
 import type { PlayoffRun } from '@/lib/analyze/playoffRun';
+import { currentLeagueId } from '@/lib/currentLeague';
 
 
 // Bump when the model or response shape changes: cached results outlive deploys
@@ -202,7 +203,8 @@ async function withLive(league: SleeperLeague, base: PlayoffOddsResponse, tiebre
  * CACHE_CONFIG.playoffOdds seconds, so roster moves feed the projections).
  */
 export async function getPlayoffOdds(asked: Tiebreak = 'league'): Promise<PlayoffOddsResponse> {
-  const { leagueId, baseUrl } = SLEEPER_CONFIG;
+  const { baseUrl } = SLEEPER_CONFIG;
+  const leagueId = await currentLeagueId();
   const league = await fetchJson<SleeperLeague>(`${baseUrl}/league/${leagueId}`, CACHE_CONFIG.leagueData);
   const lastScored = league.settings?.last_scored_leg ?? 0;
   // A season without the league's own tiebreak is the same either way: one copy

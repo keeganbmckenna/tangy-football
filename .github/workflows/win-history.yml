@@ -34,9 +34,10 @@ jobs:
         run: npm ci
       - name: The current season
         id: season
-        # An assignment, so a failed Sleeper call stops the job instead of passing on an empty season
+        # The newest season (it follows the league's renewals); an assignment, so a failed
+        # lookup stops the job instead of passing on an empty season
         run: |
-          season=$(curl -fsS --max-time 60 https://api.sleeper.app/v1/league/1323741311471194112 | python3 -c 'import json,sys; print(json.load(sys.stdin)["season"])')
+          season=$(python3 scripts/current_league.py season)
           echo "season=$season" >> "$GITHUB_OUTPUT"
       - name: Play-by-play timelines
         run: uv run python scripts/build_play_timelines.py ${{ steps.season.outputs.season }} --recent 2

@@ -13,6 +13,7 @@ import { discountInjured, fetchJson, projectedPoints, teamsPlaying, weekValues, 
 import { leaguePoints } from '@/lib/analyze/live';
 import { getAvatarUrl, getTeamName } from '@/lib/analyze/teamIdentity';
 import type { LeagueData, SleeperDraft, SleeperDraftPick, SleeperLeague, SleeperMatchup, SleeperRoster, SleeperTransaction, SleeperUser } from '@/lib/types';
+import { currentLeagueId } from '@/lib/currentLeague';
 
 const SLEEPER_COM = 'https://api.sleeper.com';
 /** NFL seasons on a player's page at first (more if the league goes back further); earlier ones come on request */
@@ -387,7 +388,7 @@ function seasonFor(id: string, position: string, season: string, chain: SleeperL
 export async function playerEarlierSeasons(id: string, before: number): Promise<{ seasons: PlayerSeason[]; moreSeasons: boolean } | null> {
   const player = await fetchJson<SleeperPlayer | null>(`${SLEEPER_COM}/players/nfl/${id}`, CACHE_CONFIG.playerData).catch(() => null);
   if (!player?.player_id) return null;
-  const chain = await buildLeagueChain(SLEEPER_CONFIG.baseUrl, SLEEPER_CONFIG.leagueId);
+  const chain = await buildLeagueChain(SLEEPER_CONFIG.baseUrl, (await currentLeagueId()));
   const first = firstSeason(player, Number(chain[0].season));
   const from = Math.max(first, before - MAX_SEASONS);
   const names = Array.from({ length: Math.max(0, before - from) }, (_, i) => String(before - 1 - i));
@@ -401,7 +402,7 @@ export async function playerPage(id: string): Promise<PlayerPageData | null> {
   const player = await fetchJson<SleeperPlayer | null>(`${SLEEPER_COM}/players/nfl/${id}`, CACHE_CONFIG.playerData).catch(() => null);
   if (!player?.player_id) return null;
   const position = player.position ?? '';
-  const chain = await buildLeagueChain(SLEEPER_CONFIG.baseUrl, SLEEPER_CONFIG.leagueId);
+  const chain = await buildLeagueChain(SLEEPER_CONFIG.baseUrl, (await currentLeagueId()));
   const current = chain[0];
   const oldest = chain[chain.length - 1];
   const currentSeason = Number(current.season);

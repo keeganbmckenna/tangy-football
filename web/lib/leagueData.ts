@@ -8,10 +8,12 @@ import { withScoreEdits } from '@/lib/scoreEdits';
 import { SLEEPER_CONFIG, CACHE_CONFIG, cacheFor, FRESH_TAG } from '@/lib/config';
 import { buildLeagueChain, rostersUrl } from '@/lib/sleeper';
 import type { LeagueData, SleeperUser, SleeperRoster, SleeperMatchup, SleeperBracketMatchup } from '@/lib/types';
+import { currentLeagueId } from '@/lib/currentLeague';
 
 /** The season's league data (the latest season without one), or null for a season the league didn't play */
 export async function loadLeagueData(seasonParam?: string | null): Promise<LeagueData | null> {
-  const { leagueId: baseLeagueId, baseUrl, maxWeeks } = SLEEPER_CONFIG;
+  const { baseUrl, maxWeeks } = SLEEPER_CONFIG;
+  const baseLeagueId = await currentLeagueId();
   const leagues = await buildLeagueChain(baseUrl, baseLeagueId);
   const availableSeasons = Array.from(new Set(leagues.map((league) => league.season)));
   const targetLeague = seasonParam

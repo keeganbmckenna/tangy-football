@@ -13,6 +13,7 @@ import { getAvatarUrl, getTeamName } from '@/lib/analyze/teamIdentity';
 import { bracketResults, postseasonKind, type HistoryData, type HistoryGame, type HistorySeason } from '@/lib/analyze/history';
 import { LEGACY_CHAMPIONS, LEGACY_SEASONS, MANAGER_FIRST_NAMES } from '@/lib/data/legacyHistory';
 import type { LeagueData, SleeperBracketMatchup, SleeperLeague, SleeperMatchup, SleeperRoster, SleeperUser } from '@/lib/types';
+import { currentLeagueId } from '@/lib/currentLeague';
 
 async function seasonHistory(league: SleeperLeague) {
   const { baseUrl } = SLEEPER_CONFIG;
@@ -98,7 +99,8 @@ const CACHE_VERSION = 'v5';
  * at most every CACHE_CONFIG.leagueData seconds otherwise. Used by /api/history and link previews.
  */
 export async function cachedHistory(): Promise<HistoryData> {
-  const { leagueId, baseUrl } = SLEEPER_CONFIG;
+  const { baseUrl } = SLEEPER_CONFIG;
+  const leagueId = await currentLeagueId();
   const league = await fetchJson<SleeperLeague>(`${baseUrl}/league/${leagueId}`, CACHE_CONFIG.leagueData);
   const lastScored = league.settings?.last_scored_leg ?? 0;
   return unstable_cache(buildHistory, ['history', CACHE_VERSION, league.league_id, String(lastScored), league.status], {
@@ -109,7 +111,8 @@ export async function cachedHistory(): Promise<HistoryData> {
 }
 
 export async function buildHistory(): Promise<HistoryData> {
-  const { baseUrl, leagueId } = SLEEPER_CONFIG;
+  const { baseUrl } = SLEEPER_CONFIG;
+  const leagueId = await currentLeagueId();
   const leagues = await buildLeagueChain(baseUrl, leagueId);
   const seasons = await Promise.all(leagues.map(seasonHistory));
   // Each manager under their newest name and photo

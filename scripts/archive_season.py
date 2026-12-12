@@ -28,10 +28,13 @@ import sys
 import time
 import urllib.request
 
+from current_league import newest_league_id
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, 'data', 'sleeper')
 API = 'https://api.sleeper.app/v1'
-LEAGUE_ID = os.environ.get('LEAGUE_ID', '1323741311471194112')
+# The newest season (a renewed league has a new ID: current_league.py); LEAGUE_ID overrides
+LEAGUE_ID = os.environ.get('LEAGUE_ID') or newest_league_id()
 WEEKS = range(1, 19)
 POSITIONS = '&'.join(f'position%5B%5D={p}' for p in ['QB', 'RB', 'WR', 'TE', 'K', 'DEF'])
 

@@ -8,6 +8,7 @@ import type { SleeperLeague, SleeperMatchup, TeamStats } from '@/lib/types';
 import { liveWinOdds, scoreSpread, type LiveGame, type LiveMatchupOdds } from '@/lib/analyze/live';
 import { liveMatchups, scoreboard } from '@/lib/liveData';
 import { allowedScoring, fetchJson, starterProjections } from '@/lib/liveProjections';
+import { currentLeagueId } from '@/lib/currentLeague';
 
 /** The spread the Live tab's odds use: the season's week-to-week spread through the last scored week */
 export async function seasonSpread(baseUrl: string, leagueId: string, lastScoredWeek: number): Promise<number> {
@@ -36,11 +37,11 @@ export async function liveWeekNow(
   const lastScoredWeek = league.settings?.last_scored_leg ?? 0;
   if (week <= lastScoredWeek) return null;
   const scoring = league.scoring_settings ?? {};
-  const [{ matchups, allowed }, games] = await Promise.all([liveMatchups(SLEEPER_CONFIG.leagueId, league.season, week, scoring), scoreboard(league.season, week)]);
+  const [{ matchups, allowed }, games] = await Promise.all([liveMatchups((await currentLeagueId()), league.season, week, scoring), scoreboard(league.season, week)]);
   if (!games || !matchups.length) return null;
   const [projections, spread] = await Promise.all([
     starterProjections(league.season, week, lastScoredWeek, matchups, games, scoring),
-    seasonSpread(SLEEPER_CONFIG.baseUrl, SLEEPER_CONFIG.leagueId, lastScoredWeek),
+    seasonSpread(SLEEPER_CONFIG.baseUrl, (await currentLeagueId()), lastScoredWeek),
   ]);
   if (!projections) return null;
   return { odds: liveWinOdds(matchups, projections, games, spread, { allowed, allowedScoring: allowedScoring(scoring) }), games, matchups };

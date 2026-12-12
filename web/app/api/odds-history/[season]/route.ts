@@ -3,6 +3,7 @@ import { unstable_cache } from 'next/cache';
 import { SLEEPER_CONFIG, CACHE_CONFIG } from '@/lib/config';
 import { buildLeagueChain } from '@/lib/sleeper';
 import { buildOddsHistory } from '@/lib/oddsHistory';
+import { currentLeagueId } from '@/lib/currentLeague';
 
 export const dynamic = 'force-dynamic';
 
@@ -17,7 +18,8 @@ const CACHE_VERSION = 'v6'; // v6: playoff weeks' title and last-place odds
 export async function GET(_request: NextRequest, { params }: { params: Promise<{ season: string }> }) {
   try {
     const { season } = await params;
-    const { leagueId, baseUrl } = SLEEPER_CONFIG;
+    const { baseUrl } = SLEEPER_CONFIG;
+    const leagueId = await currentLeagueId();
     const leagues = await buildLeagueChain(baseUrl, leagueId);
     const league = leagues.find((l) => l.season === season);
     if (!league) return NextResponse.json({ error: `No league found for season ${season}` }, { status: 404 });

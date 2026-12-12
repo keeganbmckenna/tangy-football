@@ -27,6 +27,8 @@ it is what's committed). Downloads nflverse files into scripts/cache/nflverse/.
 """
 
 import argparse
+
+from current_league import newest_league_id
 import time
 import csv
 import functools
@@ -45,7 +47,6 @@ ARCHIVE = ROOT / "data" / "sleeper"
 CACHE = ROOT / "scripts" / "cache"
 OUT = CACHE / "timelines"
 SLEEPER = "https://api.sleeper.app/v1"
-LEAGUE_ID = "1323741311471194112"
 # nflverse team codes that differ from Sleeper's
 TEAM = {"LA": "LAR"}
 
@@ -71,7 +72,8 @@ def download(url: str, path: Path, refresh: bool = False) -> Path:
 
 def league_for(season: str) -> dict:
     """This league's Sleeper league for a season, following previous_league_id back"""
-    league = get(f"{SLEEPER}/league/{LEAGUE_ID}")
+    # From the newest season (a renewed league has a new ID: current_league.py)
+    league = get(f"{SLEEPER}/league/{newest_league_id()}")
     while league and league["season"] != season:
         prev = league.get("previous_league_id")
         league = get(f"{SLEEPER}/league/{prev}") if prev and prev != "0" else None
