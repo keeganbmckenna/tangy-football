@@ -24,6 +24,7 @@ import { lifetimeLuck } from '@/lib/analyze/lifetimeLuck';
 import { getHeatmapColorByRatio } from '@/lib/constants';
 import { signed } from '@/lib/format';
 import { useGameLink, type GameRef } from '@/hooks/useGameLink';
+import { AvatarImage } from '@/components/ui/TeamAvatar';
 import {
   allTimeStandings,
   DEFAULT_ERA,
@@ -70,8 +71,7 @@ function Avatar({ m, size = 8 }: { m?: HistoryManager; size?: number }) {
   const [failed, setFailed] = useState(false);
   const cls = size === 8 ? 'h-8 w-8' : 'h-6 w-6';
   if (m?.avatarUrl && !failed) {
-    // eslint-disable-next-line @next/next/no-img-element
-    return <img src={m.avatarUrl} alt="" onError={() => setFailed(true)} className={`${cls} shrink-0 rounded-full object-cover`} />;
+    return <AvatarImage url={m.avatarUrl} onError={() => setFailed(true)} className={`${cls} shrink-0 rounded-full object-cover`} />;
   }
   return (
     <div className={`${cls} flex shrink-0 items-center justify-center rounded-full bg-[var(--neutral-bg)] text-xs font-semibold text-[var(--neutral-text)]`}>

@@ -13,6 +13,7 @@ import { useColumnPicker, type ColumnPicker, type PickableColumn } from '@/hooks
 import ColumnChips from './ui/ColumnChips';
 import { formatOdds } from '@/lib/analyze/playoffOdds';
 import type { Clinch, Clinches } from '@/hooks/useClinches';
+import { AvatarImage } from '@/components/ui/TeamAvatar';
 
 /** The standings' marks, in the order they show: a bye and the division each also mean a playoff spot */
 const MARKS = [
@@ -131,8 +132,7 @@ function Short({ short, long }: { short: string; long: string }) {
 function TeamAvatar({ url, name }: { url: string | null | undefined; name: string }) {
   const [failed, setFailed] = useState(false);
   if (url && !failed) {
-    // eslint-disable-next-line @next/next/no-img-element
-    return <img src={url} alt="" onError={() => setFailed(true)} className="w-10 h-10 shrink-0 rounded-full object-cover" />;
+    return <AvatarImage url={url} onError={() => setFailed(true)} className="w-10 h-10 shrink-0 rounded-full object-cover" />;
   }
   return (
     <div className="w-10 h-10 shrink-0 rounded-full bg-[var(--neutral-bg)] flex items-center justify-center text-[var(--neutral-text)] font-semibold">
@@ -299,7 +299,7 @@ function DivisionCard({
     <div data-search="Division Standings" className="section-card bg-[var(--surface-elevated)] rounded-lg shadow overflow-hidden">
       <div className="section-header bg-gradient-to-r from-blue-500 to-blue-700 px-4 py-3" data-tone="primary">
         <h3 className="flex items-center gap-2.5 text-lg font-bold text-white">
-          {avatar && <Image src={avatar} alt="" width={32} height={32} unoptimized className="h-8 w-8 shrink-0 rounded-full object-cover ring-1 ring-white/30" />}
+          {avatar && <Image src={avatar} alt="" width={64} height={64} className="h-8 w-8 shrink-0 rounded-full object-cover ring-1 ring-white/30" />}
           {division.divisionName || `Division ${division.division}`}
         </h3>
       </div>

@@ -20,6 +20,7 @@ import type { HistoryData, HistoryManager } from '@/lib/analyze/history';
 import type { TradeHistoryResponse, TradeHistorySide } from '@/lib/analyze/trade';
 import { signed, ppChange } from '@/lib/format';
 import LineupWeeks from '@/components/LineupWeeks';
+import { AvatarImage } from '@/components/ui/TeamAvatar';
 
 interface TradeHistoryProps {
   history: HistoryData;
@@ -75,8 +76,7 @@ const HEAD = 'text-[11px] font-semibold uppercase tracking-wider text-[var(--mut
 function Avatar({ url, name }: { url: string | null; name: string }) {
   const [failed, setFailed] = useState(false);
   if (url && !failed) {
-    // eslint-disable-next-line @next/next/no-img-element
-    return <img src={url} alt="" onError={() => setFailed(true)} className="h-8 w-8 shrink-0 rounded-full object-cover" />;
+    return <AvatarImage url={url} onError={() => setFailed(true)} className="h-8 w-8 shrink-0 rounded-full object-cover" />;
   }
   return (
     <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--neutral-bg)] text-xs font-semibold text-[var(--neutral-text)]">

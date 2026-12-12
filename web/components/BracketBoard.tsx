@@ -1,6 +1,7 @@
 'use client';
 
 import TeamAvatar from '@/components/ui/TeamAvatar';
+import { managerLabel } from '@/lib/managerName';
 
 /**
  * Bracket layout shared by the projected brackets (Playoffs tab during the
@@ -60,7 +61,7 @@ function Slot({ team, decided }: { team: BoardTeam; decided: boolean }) {
     return <div className="flex h-10 items-center text-sm text-[var(--muted)]">TBD</div>;
   }
   const lost = decided && !team.won;
-  const caption = team.caption ?? (team.username ? `@${team.username}` : null);
+  const caption = team.caption ?? (team.username ? managerLabel(team.username) : null);
   return (
     <div className={`flex items-center gap-2 ${lost ? 'opacity-60' : ''}`}>
       {/* No bubble at all where seeds aren't known (seed left out); null is an unseeded team */}

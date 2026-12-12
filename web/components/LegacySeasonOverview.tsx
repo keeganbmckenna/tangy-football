@@ -2,6 +2,7 @@
 
 import BracketBoard, { type BoardGame, type BoardTeam } from '@/components/BracketBoard';
 import SectionCard from '@/components/ui/SectionCard';
+import { mineRow, useMyTeam } from '@/hooks/useMyTeam';
 import { LEGACY_CHAMPIONS, LEGACY_SEASONS, MANAGER_FIRST_NAMES, type LegacyFinal, type LegacyGame } from '@/lib/data/legacyHistory';
 
 interface LegacySeasonOverviewProps {
@@ -54,6 +55,7 @@ function FinalOnly({ final }: { final: LegacyFinal }) {
 
 /** Overview for a season before Sleeper: the final standings and top three, and the playoff bracket where it's known */
 export default function LegacySeasonOverview({ season }: LegacySeasonOverviewProps) {
+  const me = useMyTeam();
   const data = LEGACY_SEASONS.find((s) => s.season === season);
   if (!data) {
     const final = LEGACY_CHAMPIONS.find((s) => s.season === season);
@@ -106,7 +108,10 @@ export default function LegacySeasonOverview({ season }: LegacySeasonOverviewPro
             </thead>
             <tbody className="divide-y divide-[var(--border)]">
               {data.teams.map((t) => (
-                <tr key={t.rank} className={t.rank === data.playoffTeams ? 'border-b-2 border-b-[var(--muted)]' : undefined}>
+                <tr
+                  key={t.rank}
+                  className={`${t.rank === data.playoffTeams ? 'border-b-2 border-b-[var(--muted)]' : ''} ${mineRow(!!me.username && t.owner.toLowerCase() === me.username.toLowerCase())}`.trim() || undefined}
+                >
                   <td className="px-4 py-2 text-[var(--muted)]">{t.rank}</td>
                   <td className="px-4 py-2 font-medium text-[var(--foreground)]">{t.teamName}</td>
                   <td className="px-4 py-2 text-[var(--foreground)]">

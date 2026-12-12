@@ -6,6 +6,7 @@ import SectionCard from '@/components/ui/SectionCard';
 import { lineupAdvice } from '@/lib/analyze/lineupAssistant';
 import type { TradeDataResponse } from '@/lib/analyze/trade';
 import type { TeamStats } from '@/lib/types';
+import { managerName } from '@/lib/managerName';
 
 interface LineupAssistantProps {
   data: TradeDataResponse;
@@ -26,8 +27,14 @@ export default function LineupAssistant({ data, teamStats }: LineupAssistantProp
   const weekPts = (id: string) => (week === null ? 0 : inputs.projections[id]?.[week] ?? 0);
 
   const lineup = useMemo(
-    () => (me === null || !setLineups ? null : lineupAdvice(inputs, me, setLineups.starters[me] ?? [], setLineups.week)),
-    [inputs, me, setLineups]
+    () => {
+      if (me === null || !setLineups) return null;
+      // Once the week has kicked off, players whose games have started are locked
+      const live = data.model.live;
+      const locked = new Set(live && live.week === setLineups.week ? live.locked : []);
+      return lineupAdvice(inputs, me, setLineups.starters[me] ?? [], setLineups.week, locked);
+    },
+    [inputs, me, setLineups, data.model.live]
   );
   if (!setLineups) return null;
   const gain = lineup ? lineup.bestTotal - lineup.setTotal : 0;
@@ -41,8 +48,8 @@ export default function LineupAssistant({ data, teamStats }: LineupAssistantProp
         <div className="space-y-2">
           <p>
             Projections are the same as the trade tools use: Sleeper’s projection for the week blended with each player’s
-            season so far. A player on bye or out is projected for 0. Sleeper locks a player once his game kicks off, so
-            later in the week only the swaps for games still to come can be made.
+            season so far. A player on bye or out is projected for 0. Once a player&apos;s game kicks off Sleeper locks
+            him, so only swaps between players still to play are suggested.
           </p>
         </div>
       }
@@ -58,10 +65,10 @@ export default function LineupAssistant({ data, teamStats }: LineupAssistantProp
           >
             <option value="">Choose your team</option>
             {[...teamStats]
-              .sort((x, y) => x.username.localeCompare(y.username, undefined, { sensitivity: 'base' }))
+              .sort((x, y) => managerName(x.username).localeCompare(managerName(y.username), undefined, { sensitivity: 'base' }))
               .map((t) => (
                 <option key={t.rosterId} value={t.rosterId}>
-                  {t.username}
+                  {managerName(t.username)}
                 </option>
               ))}
           </select>

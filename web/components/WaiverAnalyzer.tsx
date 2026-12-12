@@ -12,6 +12,7 @@ import { PositionChips, positionsOf } from '@/components/ui/FinderFilters';
 import MoveImpact from '@/components/MoveImpact';
 import { lockedMoves, meansAfterTrade, rosterAfterTrade, type TradeDataResponse, type TradePlayerInfo } from '@/lib/analyze/trade';
 import type { TeamStats } from '@/lib/types';
+import { managerName } from '@/lib/managerName';
 
 export interface WaiverPreset {
   me: number;
@@ -38,7 +39,7 @@ export default function WaiverAnalyzer({ data, teamStats, initial = null }: { da
   const simulate = useOddsSimulator(data);
   const resultsRef = useRef<HTMLDivElement | null>(null);
   const { inputs } = data;
-  const name = (id: number | null) => teamStats.find((t) => t.rosterId === id)?.username.trim() ?? (id === null ? '' : `Team ${id}`);
+  const name = (id: number | null) => { const u = teamStats.find((t) => t.rosterId === id)?.username.trim(); return u ? managerName(u) : id === null ? '' : `Team ${id}`; };
   const playerName = (id: string) => data.players[id]?.name ?? id;
   const list = (ids: string[]) => {
     const names = ids.map(playerName);
@@ -87,10 +88,10 @@ export default function WaiverAnalyzer({ data, teamStats, initial = null }: { da
           >
             <option value="">Choose your team</option>
             {[...teamStats]
-              .sort((x, y) => x.username.localeCompare(y.username, undefined, { sensitivity: 'base' }))
+              .sort((x, y) => managerName(x.username).localeCompare(managerName(y.username), undefined, { sensitivity: 'base' }))
               .map((t) => (
                 <option key={t.rosterId} value={t.rosterId}>
-                  {t.username}
+                  {managerName(t.username)}
                 </option>
               ))}
           </select>
@@ -208,6 +209,7 @@ export default function WaiverAnalyzer({ data, teamStats, initial = null }: { da
               before={{ model: data.model, odds: baseOdds }}
               after={{ model: move.model, odds: afterOdds }}
               beforeLabel="without the move"
+              playoffs={data.remaining.length === 0}
             >
               <HowItWorks className="rounded-lg border border-[var(--border)] p-4">
                 <p>
