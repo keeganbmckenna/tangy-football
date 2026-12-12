@@ -123,6 +123,26 @@ function DataThrough({ leagueData, regularSeasonEnd }: { leagueData: LeagueData;
  * The Overview's standings, with each team's playoff odds (as on the Playoffs tab) while the
  * season is in progress
  */
+/**
+ * The odds week by week after the regular season. In the playoffs of the season being played it
+ * ends on Who Wins It All's title and last-place odds (its 'Now' point), so the two agree.
+ */
+function SeasonOddsChart({ season, teamStats, current }: { season: string; teamStats: TeamStats[]; current: boolean }) {
+  const { data } = usePlayoffOdds(current);
+  const run = current && data?.run && data.run.champion === null ? data.run : null;
+  const now = run
+    ? {
+        teams: Object.fromEntries(
+          teamStats.map((t) => {
+            const r = run.teams.find((x) => x.rosterId === t.rosterId);
+            return [t.rosterId, { champion: r?.bracket === 'winners' ? r.first : 0, lastPlace: r?.bracket === 'losers' ? r.first : 0 }];
+          })
+        ),
+      }
+    : null;
+  return <OddsHistoryChart season={season} teamStats={teamStats} complete liveOdds={now} liveWeek={run?.week} />;
+}
+
 function OverviewPlayoffRace({ withOdds, leagueData, ...props }: React.ComponentProps<typeof PlayoffRace> & { withOdds: boolean; leagueData: LeagueData | null }) {
   const { data, error } = usePlayoffOdds(withOdds);
   const clinches = useClinches(leagueData, props.standings, withOdds);
@@ -1024,7 +1044,7 @@ export default function App() {
             {!regularSeasonInProgress && leagueData && !isLegacySeason && (
               <ErrorBoundary>
                 <section>
-                  <OddsHistoryChart season={selectedSeason || leagueData.league.season} teamStats={teamStats} complete />
+                  <SeasonOddsChart season={selectedSeason || leagueData.league.season} teamStats={teamStats} current={isCurrentSeason} />
                 </section>
               </ErrorBoundary>
             )}
