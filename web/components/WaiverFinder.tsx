@@ -135,6 +135,10 @@ export default function WaiverFinder({ data, teamStats, onOpen }: WaiverFinderPr
             id="waiver-team"
             value={me ?? ''}
             onChange={(e) => {
+              // A search still running is for the team before: stop it, so its results don't land under this one
+              worker.current?.terminate();
+              worker.current = null;
+              setRunning(false);
               setMe(e.target.value ? Number(e.target.value) : null);
               setOptions({ ...options, target: 'season', keep: [] });
               setResults(null);

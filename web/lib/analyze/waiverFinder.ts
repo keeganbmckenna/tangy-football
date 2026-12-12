@@ -19,6 +19,7 @@ import { simulatePlayoffOdds, type OddsResult } from './playoffOdds';
 import {
   expectedWins,
   lineupByWeek,
+  playoffWeekEdge,
   meansAfterTrade,
   type RosterChange,
   type TradeModel,
@@ -100,8 +101,10 @@ export function findPickups(
   const sims = options.sims ?? 5000;
   const seed = options.seed ?? 2026;
   const size = Math.max(1, Math.min(3, Math.round(options.adds ?? 1)));
-  const regular = inputs.weeks.filter((w) => w <= data.regularSeasonEnd);
-  const avg = (byWeek: Record<number, number>) => regular.reduce((s, w) => s + byWeek[w], 0) / Math.max(regular.length, 1);
+  // Every week left, playoffs included: a free agent on bye now can still be worth it for the playoffs
+  const avg = (byWeek: Record<number, number>) => inputs.weeks.reduce((s, w) => s + (byWeek[w] ?? 0), 0) / Math.max(inputs.weeks.length, 1);
+  // The rest of the season's worth: the regular season's games left, then the playoff weeks
+  const seasonWins = (m: TradeModel) => expectedWins(me, data.remaining, m) + playoffWeekEdge(me, inputs.weeks, data.regularSeasonEnd, m);
   const target = options.target;
   const game = typeof target === 'number' ? data.remaining.find((g) => g.week === target && (g.a === me || g.b === me)) : undefined;
   const opponent = game ? (game.a === me ? game.b : game.a) : null;
@@ -110,7 +113,7 @@ export function findPickups(
       ? gameWinProbability(m, game.week, me, opponent)
       : 0;
 
-  const baseWins = expectedWins(me, data.remaining, data.model);
+  const baseWins = seasonWins(data.model);
   const baseWeekWin = winOdds(data.model);
   const baseLineup = lineupByWeek(inputs, inputs.rosters[me] ?? []);
 
@@ -132,7 +135,7 @@ export function findPickups(
         add: [...adds].sort((a, b) => (data.players[b]?.expectedPerWeek ?? 0) - (data.players[a]?.expectedPerWeek ?? 0)),
         drop: change.dropped,
         means: model,
-        score: typeof target === 'number' ? weekWin - baseWeekWin : expectedWins(me, data.remaining, model) - baseWins,
+        score: typeof target === 'number' ? weekWin - baseWeekWin : seasonWins(model) - baseWins,
         lineup: [avg(baseLineup), avg(after)],
         weekLineup: typeof target === 'number' ? [baseLineup[target] ?? 0, after[target] ?? 0] : [0, 0],
         weekWin,
@@ -259,7 +262,9 @@ export function bestPickups(data: TradeDataResponse, model: TradeModel, change: 
   const id = change.rosterId;
   const pool = candidates(data).filter((fa) => !exclude.includes(fa) && !change.after.includes(fa));
   const adds: string[] = [];
-  let current = expectedWins(id, data.remaining, model);
+  // The regular season's games left and the playoff weeks (playoffWeekEdge), so a playoff-only pickup counts
+  const worth = (m: TradeModel) => expectedWins(id, data.remaining, m) + playoffWeekEdge(id, inputs.weeks, data.regularSeasonEnd, m);
+  let current = worth(model);
   for (let step = 0; step < max; step++) {
     let best: { fa: string; wins: number } | null = null;
     for (const fa of pool) {
@@ -267,7 +272,7 @@ export function bestPickups(data: TradeDataResponse, model: TradeModel, change: 
       const next = withPickups(inputs, change, [...adds, fa]);
       if ([...adds, fa].some((a) => !next.after.includes(a))) continue;
       const { model: m } = meansAfterTrade(model, inputs, [{ ...next, before: change.after }]);
-      const wins = expectedWins(id, data.remaining, m);
+      const wins = worth(m);
       if (!best || wins > best.wins) best = { fa, wins };
     }
     if (!best || best.wins - current < PICKUP_MIN_WINS) break;

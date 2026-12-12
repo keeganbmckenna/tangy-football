@@ -26,7 +26,9 @@ export const SCHEDULE_URL = 'https://api.sleeper.com/schedule/nfl/regular';
 const POSITIONS = ['QB', 'RB', 'WR', 'TE', 'K', 'DEF'];
 
 export const fetchJson = async <T,>(url: string, revalidate: number | false): Promise<T> => {
-  const response = await fetch(url, revalidate === false ? { cache: 'no-store' } : cacheFor(revalidate));
+  // A stalled Sleeper shouldn't hold the function to its time limit
+  const signal = AbortSignal.timeout(20_000);
+  const response = await fetch(url, revalidate === false ? { cache: 'no-store', signal } : { ...cacheFor(revalidate), signal });
   if (!response.ok) throw new Error(`Sleeper request failed (${response.status}): ${url}`);
   return scoreEditsFor(url, (await response.json()) as T);
 };

@@ -79,3 +79,17 @@ describe("Sleeper's float scores", () => {
     expect(b.points_original).toBeUndefined();
   });
 });
+
+describe('an edit during the live week', () => {
+  it('stands when the live stats recount the lineup', async () => {
+    const { withLivePoints } = await import('../analyze/live');
+    const [edited] = withScoreEdits([
+      { roster_id: 1, matchup_id: 1, points: 50, custom_points: 70, starters: ['a', 'b'], players: ['a', 'b'], players_points: { a: 20, b: 30 } },
+    ] as unknown as SleeperMatchup[]);
+    const [live] = withLivePoints([edited], { a: { pts_ppr: 25 } }, { pts_ppr: 1 });
+    expect(live.points).toBe(70);
+    // The lineup's own total follows the fresher stats
+    expect(live.points_original).toBe(55);
+    expect(scoreEdit(live)).toBe(15);
+  });
+});

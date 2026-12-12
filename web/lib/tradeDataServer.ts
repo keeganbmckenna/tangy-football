@@ -5,6 +5,7 @@
  */
 
 import { unstable_cache } from 'next/cache';
+import { currentWeek as currentWeekOf } from '@/lib/analyze/live';
 import { SLEEPER_CONFIG, CACHE_CONFIG, FRESH_TAG } from '@/lib/config';
 import type { SleeperLeague } from '@/lib/types';
 import { fetchJson, loadOddsInputs, teamsPlaying } from '@/lib/oddsData';
@@ -53,7 +54,7 @@ async function marketValues(league: SleeperLeague): Promise<Record<string, numbe
 async function build(league: SleeperLeague): Promise<TradeDataResponse> {
   const [odds, values, schedule] = await Promise.all([loadOddsInputs(league), marketValues(league), teamsPlaying(league.season)]);
   const settings = league.settings ?? {};
-  const currentWeek = settings.leg ?? 0;
+  const currentWeek = currentWeekOf(settings.leg ?? 0, settings.last_scored_leg ?? 0);
   const tradeDeadline = settings.trade_deadline ?? 0;
 
   // Expected points (projection blended with season production, as the odds
@@ -168,7 +169,13 @@ export async function getTradeData(): Promise<TradeDataResponse> {
     revalidate: CACHE_CONFIG.tradeData,
     tags: [FRESH_TAG],
   });
-  const data = await cached();
+  const cachedData = await cached();
+  // The week and whether trades are open come from the league just fetched: the cached build keeps
+  // the week it was made in until a week is scored, a day or more behind Sleeper's
+  const week = currentWeekOf(league.settings?.leg ?? 0, lastScored);
+  const deadline = league.settings?.trade_deadline ?? 0;
+  const open = cachedData.remaining.length > 0 && league.status === 'in_season' && (deadline === 0 || week <= deadline);
+  const data = { ...cachedData, currentWeek: week, open };
   // The week being played, once it has kicked off: its games at the live odds, and which players
   // have played (they stay on their team until next week)
   const live = data.open || data.remaining.length ? await liveWeekOdds(league) : null;

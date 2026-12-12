@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Area, AreaChart, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { fetchFirst, useSharedFetch } from '@/hooks/useSharedFetch';
+import { fetchFirst, forgetShared, useSharedFetch } from '@/hooks/useSharedFetch';
 import { biggestPlays, cleanPlay, type WinHistory } from '@/lib/winHistory';
 import { percent } from '@/lib/format';
 
@@ -109,11 +109,16 @@ export default function WinSwing(props: WinSwingProps) {
   // A finished week: the play-by-play replay, or the live log's replay until it's built
   const saved = `/api/live/history?season=${season}&week=${week}`;
   // A live refresh keeps the last chart up until the new one arrives, so the dialog doesn't jump
+  const historyKey = `win-history:${season}:${week}:${live ? refreshKey : ''}`;
   const { data, error } = useSharedFetch<WinHistory>(
-    `win-history:${season}:${week}:${live ? refreshKey : ''}`,
+    historyKey,
     () => fetchFirst(live ? [saved] : [`/data/win-history/${season}/${week}.json`, saved], 'the win history'),
     `win-history:${season}:${week}:`
   );
+  // A live week reloads every few seconds: once the new one is in, the earlier copies aren't needed
+  useEffect(() => {
+    if (data) forgetShared(`win-history:${season}:${week}:`, historyKey);
+  }, [data, season, week, historyKey]);
   const m = data?.matchups.find((x) => (x.a === a.rosterId && x.b === b.rosterId) || (x.a === b.rosterId && x.b === a.rosterId));
   // While a finished week's chart loads, its space is held so the lineups under it don't jump
   if (!data) return error || live || full || Number(season) < FIRST_SEASON ? null : <Loading />;

@@ -12,6 +12,7 @@ import { fetchJson } from '@/lib/oddsData';
 import { managerProfile } from '@/lib/analyze/managerProfile';
 import { firstSide, picturePath, shareMatchup, shareWeek, type ShareMatchup, type ShareWeek } from '@/lib/shareData';
 import type { SleeperLeague } from '@/lib/types';
+import { percent } from '@/lib/format';
 
 const SITE = 'Tangy Football';
 
@@ -35,7 +36,7 @@ export function matchupLines(m: ShareMatchup): string[] {
   const p = m.odds?.[m.odds.length - 1];
   return [
     `${m.season} week ${m.week}, ${m.status === 'final' ? 'final' : 'live'}${m.leadChanges ? ` · ${m.leadChanges} lead change${m.leadChanges === 1 ? '' : 's'}` : ''}`,
-    ...(m.status === 'live' && p !== undefined ? [`${p >= 0.5 ? m.a.name : m.b.name} ${Math.round(Math.max(p, 1 - p) * 100)}% to win`] : []),
+    ...(m.status === 'live' && p !== undefined ? [`${p >= 0.5 ? m.a.name : m.b.name} ${percent(Math.max(p, 1 - p))} to win`] : []),
     ...(m.swing ? [`Biggest swing: ${m.swing.desc} (${m.swing.team} ${Math.round(m.swing.from * 100)}% to ${Math.round(m.swing.to * 100)}%)`] : []),
   ];
 }

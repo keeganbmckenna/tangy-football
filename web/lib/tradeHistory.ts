@@ -268,17 +268,9 @@ export async function buildTradeHistory(league: SleeperLeague): Promise<TradeHis
       const rosterPositions = league.roster_positions ?? [];
 
       const teams: OddsTeam[] = rosters.map((r) => {
-        const rec = record(matchups, r.roster_id, w0 - 1);
-        return {
-          rosterId: r.roster_id,
-          teamName: '',
-          username: '',
-          division: division.get(r.roster_id) ?? 0,
-          wins: rec.wins,
-          losses: rec.losses,
-          ties: rec.ties,
-          pointsFor: rec.pointsFor,
-        };
+        // With the division record, for a season that breaks ties on it (as the Playoffs tab does)
+        const { wins, losses, ties, pointsFor, divWins, divLosses, divTies } = record(matchups, r.roster_id, w0 - 1, division);
+        return { rosterId: r.roster_id, teamName: '', username: '', division: division.get(r.roster_id) ?? 0, wins, losses, ties, pointsFor, divWins, divLosses, divTies };
       });
       const weeklyScores = Object.fromEntries(rosters.map((r) => [r.roster_id, record(matchups, r.roster_id, w0 - 1).scores]));
       const lineups: Record<number, Record<number, number>> = {};

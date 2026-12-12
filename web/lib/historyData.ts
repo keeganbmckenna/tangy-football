@@ -6,7 +6,7 @@
  */
 
 import { unstable_cache } from 'next/cache';
-import { SLEEPER_CONFIG, CACHE_CONFIG } from '@/lib/config';
+import { SLEEPER_CONFIG, CACHE_CONFIG, FRESH_TAG } from '@/lib/config';
 import { buildLeagueChain, rostersUrl } from '@/lib/sleeper';
 import { fetchJson } from '@/lib/oddsData';
 import { getAvatarUrl, getTeamName } from '@/lib/analyze/teamIdentity';
@@ -103,6 +103,8 @@ export async function cachedHistory(): Promise<HistoryData> {
   const lastScored = league.settings?.last_scored_leg ?? 0;
   return unstable_cache(buildHistory, ['history', CACHE_VERSION, league.league_id, String(lastScored), league.status], {
     revalidate: CACHE_CONFIG.leagueData,
+    // The header's refresh button clears it too
+    tags: [FRESH_TAG],
   })();
 }
 

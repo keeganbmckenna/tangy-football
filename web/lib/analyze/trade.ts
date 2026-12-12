@@ -307,6 +307,27 @@ export function gameWinProbability(model: TradeModel, week: number, rosterId: nu
   return weeklyWinProbability(games.meanByWeek[week]?.[rosterId] ?? 0, games.meanByWeek[week]?.[opponent] ?? 0, games.spreadByWeek[week] ?? 25);
 }
 
+/**
+ * What the fantasy playoff weeks are worth to a team, in the same units as expectedWins: each week,
+ * its chance of beating a typical team (the others' average). The playoff games aren't set yet, so
+ * this stands in for them, so a player who only helps in the playoffs (on bye now, back from injury)
+ * still counts. Weeks the model has no means for are skipped.
+ */
+export function playoffWeekEdge(rosterId: number, weeks: number[], regularSeasonEnd: number, model: TradeModel): number {
+  let edge = 0;
+  for (const w of weeks) {
+    if (w <= regularSeasonEnd) continue;
+    const means = model.games.meanByWeek[w] ?? model.season.meanByWeek[w];
+    const mine = means?.[rosterId];
+    if (mine === undefined) continue;
+    const others = Object.entries(means).filter(([id]) => Number(id) !== rosterId).map(([, v]) => v);
+    if (!others.length) continue;
+    const typical = others.reduce((s, v) => s + v, 0) / others.length;
+    edge += weeklyWinProbability(mine, typical, model.games.spreadByWeek[w] ?? model.season.spread ?? 25);
+  }
+  return edge;
+}
+
 /** Expected wins over a team's remaining games: the sum of its single-game win odds */
 export function expectedWins(rosterId: number, remaining: RemainingGame[], model: TradeModel): number {
   return remaining

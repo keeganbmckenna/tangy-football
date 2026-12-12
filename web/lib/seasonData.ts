@@ -14,7 +14,9 @@ import type { SleeperDraft, SleeperDraftPick, SleeperLeague, SleeperPlayerWeekSt
 
 // Bump when a response shape changes: cached results outlive deploys
 const INSIGHTS_VERSION = 'v5';
-const TRADES_VERSION = 'v14';
+const TRADES_VERSION = 'v15';
+/** Bump when buildDraftData's output changes: cached drafts outlive deploys */
+const DRAFT_VERSION = 'v1';
 
 /** The league for a season in the chain (null if the league didn't play it on Sleeper) */
 export async function leagueForSeason(season: string): Promise<SleeperLeague | null> {
@@ -40,7 +42,7 @@ export function tradeHistoryFor(league: SleeperLeague) {
 
 /** Sleeper's weekly stats cover every NFL player and exceed the fetch cache's 2MB: not cached, the built result is */
 const fetchUncached = async <T,>(url: string): Promise<T> => {
-  const response = await fetch(url, { cache: 'no-store' });
+  const response = await fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(20_000) });
   if (!response.ok) throw new Error(`Sleeper request failed (${response.status}): ${url}`);
   return response.json() as Promise<T>;
 };
@@ -62,7 +64,7 @@ export function draftDataFor(league: SleeperLeague) {
       ]);
       return buildDraftData(draft, picks, rosters, weeklyStats);
     },
-    ['draft', league.league_id, draftId, String(lastScoredWeek)],
+    ['draft', DRAFT_VERSION, league.league_id, draftId, String(lastScoredWeek)],
     { revalidate: CACHE_CONFIG.draftData }
   )();
 }

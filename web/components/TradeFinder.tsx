@@ -152,6 +152,10 @@ export default function TradeFinder({ data, teamStats, onOpen }: TradeFinderProp
             id="finder-team"
             value={me ?? ''}
             onChange={(e) => {
+              // A search still running is for the team before: stop it, so its results don't land under this one
+              worker.current?.terminate();
+              worker.current = null;
+              setRunning(false);
               setMe(e.target.value ? Number(e.target.value) : null);
               setOptions({ ...options, keep: [], partner: null });
               setResults(null);

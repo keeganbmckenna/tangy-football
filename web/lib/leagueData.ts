@@ -24,7 +24,8 @@ export async function loadLeagueData(seasonParam?: string | null): Promise<Leagu
 
   // Get current week or default to max configured weeks
   const currentWeek = targetLeague.settings?.leg || maxWeeks;
-  const lastScoredWeek = targetLeague.settings?.last_scored_leg || currentWeek;
+  // 0 until Sleeper scores week 1 (as everywhere else): week 1 in progress isn't a scored week
+  const lastScoredWeek = targetLeague.settings?.last_scored_leg ?? 0;
 
   // Fetch all data in parallel with configured cache
   const isPlayoffs = (targetLeague.settings?.playoff_week_start ?? Infinity) <= currentWeek;

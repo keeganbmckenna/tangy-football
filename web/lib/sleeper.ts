@@ -14,7 +14,7 @@ export const rostersUrl = (baseUrl: string, league: Pick<SleeperLeague, 'league_
   `${baseUrl}/league/${league.league_id}/rosters?scored=${league.settings?.last_scored_leg ?? 0}`;
 
 export const fetchLeague = async (baseUrl: string, leagueId: string) => {
-  const response = await fetch(`${baseUrl}/league/${leagueId}`, cacheFor(CACHE_CONFIG.leagueData));
+  const response = await fetch(`${baseUrl}/league/${leagueId}`, { ...cacheFor(CACHE_CONFIG.leagueData), signal: AbortSignal.timeout(20_000) });
 
   if (!response.ok) {
     throw new Error(`Failed to fetch league ${leagueId}`);

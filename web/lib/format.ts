@@ -38,7 +38,8 @@ export const pointsChange = (from: number, to: number) => Math.round(to * 100) -
 export function percent(p: number, sign = '%'): string {
   if (p >= 1) return `100${sign}`;
   if (p <= 0) return `0${sign}`;
-  if (p > 0.995) return `>99${sign}`;
+  // 99.5% would round to 100%
+  if (p >= 0.995) return `>99${sign}`;
   if (p < 0.005) return `<1${sign}`;
   return `${Math.round(p * 100)}${sign}`;
 }

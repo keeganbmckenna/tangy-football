@@ -163,7 +163,9 @@ async function withLive(league: SleeperLeague, base: PlayoffOddsResponse, tiebre
   const run = unstable_cache(
     async () =>
       simulatePlayoffOdds(base.teams, model.remaining, base.format, model.meanByWeek, model.spread, 20000, 2026, base.playoffWeekStart, base.toiletBracket.length > 0, model.teamSpread, undefined, live.games),
-    ['playoff-odds-live', CACHE_VERSION, tiebreak, league.league_id, String(live.week), live.fetchedAt]
+    ['playoff-odds-live', CACHE_VERSION, tiebreak, league.league_id, String(live.week), live.fetchedAt],
+    // A new entry comes every live refresh: let the old ones expire
+    { revalidate: CACHE_CONFIG.liveData }
   );
   // The exact scenarios as the week is played: its finished games counted as results
   const settled = withFinishedLive(base.teams, model.remaining, live.games, live.week);

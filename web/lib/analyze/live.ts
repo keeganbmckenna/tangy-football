@@ -412,8 +412,10 @@ export function withLivePoints(
     const players_points = { ...(m.players_points ?? {}) };
     for (const id of m.players ?? []) if (stats[id]) players_points[id] = leaguePoints(stats[id], scoring);
     const starters = (m.starters ?? []).filter((id) => id && id !== '0');
-    const points = Math.round(starters.reduce((t, id) => t + (players_points[id] ?? 0), 0) * 100) / 100;
-    return { ...m, players_points, points };
+    const lineup = Math.round(starters.reduce((t, id) => t + (players_points[id] ?? 0), 0) * 100) / 100;
+    // A commissioner's edit (scoreEdits.ts) is the score: it stands, and the lineup's total goes with it as before
+    if (m.points_original !== undefined) return { ...m, players_points, points_original: lineup };
+    return { ...m, players_points, points: lineup };
   });
 }
 
@@ -516,8 +518,10 @@ export function sideModel(
     const v = scale * (p.spreadRatio * p.points) ** 2 * remaining;
     left += add;
     variance += v;
-    if (g?.state === 'pre') toPlay++;
-    else if (g?.state === 'in') playing++;
+    // A starter ruled out (Out, IR) with nothing scored won't play: he doesn't keep the matchup open
+    const wontPlay = isRuledOut(p.injury) && (m.players_points?.[id] ?? 0) === 0;
+    if (g?.state === 'pre' && !wontPlay) toPlay++;
+    else if (g?.state === 'in' && !wontPlay) playing++;
     if (g?.state === 'in' || g?.state === 'post') started++;
     if (remaining <= 0) continue;
     const term: PlayerTerm = { id, add, variance: v, remaining };

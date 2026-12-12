@@ -8,6 +8,7 @@
 import { ImageResponse } from 'next/og';
 import type { ShareMatchup, ShareSwing, ShareTeam, ShareWeek } from '@/lib/shareData';
 import type { ManagerProfile } from '@/lib/analyze/managerProfile';
+import { percent } from '@/lib/format';
 
 export const SIZE = { width: 1200, height: 630 };
 
@@ -48,7 +49,7 @@ export function oddsSegments(odds: number[], width: number, height: number): Arr
   return out.map(([pts, above]) => [pts.map(([px, py]) => `${px.toFixed(1)},${py.toFixed(1)}`).join(' '), above]);
 }
 
-const pct = (p: number) => (p >= 1 ? '100%' : p <= 0 ? '0%' : p > 0.995 ? '>99%' : p < 0.005 ? '<1%' : `${Math.round(p * 100)}%`);
+const pct = (p: number) => percent(p);
 const ordinal = (n: number) => {
   const s = ['th', 'st', 'nd', 'rd'];
   const v = n % 100;

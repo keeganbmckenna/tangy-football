@@ -78,6 +78,8 @@ export function calculateTeamStats(data: LeagueData, lastScoredWeek?: number): T
     // Group matchups by matchup_id
     const matchupGroups: Record<number, SleeperMatchup[]> = {};
     matchups.forEach((matchup) => {
+      // Byes and idle teams in playoff weeks have no matchup_id: never a game
+      if (matchup.matchup_id === null || matchup.matchup_id === undefined) return;
       if (!matchupGroups[matchup.matchup_id]) {
         matchupGroups[matchup.matchup_id] = [];
       }
@@ -140,9 +142,13 @@ export function calculateTeamStats(data: LeagueData, lastScoredWeek?: number): T
   teamStatsArray.forEach((team) => {
     // Average over completed (scored) weeks only: weeklyScores can include the
     // current unscored week, which would drag the average down.
-    const weeksToAnalyze = lastScoredWeek !== undefined
-      ? Math.min(lastScoredWeek, team.weeklyScores.length)
-      : team.weeklyScores.length;
+    // totalPoints (Sleeper's fpts) is the regular season's, and the playoff, placement and toilet
+    // bowl games come after it in weeklyScores: they don't count either
+    const weeksToAnalyze = Math.min(
+      lastScoredWeek ?? Infinity,
+      team.weeklyScores.length,
+      Number.isFinite(playoffStart) ? playoffStart - 1 : Infinity
+    );
     if (weeksToAnalyze > 0) {
       team.avgPoints = team.totalPoints / weeksToAnalyze;
     }
@@ -174,26 +180,32 @@ export function calculateTeamStats(data: LeagueData, lastScoredWeek?: number): T
     if (winScores.length > 0) {
       team.avgPointsInWins = winScores.reduce((a, b) => a + b, 0) / winScores.length;
       const sortedWinScores = [...winScores].sort((a, b) => a - b);
-      team.medianPointsInWins = sortedWinScores[Math.floor(sortedWinScores.length / 2)];
+      team.medianPointsInWins = middle(sortedWinScores);
 
       team.avgWinMargin = winMargins.reduce((a, b) => a + b, 0) / winMargins.length;
       const sortedWinMargins = [...winMargins].sort((a, b) => a - b);
-      team.medianWinMargin = sortedWinMargins[Math.floor(sortedWinMargins.length / 2)];
+      team.medianWinMargin = middle(sortedWinMargins);
     }
 
     if (lossScores.length > 0) {
       team.avgPointsInLosses = lossScores.reduce((a, b) => a + b, 0) / lossScores.length;
       const sortedLossScores = [...lossScores].sort((a, b) => a - b);
-      team.medianPointsInLosses = sortedLossScores[Math.floor(sortedLossScores.length / 2)];
+      team.medianPointsInLosses = middle(sortedLossScores);
 
       team.avgLossMargin = lossMargins.reduce((a, b) => a + b, 0) / lossMargins.length;
       const sortedLossMargins = [...lossMargins].sort((a, b) => a - b);
-      team.medianLossMargin = sortedLossMargins[Math.floor(sortedLossMargins.length / 2)];
+      team.medianLossMargin = middle(sortedLossMargins);
     }
   });
 
   return rankTeams(teamStatsArray);
 }
+
+/** The median of sorted values (the two middle ones averaged for an even count) */
+const middle = (sorted: number[]): number => {
+  const m = Math.floor(sorted.length / 2);
+  return sorted.length % 2 ? sorted[m] : (sorted[m - 1] + sorted[m]) / 2;
+};
 
 /**
  * Sets standingValue and standing on each team and sorts them by standing.
