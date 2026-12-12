@@ -78,9 +78,10 @@ A call that runs out of tokens while thinking, with nothing written, gets one mo
 off, told to answer from what it found.
 
 Per day (`DAILY`, each set by an environment variable): 200 questions a visitor (by IP), 3,000 for
-the site, and $5 of model spend (OpenRouter reports each call's cost). These are kept in server
-memory, so they hold per server instance and reset when one starts; the OpenRouter key's own
-credit limit is the hard cap.
+the site, and $5 of model spend (OpenRouter reports each call's cost). They're counted in Upstash
+Redis (`lib/chat/sharedLimits.ts`, visitors stored as a hash), so they hold across every server
+instance; without Redis, or if a call to it fails, each instance keeps its own count in memory. The
+OpenRouter key's own credit limit is the hard cap.
 
 A typical question costs $0.0001 to $0.001 with the default model. The prompt's unchanging part
 comes first so providers can cache it, and the default model is sent to providers that do

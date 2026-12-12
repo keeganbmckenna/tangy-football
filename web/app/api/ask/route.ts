@@ -3,9 +3,10 @@ import type { DatabaseSync } from 'node:sqlite';
 import { runQuery } from '@/lib/chat/leagueDb';
 import { checkLinks } from '@/lib/chat/links';
 import { askDatabase, isWarm } from '@/lib/chat/server';
-import { admit, answer, cleanMessages, titleFor, type AskEvent, type PromptContext } from '@/lib/chat/ask';
+import { answer, cleanMessages, titleFor, type AskEvent, type PromptContext } from '@/lib/chat/ask';
 import { limitsFor } from '@/lib/chat/limits';
 import { LOCAL_MODEL, localConfigured, localEndpoint, localStatus, passcodeLocked, passcodeMissed, passcodeOk } from '@/lib/chat/local';
+import { admitShared } from '@/lib/chat/sharedLimits';
 import { sameOrigin, visitorOf } from '@/lib/requestGuard';
 
 export const runtime = 'nodejs';
@@ -98,7 +99,7 @@ export async function POST(request: Request) {
     if (pc === 'offline') return NextResponse.json({ error: 'The unhinged bot is offline right now.', code: 'offline' }, { status: 503 });
     if (pc === 'busy') return NextResponse.json({ error: 'The unhinged bot is busy right now. Try again in a minute.', code: 'busy' }, { status: 503 });
   }
-  const refused = admit(visitor, tone);
+  const refused = await admitShared(visitor, tone);
   if (refused) return NextResponse.json({ error: refused }, { status: 429 });
   const myUserId = typeof body?.myUserId === 'string' ? body.myUserId : null;
   const model = unhinged ? LOCAL_MODEL : process.env.CHAT_MODEL || DEFAULT_MODEL;

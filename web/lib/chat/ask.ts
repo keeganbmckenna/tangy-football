@@ -17,6 +17,7 @@ export { DAILY, LIMITS, admit, recordSpend, resetDaily, REFUSAL, systemPrompt, T
 export type { PromptContext };
 import { fitHistory, historyFor, withQueries } from '@/lib/chat/history';
 import { queriesSigned, signQueries } from '@/lib/chat/answerSig';
+import { recordSpendShared } from '@/lib/chat/sharedLimits';
 import { repeatStart } from '@/lib/chat/repeats';
 
 /**
@@ -366,7 +367,7 @@ export async function answer(opts: {
         if (cost !== null) {
           spent += cost;
           known = true;
-          recordSpend(cost);
+          recordSpendShared(cost);
         }
         noThinking = true;
         extra = 1;
@@ -384,7 +385,7 @@ export async function answer(opts: {
         if (cost !== null) {
           spent += cost;
           known = true;
-          recordSpend(cost);
+          recordSpendShared(cost);
         }
         if (last) break;
         messages.push({ role: 'user', content: 'Your last reply wrote a tool call as text. Call the tool through the tool interface instead, or answer in plain words.' });
@@ -393,7 +394,7 @@ export async function answer(opts: {
       if (cost !== null) {
         spent += cost;
         known = true;
-        recordSpend(cost);
+        recordSpendShared(cost);
       }
       const calls = toolCalls.filter((c) => ['run_sql', 'read_doc', 'team_outlook'].includes(c.function.name)).slice(0, LIMITS.queriesPerRound);
       const ready = split && toolCalls.find((c) => c.function.name === READY_TOOL.function.name);
@@ -530,7 +531,7 @@ export async function titleFor(opts: {
     });
     if (!res.ok) return null;
     const body = (await res.json()) as { choices?: Array<{ message?: { content?: string } }>; usage?: { cost?: number } };
-    if (typeof body.usage?.cost === 'number') recordSpend(body.usage.cost);
+    if (typeof body.usage?.cost === 'number') recordSpendShared(body.usage.cost);
     return cleanTitle(body.choices?.[0]?.message?.content ?? '');
   } catch {
     return null;
