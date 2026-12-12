@@ -21,22 +21,32 @@ interface OddsHistoryChartProps {
   season: string;
   /** The season's team stats, for names, colors and divisions */
   teamStats: TeamStats[];
-  /** The Playoffs tab's live odds, used for the latest point so the chart ends where the table does */
-  liveOdds?: OddsResult | null;
-  /** Weeks scored, to know which checkpoint the live odds replace */
+  /** The Playoffs tab's odds before this week's games: they stand for the last scored week's point */
+  latestOdds?: OddsResult | null;
+  /** Weeks scored, to know which checkpoint the latest odds replace */
   lastScoredWeek?: number;
+  /**
+   * The odds now, when they're past the last checkpoint: the table's live odds once this week has
+   * kicked off, or in the playoffs the title and last-place odds of Who Wins It All. They get a point
+   * of their own ('Now'), so the chart ends where those do
+   */
+  liveOdds?: NowOdds | null;
+  liveWeek?: number;
   /** A finished season: load the pre-built file (web/public/data/odds-history/) first */
   complete?: boolean;
 }
 
 type Outcome = keyof OddsSnapshot;
 
+/** Each team's odds now, by outcome (the Playoffs tab's OddsResult fits) */
+export type NowOdds = { teams: Record<number, Partial<Record<Outcome, number | null>>> };
+
 /**
  * Week-by-week odds: each team's chance of the chosen outcome as of the draft and after every
  * completed week, the playoff-odds model re-run with only what was known then
  * (/api/odds-history/{season}, lib/oddsHistory.ts).
  */
-export default function OddsHistoryChart({ season, teamStats, liveOdds, lastScoredWeek, complete = false }: OddsHistoryChartProps) {
+export default function OddsHistoryChart({ season, teamStats, latestOdds, lastScoredWeek, liveOdds, liveWeek, complete = false }: OddsHistoryChartProps) {
   const [outcome, setOutcome] = useState<Outcome>('playoffs');
   const { hoveredItem, setHoveredItem, clearHovered, isHovered, isOtherHovered } = useChartHover<string>();
   const me = useMyTeam();
@@ -45,7 +55,8 @@ export default function OddsHistoryChart({ season, teamStats, liveOdds, lastScor
     isOtherHovered(username) ? CHART_CONFIG.opacity.dimmed : hoveredItem === null && me.username !== null && username !== me.username ? 0.4 : CHART_CONFIG.opacity.default;
   const tap = useTapTooltip()();
 
-  const { data, error, retry } = useOddsHistory(season, complete);
+  // Refetched when a week is scored with the page open, so the chart gains that week's point
+  const { data, error, retry } = useOddsHistory(season, complete, lastScoredWeek);
 
   const usernames = useMemo(() => teamStats.map((t) => t.username), [teamStats]);
   const teamColors = useTeamColors(teamStats, usernames);
@@ -68,19 +79,31 @@ export default function OddsHistoryChart({ season, teamStats, liveOdds, lastScor
     const byRoster = new Map(teamStats.map((t) => [t.rosterId, t.username]));
     // Past the regular season only the title and last place still move: the other outcomes stop there
     const throughPlayoffs = outcome === 'champion' || outcome === 'lastPlace';
-    return data.checkpoints.filter((c) => throughPlayoffs || c.week <= data.regularSeasonEnd).map((c) => {
-      // The latest point is the Playoffs tab's own odds (they also count this week's injuries)
-      const live = liveOdds && c.week === lastScoredWeek ? liveOdds.teams : null;
+    const pct = (value: number | null | undefined) => (value === null || value === undefined ? null : Math.round(value * 1000) / 10);
+    const rows = data.checkpoints.filter((c) => throughPlayoffs || c.week <= data.regularSeasonEnd).map((c) => {
+      // The last scored week's point is the Playoffs tab's own odds before this week's games (they also count this week's injuries)
+      const latest = latestOdds && c.week === lastScoredWeek ? latestOdds.teams : null;
       const row: Record<string, string | number> = { week: c.week === 0 ? 'Draft' : `W${c.week}` };
       for (const [rid, o] of Object.entries(c.odds)) {
         const username = byRoster.get(Number(rid));
-        if (!username) continue;
-        const value = live?.[Number(rid)]?.[outcome] ?? o[outcome];
-        if (value !== null && value !== undefined) row[username] = Math.round(value * 1000) / 10;
+        const value = pct(latest?.[Number(rid)]?.[outcome] ?? o[outcome]);
+        if (username && value !== null) row[username] = value;
       }
       return row;
     });
-  }, [data, teamStats, outcome, liveOdds, lastScoredWeek]);
+    // While this week is played, one more point: the live odds, the same numbers as the table above
+    const lastWeek = data.checkpoints[data.checkpoints.length - 1]?.week ?? -1;
+    if (liveOdds && liveWeek !== undefined && liveWeek > lastWeek && (throughPlayoffs || liveWeek <= data.regularSeasonEnd)) {
+      const row: Record<string, string | number> = { week: 'Now' };
+      for (const [rid, o] of Object.entries(liveOdds.teams)) {
+        const username = byRoster.get(Number(rid));
+        const value = pct(o[outcome]);
+        if (username && value !== null) row[username] = value;
+      }
+      if (Object.keys(row).length > 1) rows.push(row);
+    }
+    return rows;
+  }, [data, teamStats, outcome, latestOdds, lastScoredWeek, liveOdds, liveWeek]);
 
   const title = 'Odds Week by Week';
   if (error) {
@@ -94,7 +117,10 @@ export default function OddsHistoryChart({ season, teamStats, liveOdds, lastScor
     );
   }
   // The playoff weeks on the chart, shaded
-  const playoffLabels = chartData.map((r) => r.week as string).filter((w) => w.startsWith('W') && Number(w.slice(1)) > (data?.regularSeasonEnd ?? 99));
+  // The live point ('Now') is shaded when the week being played is a playoff week
+  const playoffLabels = chartData
+    .map((r) => r.week as string)
+    .filter((w) => (w === 'Now' ? (liveWeek ?? 0) : w.startsWith('W') ? Number(w.slice(1)) : 0) > (data?.regularSeasonEnd ?? 99));
   if (!data) return <LoadingSpinner title={title} gradientType="info" height={636} message="Replaying the season's odds..." />;
   if (data.checkpoints.length < 2) return null;
   const selected = options.some((o) => o.key === outcome) ? outcome : 'playoffs';
@@ -111,7 +137,7 @@ export default function OddsHistoryChart({ season, teamStats, liveOdds, lastScor
           week&apos;s), records and points so far, and the projections published that week, carried forward with bye weeks (a player on bye that week goes by the next week&apos;s).
           The Draft point has no games played, and the model&apos;s weights were fitted from week 3 on, so the first points
           are rougher. Earlier points don&apos;t discount injured players, since past injury reports aren&apos;t kept
-          {liveOdds ? '; the latest point is the live odds above' : ''}. Through the playoffs (shaded), the title and
+          {liveOdds ? '; the live point is this week as it is being played, the same odds as above' : ''}. Through the playoffs (shaded), the title and
           last-place odds go on after each playoff week: the brackets as they stood then, played out with the model as the regular
           season ended.
         </span>

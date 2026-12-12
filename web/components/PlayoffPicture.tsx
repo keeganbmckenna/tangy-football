@@ -751,7 +751,7 @@ export default function PlayoffPicture({ teamStats }: PlayoffPictureProps) {
       </SectionCard>
 
       <div id="playoffs-history" className="scroll-mt-16">
-        <OddsHistoryChart season={data.season} teamStats={teamStats} liveOdds={data.odds} lastScoredWeek={data.lastScoredWeek} />
+        <OddsHistoryChart season={data.season} teamStats={teamStats} latestOdds={data.odds} lastScoredWeek={data.lastScoredWeek} liveOdds={data.live?.odds} liveWeek={data.live?.week} />
       </div>
     </div>
   );

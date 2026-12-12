@@ -84,7 +84,7 @@ export const usePlayoffOdds = (enabled = true) => {
  * How the odds moved through a season: finished seasons from the pre-built file
  * (scripts/build_odds_history.py), the season in progress built live
  */
-export const useOddsHistory = (season: string | null | undefined, complete = false) =>
-  useSharedFetch<OddsHistoryResponse>(season ? `odds-history:${season}` : null, () =>
+export const useOddsHistory = (season: string | null | undefined, complete = false, lastScoredWeek?: number) =>
+  useSharedFetch<OddsHistoryResponse>(season ? `odds-history:${season}:${lastScoredWeek ?? ''}` : null, () =>
     fetchFirst([...(complete ? [`/data/odds-history/${season}.json`] : []), `/api/odds-history/${season}`], 'the odds history')
   );
