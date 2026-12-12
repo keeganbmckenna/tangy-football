@@ -167,6 +167,7 @@ export default function MoveImpact({
   after,
   beforeLabel,
   children,
+  playoffs = false,
 }: {
   data: TradeDataResponse;
   teamStats: TeamStats[];
@@ -177,6 +178,8 @@ export default function MoveImpact({
   beforeLabel: string;
   /** Rest of How this works */
   children?: ReactNode;
+  /** The regular season is over: no win-odds or season-outlook views (their simulation is the regular season's) */
+  playoffs?: boolean;
 }) {
   const { inputs } = data;
   const me = useMyTeam();
@@ -259,6 +262,8 @@ export default function MoveImpact({
   const one = sides.length === 1;
   return (
     <>
+      {/* In the fantasy playoffs the season simulation can't follow the real bracket: the lineups only */}
+      {!playoffs && (<>
       <div>
         <h3 className="text-lg font-semibold text-[var(--foreground)]">Win odds each week</h3>
         <p className="mb-3 text-sm text-[var(--muted)]">
@@ -353,6 +358,7 @@ export default function MoveImpact({
           )}
         </details>
       )}
+      </>)}
 
       <div className={`grid gap-4 ${one ? '' : 'md:grid-cols-2'}`}>
         {sides.map((side) => {

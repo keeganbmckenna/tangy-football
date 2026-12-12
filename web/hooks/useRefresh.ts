@@ -10,6 +10,9 @@ import { useEffect, useRef } from 'react';
 type Listener = () => Promise<unknown> | void;
 const listeners = new Set<Listener>();
 
+/** Sleeper has scored a week the page's league data doesn't have yet (the live feed noticed) */
+export const LEAGUE_MOVED_EVENT = 'tangy:league-moved';
+
 /** Tell every listener to reload; resolves once the reloads that report back have finished */
 export async function broadcastRefresh(): Promise<void> {
   await Promise.allSettled([...listeners].map((l) => l()));

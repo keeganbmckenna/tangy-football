@@ -49,6 +49,7 @@ import { percent } from '@/lib/format';
 import { useDivisionRecordTiebreak } from '@/hooks/useTiebreak';
 import { MatchupPlaceholders } from '@/components/ui/LoadingSpinner';
 import { leaguePlayoffWeek, type PlayoffGameInfo, type PlayoffWeek } from '@/lib/analyze/playoffGames';
+import { LEAGUE_MOVED_EVENT } from '@/hooks/useRefresh';
 
 interface LiveTabProps {
   leagueData: LeagueData;
@@ -251,6 +252,12 @@ const NO_STANDINGS: TeamStats[] = [];
 
 export default function LiveTab({ leagueData, regularSeasonEnd, lastWeek, playoffTeams, hasDivisions, compact = false, initialMatchup = null }: LiveTabProps) {
   const { live, error, loading, refresh, week, gameOn, isCurrentSeason } = useLiveFeed({ season: leagueData.league.season, lastWeek });
+  // Sleeper scored a week while the page was open: the page reloads its league data, so the
+  // standings, the Overview and this tab all move to the new week together instead of mixing two
+  const feedScored = live?.lastScoredWeek;
+  useEffect(() => {
+    if (feedScored !== undefined && feedScored > leagueData.lastScoredWeek) window.dispatchEvent(new Event(LEAGUE_MOVED_EVENT));
+  }, [feedScored, leagueData.lastScoredWeek]);
   // Before the week's first kickoff, each game's win chance is the playoff model's (withPregameOdds)
   const { data: oddsData } = usePlayoffOdds(true);
   const [now, setNow] = useState(() => Date.now());

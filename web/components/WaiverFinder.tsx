@@ -272,8 +272,8 @@ export default function WaiverFinder({ data, teamStats, onOpen }: WaiverFinderPr
                           <span className="ml-2 text-xs text-[var(--muted)]">(lineup {signed(r.week.lineupAfter - r.week.lineupBefore)} pts)</span>
                         </div>
                       )}
-                      <div><span className="mr-1 text-xs text-[var(--muted)]">Playoffs</span><Change before={r.odds[0].playoffs} after={r.odds[1].playoffs} /></div>
-                      {r.odds[0].champion !== null && r.odds[1].champion !== null && (
+                      {r.odds && <div><span className="mr-1 text-xs text-[var(--muted)]">Playoffs</span><Change before={r.odds[0].playoffs} after={r.odds[1].playoffs} /></div>}
+                      {r.odds && r.odds[0].champion !== null && r.odds[1].champion !== null && (
                         <div><span className="mr-1 text-xs text-[var(--muted)]">Title</span><Change before={r.odds[0].champion} after={r.odds[1].champion} /></div>
                       )}
                     </div>

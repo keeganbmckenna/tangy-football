@@ -74,7 +74,16 @@ describe('findPickups', () => {
     expect(results[0].week).toBeNull();
     // A backup QB never starts over an 18-point QB, so it doesn't help
     expect(results.some((r) => r.add.includes('faQB'))).toBe(false);
-    for (const r of results) expect(r.odds[1].playoffs).toBeGreaterThan(r.odds[0].playoffs);
+    for (const r of results) expect(r.odds![1].playoffs).toBeGreaterThan(r.odds![0].playoffs);
+  });
+
+  it('works through the fantasy playoffs: ranked by the playoff weeks, without the season simulation', () => {
+    // Weeks 7-9 as playoff weeks: no regular-season games left
+    const playoffs = { ...league(), regularSeasonEnd: 6, playoffWeekStart: 7, remaining: [] };
+    const results = findPickups(playoffs, 1, { target: 'season', sims: 1000 });
+    expect(results[0].add).toEqual(['faWR']);
+    expect(results.every((r) => r.odds === null)).toBe(true);
+    expect(results.some((r) => r.add.includes('faQB'))).toBe(false);
   });
 
   it('only suggests a week pickup that helps that week', () => {

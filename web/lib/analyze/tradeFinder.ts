@@ -30,6 +30,7 @@
 import { bestLineup, simulatePlayoffOdds, type OddsResult } from './playoffOdds';
 import {
   expectedWins as expectedWinsFor,
+  playoffWeekEdge,
   meansAfterTrade,
   type TradeModel,
   rosterAfterTrade,
@@ -104,7 +105,7 @@ export interface FoundTrade {
   /** The partner's players coming to you */
   gets: string[];
   size: string;
-  /** Expected lineup points per remaining regular-season week, before -> after */
+  /** Expected lineup points per remaining week (playoffs included), before -> after */
   lineup: { me: [number, number]; partner: [number, number] };
   odds: { me: [OddsLine, OddsLine]; partner: [OddsLine, OddsLine] };
   /**
@@ -169,7 +170,8 @@ export function findTrades(
   const sims = options.sims ?? 3000;
   const finalSims = options.finalSims ?? 10000;
   const seed = options.seed ?? 2026;
-  const regular = inputs.weeks.filter((w) => w <= data.regularSeasonEnd);
+  // Every week left, the fantasy playoffs included: a player who helps most in the playoff weeks counts
+  const weeks = inputs.weeks;
   const value = (p: string) => data.players[p]?.value ?? 0;
   const keep = options.keep ?? [];
   // One manager picked: the caps that spread the list across managers don't apply
@@ -189,7 +191,7 @@ export function findTrades(
   // Stage 1: screen with season-average expected points
   const avg: Record<string, { position: string; points: number }> = {};
   for (const [p, position] of Object.entries(inputs.positions)) {
-    avg[p] = { position, points: regular.reduce((s, w) => s + (inputs.projections[p]?.[w] ?? 0), 0) / Math.max(regular.length, 1) };
+    avg[p] = { position, points: weeks.reduce((s, w) => s + (inputs.projections[p]?.[w] ?? 0), 0) / Math.max(weeks.length, 1) };
   }
   const lineup = (players: string[]) => bestLineup(players, avg, inputs.rosterPositions).total;
   const fullPool = (id: number) =>
@@ -275,9 +277,11 @@ export function findTrades(
       .slice(0, SHORTLIST * pages);
   };
   const shortlist = withQuick(shortlistOf, screened.sort((a, b) => b.rank - a.rank));
-  const expectedWins = (id: number, m: TradeModel) => expectedWinsFor(id, data.remaining, m);
+  // The regular season's games left and the playoff weeks (trade.ts playoffWeekEdge)
+  const expectedWins = (id: number, m: TradeModel) =>
+    expectedWinsFor(id, data.remaining, m) + playoffWeekEdge(id, inputs.weeks, data.regularSeasonEnd, m, data.model);
   const avgLineup = (players: string[]) => {
-    const byWeek = regular.map((w) => {
+    const byWeek = weeks.map((w) => {
       const week = Object.fromEntries(
         players.filter((p) => inputs.positions[p]).map((p) => [p, { position: inputs.positions[p], points: inputs.projections[p]?.[w] ?? 0 }])
       );
@@ -345,18 +349,21 @@ export function findTrades(
     a.playoffs >= b.playoffs - tolerance &&
     (a.champion ?? 0) >= (b.champion ?? 0) - tolerance &&
     (a.lastPlace ?? 0) <= (b.lastPlace ?? 0) + tolerance;
-  /** The larger rise of playoff and title odds */
-  const gain = (b: OddsLine, a: OddsLine) => Math.max(a.playoffs - b.playoffs, (a.champion ?? 0) - (b.champion ?? 0));
+  /** The largest gain of the three: playoff odds, title odds, or (with a toilet bowl) staying out of last place */
+  const gain = (b: OddsLine, a: OddsLine) =>
+    Math.max(a.playoffs - b.playoffs, (a.champion ?? 0) - (b.champion ?? 0), (b.lastPlace ?? 0) - (a.lastPlace ?? 0));
+  /** Everything a team plays for: in the playoffs, the title, and out of last place */
+  const aimedFor = (o: OddsLine) => o.playoffs + (o.champion ?? 0) - (o.lastPlace ?? 0);
   const partnerPasses = (b: OddsLine, a: OddsLine) => notHurt(b, a) && (!mutual || gain(b, a) >= options.minPartnerGain!);
   const minePasses = (b: OddsLine, a: OddsLine) =>
-    a.playoffs + (a.champion ?? 0) > b.playoffs + (b.champion ?? 0) && gain(b, a) >= (options.minGain ?? 0);
+    aimedFor(a) > aimedFor(b) && gain(b, a) >= (options.minGain ?? 0);
   const finalists: Array<Rescored & { score: number }> = [];
   distinct.forEach((c, i) => {
     const after = simulate(c.means, sims);
     const meB = oddsLine(base, me);
     const meA = oddsLine(after, me);
     if (partnerPasses(oddsLine(base, c.partner), oddsLine(after, c.partner)) && minePasses(meB, meA)) {
-      finalists.push({ ...c, score: meA.playoffs - meB.playoffs + (meA.champion ?? 0) - (meB.champion ?? 0) });
+      finalists.push({ ...c, score: aimedFor(meA) - aimedFor(meB) });
     }
     onProgress({ stage: 'simulating', done: i + 1, total: distinct.length + limit });
   });

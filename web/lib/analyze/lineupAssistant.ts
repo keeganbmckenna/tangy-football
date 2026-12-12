@@ -34,17 +34,27 @@ const weekPoints = (inputs: TradeInputs, week: number, p: string) => inputs.proj
  * The lineup set for `week` against the best one. setStarters: Sleeper's starters in slot order ('0' or
  * '' for an empty slot). Swaps pair the players coming in (best first) with a slot each can fill.
  */
-export function lineupAdvice(inputs: TradeInputs, rosterId: number, setStarters: string[], week: number): LineupAdvice {
+export function lineupAdvice(inputs: TradeInputs, rosterId: number, setStarters: string[], week: number, locked: ReadonlySet<string> = new Set()): LineupAdvice {
   const roster = inputs.rosters[rosterId] ?? [];
-  // Players in IR slots can't start
-  const usable = roster.filter((p) => !(inputs.reserve?.[rosterId] ?? []).includes(p));
-  const proj = Object.fromEntries(
-    usable.filter((p) => inputs.positions[p]).map((p) => [p, { position: inputs.positions[p], points: weekPoints(inputs, week, p) }])
-  );
-  const best = bestLineup(usable, proj, inputs.rosterPositions);
   const starting = inputs.rosterPositions.filter((s) => !NON_STARTING.has(s)).length;
   const slots = inputs.rosterPositions.filter((s) => !NON_STARTING.has(s));
   const set = setStarters.slice(0, starting);
+  // Players whose games have kicked off are locked (Sleeper won't move them): starters stay in their
+  // slots, benched ones stay benched. Only the rest can be swapped
+  const lockedSlots = slots.filter((_, i) => set[i] && set[i] !== '0' && locked.has(set[i]));
+  const lockedStarters = set.filter((p) => p && p !== '0' && locked.has(p));
+  const openPositions = [...inputs.rosterPositions];
+  for (const slot of lockedSlots) openPositions.splice(openPositions.indexOf(slot), 1);
+  // Players in IR slots can't start
+  const usable = roster.filter((p) => !(inputs.reserve?.[rosterId] ?? []).includes(p) && !locked.has(p));
+  const proj = Object.fromEntries(
+    usable.filter((p) => inputs.positions[p]).map((p) => [p, { position: inputs.positions[p], points: weekPoints(inputs, week, p) }])
+  );
+  const free = bestLineup(usable, proj, openPositions);
+  const best = {
+    starters: [...free.starters, ...lockedStarters.map((playerId) => ({ playerId }))],
+    total: free.total + lockedStarters.reduce((s, p) => s + weekPoints(inputs, week, p), 0),
+  };
   const fits = (p: string, slot: string) => (SLOT_POSITIONS[slot] ?? [slot]).includes(inputs.positions[p]);
   const setIds = set.filter((p) => p && p !== '0');
   const setTotal = setIds.reduce((s, p) => s + weekPoints(inputs, week, p), 0);
@@ -53,7 +63,9 @@ export function lineupAdvice(inputs: TradeInputs, rosterId: number, setStarters:
   const emptySlots = Math.max(0, starting - setIds.length);
   // Pair each player coming in with the worst one going out whose slot he can fill (an empty slot
   // first), so every swap can be made as shown; the gains still add up to the best lineup's
-  const openSlots = slots.map((slot, i) => ({ slot, player: set[i] && set[i] !== '0' ? set[i] : null })).filter((s) => !s.player || !bestIds.has(s.player));
+  const openSlots = slots
+    .map((slot, i) => ({ slot, player: set[i] && set[i] !== '0' ? set[i] : null }))
+    .filter((s) => !s.player || (!bestIds.has(s.player) && !locked.has(s.player)));
   const swaps = incoming.map((start) => {
     const candidates = openSlots.filter((s) => fits(start, s.slot));
     const pool = candidates.length ? candidates : openSlots;

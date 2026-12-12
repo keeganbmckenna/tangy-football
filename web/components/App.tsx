@@ -50,7 +50,7 @@ import SettingsMenu from '@/components/ui/SettingsMenu';
 import { useDivisionRecordTiebreak } from '@/hooks/useTiebreak';
 import RefreshButton from '@/components/ui/RefreshButton';
 import JumpBar from '@/components/ui/JumpBar';
-import { broadcastRefresh } from '@/hooks/useRefresh';
+import { broadcastRefresh, LEAGUE_MOVED_EVENT } from '@/hooks/useRefresh';
 import { LeagueData, TeamStats, WeekMatchup, PlayEveryoneStats, DivisionStanding, WildCardStanding, ScheduleLuckSimulation } from '@/lib/types';
 import type { PostseasonBrackets } from '@/lib/analyze/brackets';
 import {
@@ -402,6 +402,18 @@ export default function App() {
     const [ok] = await Promise.all([legacy ? fetchData(undefined, season, true) : fetchData(season, undefined, true), broadcastRefresh()]);
     return ok;
   }, [selectedSeason, leagueData, fetchData]);
+  // The live feed saw Sleeper score a week this page hasn't loaded: reload in place, once per week
+  const movedFor = useRef<number | null>(null);
+  useEffect(() => {
+    const onMoved = () => {
+      const scored = leagueData?.lastScoredWeek ?? null;
+      if (scored === null || movedFor.current === scored) return;
+      movedFor.current = scored;
+      void refreshAll();
+    };
+    window.addEventListener(LEAGUE_MOVED_EVENT, onMoved);
+    return () => window.removeEventListener(LEAGUE_MOVED_EVENT, onMoved);
+  }, [leagueData, refreshAll]);
 
   const changeSeason = useCallback(
     (season: string) => {

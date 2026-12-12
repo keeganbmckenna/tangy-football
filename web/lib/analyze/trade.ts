@@ -309,18 +309,20 @@ export function gameWinProbability(model: TradeModel, week: number, rosterId: nu
 
 /**
  * What the fantasy playoff weeks are worth to a team, in the same units as expectedWins: each week,
- * its chance of beating a typical team (the others' average). The playoff games aren't set yet, so
+ * its chance of beating a typical team (the others' average in `reference`, the league as it stands, so
+ * a trade's other side getting stronger doesn't count against a team). The playoff games aren't set yet, so
  * this stands in for them, so a player who only helps in the playoffs (on bye now, back from injury)
  * still counts. Weeks the model has no means for are skipped.
  */
-export function playoffWeekEdge(rosterId: number, weeks: number[], regularSeasonEnd: number, model: TradeModel): number {
+export function playoffWeekEdge(rosterId: number, weeks: number[], regularSeasonEnd: number, model: TradeModel, reference: TradeModel = model): number {
   let edge = 0;
   for (const w of weeks) {
     if (w <= regularSeasonEnd) continue;
     const means = model.games.meanByWeek[w] ?? model.season.meanByWeek[w];
     const mine = means?.[rosterId];
-    if (mine === undefined) continue;
-    const others = Object.entries(means).filter(([id]) => Number(id) !== rosterId).map(([, v]) => v);
+    const field = reference.games.meanByWeek[w] ?? reference.season.meanByWeek[w];
+    if (mine === undefined || !field) continue;
+    const others = Object.entries(field).filter(([id]) => Number(id) !== rosterId).map(([, v]) => v);
     if (!others.length) continue;
     const typical = others.reduce((s, v) => s + v, 0) / others.length;
     edge += weeklyWinProbability(mine, typical, model.games.spreadByWeek[w] ?? model.season.spread ?? 25);

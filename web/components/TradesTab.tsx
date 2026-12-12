@@ -130,7 +130,8 @@ export default function TradesTab({ teamStats }: TradesTabProps) {
       </section>
     </ErrorBoundary>
   );
-  const waivers = data && data.inputs.freeAgents.length > 0 && data.remaining.length > 0 && (
+  // Through the fantasy playoffs too (streaming a defense or kicker), while there are weeks left
+  const waivers = data && data.inputs.freeAgents.length > 0 && data.inputs.weeks.length > 0 && (
     <>
       <ErrorBoundary>
         <section ref={waiverRef} className="scroll-mt-4">

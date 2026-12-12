@@ -58,11 +58,12 @@ export interface WaiverPickup {
   add: string[];
   /** Who to drop (empty if the roster has an open spot) */
   drop: string[];
-  /** Expected lineup points per remaining regular-season week, before -> after */
+  /** Expected lineup points per remaining week (playoffs included), before -> after */
   lineup: [number, number];
   /** The target week's game (null for the rest of the season) */
   week: { week: number; opponent: number; winBefore: number; winAfter: number; lineupBefore: number; lineupAfter: number } | null;
-  odds: [WaiverOdds, WaiverOdds];
+  /** Season odds before -> after; null in the fantasy playoffs, where the season simulation can't follow the real bracket */
+  odds: [WaiverOdds, WaiverOdds] | null;
 }
 
 export interface WaiverProgress {
@@ -104,7 +105,7 @@ export function findPickups(
   // Every week left, playoffs included: a free agent on bye now can still be worth it for the playoffs
   const avg = (byWeek: Record<number, number>) => inputs.weeks.reduce((s, w) => s + (byWeek[w] ?? 0), 0) / Math.max(inputs.weeks.length, 1);
   // The rest of the season's worth: the regular season's games left, then the playoff weeks
-  const seasonWins = (m: TradeModel) => expectedWins(me, data.remaining, m) + playoffWeekEdge(me, inputs.weeks, data.regularSeasonEnd, m);
+  const seasonWins = (m: TradeModel) => expectedWins(me, data.remaining, m) + playoffWeekEdge(me, inputs.weeks, data.regularSeasonEnd, m, data.model);
   const target = options.target;
   const game = typeof target === 'number' ? data.remaining.find((g) => g.week === target && (g.a === me || g.b === me)) : undefined;
   const opponent = game ? (game.a === me ? game.b : game.a) : null;
@@ -207,6 +208,15 @@ export function findPickups(
       return true;
     })
     .slice(0, FINALISTS);
+  // The fantasy playoffs: no regular-season games left, so pickups are ranked by what they add to the
+  // playoff weeks (playoffWeekEdge in the score), without the season simulation
+  if (!data.remaining.length) {
+    onProgress({ stage: 'done', done: 1, total: 1 });
+    return finalists
+      .filter((c) => c.score > 0)
+      .slice(0, SHOWN)
+      .map((c) => ({ add: c.add, drop: c.drop, lineup: c.lineup, week: null, odds: null }));
+  }
   const simulate = (m: TradeModel) =>
     simulatePlayoffOdds(data.teams, data.remaining, data.format, m.season.meanByWeek, m.season.spread, sims, seed, data.playoffWeekStart, data.hasToiletBowl, m.season.teamSpread, undefined, m.live?.games);
   const base = simulate(data.model);
@@ -263,7 +273,7 @@ export function bestPickups(data: TradeDataResponse, model: TradeModel, change: 
   const pool = candidates(data).filter((fa) => !exclude.includes(fa) && !change.after.includes(fa));
   const adds: string[] = [];
   // The regular season's games left and the playoff weeks (playoffWeekEdge), so a playoff-only pickup counts
-  const worth = (m: TradeModel) => expectedWins(id, data.remaining, m) + playoffWeekEdge(id, inputs.weeks, data.regularSeasonEnd, m);
+  const worth = (m: TradeModel) => expectedWins(id, data.remaining, m) + playoffWeekEdge(id, inputs.weeks, data.regularSeasonEnd, m, data.model);
   let current = worth(model);
   for (let step = 0; step < max; step++) {
     let best: { fa: string; wins: number } | null = null;

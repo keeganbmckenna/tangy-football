@@ -34,4 +34,14 @@ describe('lineupAdvice', () => {
     expect(empty.emptySlots).toBe(1);
     expect(empty.swaps).toEqual([{ start: 'rb2', sit: null, gain: 9 }]);
   });
+
+  it('only swaps players whose games are still to come', () => {
+    // rb1 (on the field, locked) stays put even at 0; a locked bench player can't come in
+    expect(lineupAdvice(base(), 1, ['qb1', 'rb1', 'wr1'], 7, new Set(['rb1'])).swaps).toEqual([]);
+    expect(lineupAdvice(base(), 1, ['qb1', 'rb1', 'wr1'], 7, new Set(['rb2'])).swaps).toEqual([]);
+    // wr1 locked: the RB swap is still there
+    const advice = lineupAdvice(base(), 1, ['qb1', 'rb1', 'wr1'], 7, new Set(['wr1']));
+    expect(advice.swaps).toEqual([{ start: 'rb2', sit: 'rb1', gain: 9 }]);
+    expect(advice.bestTotal).toBe(43);
+  });
 });
