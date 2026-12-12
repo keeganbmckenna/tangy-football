@@ -457,6 +457,8 @@ export function checkQuery(sql: string): { ok: true; sql: string } | { ok: false
   if (/\b(attach|detach|pragma|vacuum|load_extension|insert|update|delete|drop|create|alter|replace)\b/i.test(text.replace(/'[^']*'/g, ''))) {
     return { ok: false, error: 'Only reading is allowed.' };
   }
+  // Functions that only build big values out of nothing: no use for league questions
+  if (/\b(randomblob|zeroblob)\s*\(/i.test(text)) return { ok: false, error: 'That function isn\'t allowed.' };
   return { ok: true, sql: text };
 }
 

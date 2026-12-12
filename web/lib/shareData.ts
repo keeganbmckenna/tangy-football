@@ -223,9 +223,15 @@ export function picturePath(base: string, status: 'final' | 'live', query: Recor
   return s ? `${base}?${s}` : base;
 }
 
-/** The site's own address for a share request (works locally and on Vercel) */
+/**
+ * The site's own address for a share request. On Vercel it comes from Vercel's settings, never the
+ * request: the server fetches from it and link previews show it, so a forged Host header mustn't
+ * be able to point either somewhere else. Only local runs go by the request's host.
+ */
 export function originOf(headers: Headers): string {
-  const host = headers.get('x-forwarded-host') ?? headers.get('host') ?? 'tangy-football.vercel.app';
-  const proto = headers.get('x-forwarded-proto') ?? (host.startsWith('localhost') ? 'http' : 'https');
+  const deployed = process.env.VERCEL_ENV === 'production' ? process.env.VERCEL_PROJECT_PRODUCTION_URL : process.env.VERCEL_URL;
+  if (deployed) return `https://${deployed}`;
+  const host = headers.get('host') ?? 'tangy-football.vercel.app';
+  const proto = host.startsWith('localhost') || host.startsWith('127.') ? 'http' : 'https';
   return `${proto}://${host}`;
 }

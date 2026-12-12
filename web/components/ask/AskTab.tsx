@@ -65,7 +65,7 @@ function asHistory(messages: StoredMessage[], tone: ChatMode = 'normal'): { hist
   const history = eligible.map(({ m }) => ({
     role: m.role,
     content: m.content,
-    ...(m.role === 'assistant' ? { queries: (m.queries ?? []).filter((q) => !q.error).map((q) => q.sql) } : {}),
+    ...(m.role === 'assistant' ? { queries: (m.queries ?? []).filter((q) => !q.error).map((q) => q.sql), ...(m.sig ? { sig: m.sig } : {}) } : {}),
   }));
   // Where what the model still sees begins, in the chat's own messages
   const { kept } = fitHistory(history, historyFor(tone));
@@ -722,7 +722,13 @@ function Conversation({ chat, chatCount, pcOnline, onCreated, onWithdrawn, onCha
               const line = buffer.slice(0, nl);
               buffer = buffer.slice(nl + 1);
               if (!line.trim()) continue;
-              const e = JSON.parse(line) as AskEvent;
+              // One garbled line is skipped, not taken for a lost connection
+              let e: AskEvent;
+              try {
+                e = JSON.parse(line) as AskEvent;
+              } catch {
+                continue;
+              }
               if (e.type === 'text') track((a) => ({ ...a, content: a.content + e.delta }));
               // Text before a query was the model thinking aloud; a reset is the harness stopping an answer
               else if (e.type === 'query') track((a) => ({ ...a, content: '', queries: [...(a.queries ?? []), { sql: e.sql, rows: e.rows, error: e.error } as StoredQuery] }));
@@ -732,7 +738,7 @@ function Conversation({ chat, chatCount, pcOnline, onCreated, onWithdrawn, onCha
                 track((a) => ({ ...a, error: e.message }));
               } else if (e.type === 'done') {
                 finished = true;
-                track((a) => ({ ...a, debug: { ...a.debug, cost: e.cost } }));
+                track((a) => ({ ...a, ...(e.sig ? { sig: e.sig } : {}), debug: { ...a.debug, cost: e.cost } }));
               } else if (e.type === 'start') track((a) => ({ ...a, debug: { ...a.debug, id: e.id, model: e.model } }));
               else if (e.type === 'status') {
                 setAnswering(chatId, (p) => ({ ...p, status: e.text }));
@@ -992,8 +998,18 @@ export default function AskTab({ chatId, onChat }: { chatId: string | null; onCh
         .catch(() => setPcOnline(false));
     check(true);
     // Whether the owner's PC is online (Unhinged mode), again each minute while Ask is open
-    const t = setInterval(() => check(false), 60_000);
-    return () => clearInterval(t);
+    // (not while the page is hidden: each check can reach the owner's PC), and on coming back
+    const t = setInterval(() => {
+      if (!document.hidden) check(false);
+    }, 60_000);
+    const onShow = () => {
+      if (!document.hidden) check(false);
+    };
+    document.addEventListener('visibilitychange', onShow);
+    return () => {
+      clearInterval(t);
+      document.removeEventListener('visibilitychange', onShow);
+    };
   }, []);
   const [undo, setUndo] = useState<Chat | null>(null);
   useEffect(() => {

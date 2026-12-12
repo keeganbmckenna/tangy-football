@@ -48,7 +48,10 @@ jobs:
           fi
 
       - name: Save a snapshot
-        run: OUT_DIR=log/predictions python3 scripts/snapshot_predictions.py ${{ github.event.inputs.label }}
+        # The label goes through the environment, never pasted into the command
+        env:
+          LABEL: ${{ github.event.inputs.label }}
+        run: OUT_DIR=log/predictions python3 scripts/snapshot_predictions.py ${LABEL:+"$LABEL"}
 
       - name: Commit and push
         run: |

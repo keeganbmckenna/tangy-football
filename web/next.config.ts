@@ -1,6 +1,8 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  // No X-Powered-By header
+  poweredByHeader: false,
   // The Ask route reads the site's saved data (past seasons' analyses, win-probability timelines)
   // and the history built ahead of time (scripts/build-ask-db.ts) from disk: ship them with it
   outputFileTracingIncludes: {

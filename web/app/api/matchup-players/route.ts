@@ -18,7 +18,9 @@ export async function GET(request: Request) {
   const params = new URL(request.url).searchParams;
   const season = params.get('season') ?? '';
   const week = Number(params.get('week'));
-  if (!/^\d{4}$/.test(season) || !Number.isInteger(week) || week < 1 || week > 18) {
+  // The league's Sleeper seasons only (2022 on), so the route can't be used to fill memory with any season
+  const year = Number(season);
+  if (!/^\d{4}$/.test(season) || year < 2022 || year > new Date().getFullYear() + 1 || !Number.isInteger(week) || week < 1 || week > 18) {
     return NextResponse.json({ error: 'season and week are required' }, { status: 400 });
   }
   const key = `${season}:${week}`;
@@ -43,6 +45,8 @@ export async function GET(request: Request) {
     // Without box scores, nothing is kept: the next request tries Sleeper's stats again
     if (!stats) return NextResponse.json(data, { headers: { 'Cache-Control': 'no-store' } });
     cache.set(key, { at: Date.now(), data });
+    // At most a season's worth of weeks kept: the oldest goes first
+    while (cache.size > 24) cache.delete(cache.keys().next().value!);
   }
   return NextResponse.json(data, { headers: { 'Cache-Control': 'public, s-maxage=3600, stale-while-revalidate=86400' } });
 }

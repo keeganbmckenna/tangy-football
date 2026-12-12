@@ -92,6 +92,9 @@ export function passcodeLocked(visitor: string): boolean {
 }
 
 export function passcodeMissed(visitor: string) {
+  // Forget visitors whose hour is up, so the map doesn't grow for ever
+  const now = Date.now();
+  for (const [k, v] of misses) if (now - v.at >= 3_600_000) misses.delete(k);
   const m = misses.get(visitor);
   misses.set(visitor, m && Date.now() - m.at < 3_600_000 ? { at: m.at, n: m.n + 1 } : { at: Date.now(), n: 1 });
 }

@@ -16,6 +16,7 @@ import { TOOL_MARKUP, TOOLS, readDoc, teamOutlook } from '@/lib/chat/tools';
 export { DAILY, LIMITS, admit, recordSpend, resetDaily, REFUSAL, systemPrompt, TOOL_MARKUP, readDoc, teamOutlook };
 export type { PromptContext };
 import { fitHistory, historyFor, withQueries } from '@/lib/chat/history';
+import { queriesSigned, signQueries } from '@/lib/chat/answerSig';
 import { repeatStart } from '@/lib/chat/repeats';
 
 /**
@@ -56,7 +57,8 @@ export type AskEvent =
   | { type: 'status'; text: string }
   /** The answer's links that point somewhere real (checked against the database): only these are clickable */
   | { type: 'links'; ok: string[] }
-  | { type: 'done'; cost: number | null }
+  /** sig: the server's mark on the queries that ran, sent back with the answer in a follow-up (answerSig.ts) */
+  | { type: 'done'; cost: number | null; sig?: string | null }
   /** A chat's title, after its first answer (titleFor) */
   | { type: 'title'; title: string }
   | { type: 'error'; message: string };
@@ -72,7 +74,10 @@ export function cleanMessages(input: unknown, tone: Tone = 'normal'): ChatMessag
     .map((m) => ({
       role: m.role,
       content: m.content.trim(),
-      ...(m.role === 'assistant' && Array.isArray(m.queries) ? { queries: m.queries.filter((q): q is string => typeof q === 'string') } : {}),
+      // An answer's queries count only with the server's mark on them: the browser could make them up
+      ...(m.role === 'assistant' && Array.isArray(m.queries) && queriesSigned(m.queries.filter((q): q is string => typeof q === 'string'), (m as { sig?: unknown }).sig)
+        ? { queries: m.queries.filter((q): q is string => typeof q === 'string') }
+        : {}),
     }))
     .filter((m) => m.content || m.queries?.length);
   const last = msgs[msgs.length - 1];
@@ -205,6 +210,8 @@ export async function answer(opts: {
   let final = '';
   // Queries that returned rows or ran cleanly: what makes an answer about the league
   let grounded = 0;
+  // The queries that ran, in the order the browser lists them, for the answer's mark (answerSig.ts)
+  const ranOk: string[] = [];
   // A chat already built on queries: a follow-up may rework the last answer without a new one
   const followUp = opts.messages.some((m) => m.role === 'assistant' && (m.queries?.length ?? 0) > 0);
   const ungroundedLimit = followUp ? LIMITS.followUpChars : LIMITS.ungroundedChars;
@@ -422,6 +429,7 @@ export async function answer(opts: {
           const result = Number.isFinite(rid) ? teamOutlook(db, rid) : ({ ok: false, error: 'Give a roster_id.' } as const);
           if (result.ok) grounded++;
           emit({ type: 'query', sql: `Team outlook: roster ${Number.isFinite(rid) ? rid : '?'}`, rows: result.ok ? 1 : 0, ...(result.ok ? {} : { error: result.error }) });
+          if (result.ok) ranOk.push(`Team outlook: roster ${Number.isFinite(rid) ? rid : '?'}`);
           messages.push({ role: 'tool', tool_call_id: c.id, content: JSON.stringify(result) });
           continue;
         }
@@ -432,6 +440,7 @@ export async function answer(opts: {
           // A doc read grounds an answer about how the site works, as a query does
           if (result.ok) grounded++;
           emit({ type: 'query', sql: `Read the docs: ${doc} › ${section}`, rows: result.ok ? 1 : 0, ...(result.ok ? {} : { error: result.error }) });
+          if (result.ok) ranOk.push(`Read the docs: ${doc} › ${section}`);
           messages.push({ role: 'tool', tool_call_id: c.id, content: JSON.stringify(result) });
           continue;
         }
@@ -439,6 +448,7 @@ export async function answer(opts: {
         const result: QueryResult = sql ? await query(sql) : { ok: false, error: 'No SQL given.' };
         if (result.ok) grounded++;
         emit({ type: 'query', sql, rows: result.ok ? result.rows.length : 0, ...(result.ok ? {} : { error: result.error }) });
+        if (result.ok) ranOk.push(sql);
         messages.push({ role: 'tool', tool_call_id: c.id, content: JSON.stringify(result) });
       }
       if (ready) startWriting();
@@ -448,7 +458,7 @@ export async function answer(opts: {
       final = "I couldn't finish working that out. Try asking it more narrowly (one team, one season).";
       emit({ type: 'text', delta: final });
     }
-    emit({ type: 'done', cost: known ? spent : null });
+    emit({ type: 'done', cost: known ? spent : null, sig: signQueries(ranOk) });
     return final;
   } catch (e) {
     // Stopped by the asker: nobody to tell

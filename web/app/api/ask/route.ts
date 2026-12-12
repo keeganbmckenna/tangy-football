@@ -6,6 +6,7 @@ import { askDatabase, isWarm } from '@/lib/chat/server';
 import { admit, answer, cleanMessages, titleFor, type AskEvent, type PromptContext } from '@/lib/chat/ask';
 import { limitsFor } from '@/lib/chat/limits';
 import { LOCAL_MODEL, localConfigured, localEndpoint, localStatus, passcodeLocked, passcodeMissed, passcodeOk } from '@/lib/chat/local';
+import { sameOrigin, visitorOf } from '@/lib/requestGuard';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -77,15 +78,13 @@ export async function POST(request: Request) {
   const apiKey = process.env.OPENROUTER_API_KEY;
   if (!apiKey || process.env.CHAT_ENABLED === 'false') return NextResponse.json({ error: "Ask isn't switched on." }, { status: 503 });
   // Same-origin only: a browser always sends Origin on a POST
-  const origin = request.headers.get('origin');
-  const host = request.headers.get('x-forwarded-host') ?? request.headers.get('host');
-  if (!origin || !host || new URL(origin).host !== host) return NextResponse.json({ error: 'Not allowed.' }, { status: 403 });
+  if (!sameOrigin(request)) return NextResponse.json({ error: 'Not allowed.' }, { status: 403 });
 
   const body = (await request.json().catch(() => null)) as { messages?: unknown; myUserId?: unknown; mode?: unknown; passcode?: unknown } | null;
   const tone = body?.mode === 'unhinged' ? 'unhinged' : 'normal';
   const messages = cleanMessages(body?.messages, tone);
   if (!messages) return NextResponse.json({ error: `Ask a question (${limitsFor(tone).questionChars} characters at most).` }, { status: 400 });
-  const visitor = request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || request.headers.get('x-real-ip') || 'unknown';
+  const visitor = visitorOf(request);
   // Unhinged chats: the owner's PC only, never OpenRouter; with the passcode, and only while it's free
   const unhinged = body?.mode === 'unhinged';
   if (unhinged) {

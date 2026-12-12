@@ -12,6 +12,8 @@ export interface HistoryMessage {
   content: string;
   /** An answer's queries (SQL only) */
   queries?: string[];
+  /** The server's mark on those queries (answerSig.ts) */
+  sig?: string;
 }
 
 export const HISTORY = {

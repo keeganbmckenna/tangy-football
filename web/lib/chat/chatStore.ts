@@ -19,6 +19,8 @@ export interface StoredMessage {
   role: 'user' | 'assistant';
   content: string;
   queries?: StoredQuery[];
+  /** The server's mark on the answer's queries, sent back so a follow-up can build on them */
+  sig?: string;
   error?: string;
   /** The answer's links the server found point somewhere real (absent in chats saved before: then any well-formed one) */
   links?: string[];

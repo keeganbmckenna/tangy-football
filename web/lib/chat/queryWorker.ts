@@ -17,6 +17,9 @@ const WORKER_SOURCE = `
 const { parentPort, workerData } = require('node:worker_threads');
 const { DatabaseSync } = require('node:sqlite');
 const db = new DatabaseSync(workerData.path, { readOnly: true });
+// No string or blob over 5 MB, so a query can't build a huge one and run the function out of memory
+// (db.limits is in newer Node; checkQuery also refuses the blob builders)
+if (db.limits) db.limits.length = 5000000;
 const round = (v) => {
   if (typeof v !== 'number' || Number.isInteger(v)) return v;
   return Math.abs(v) < 1 ? Number(v.toPrecision(3)) : Math.round(v * 1000) / 1000;
