@@ -178,8 +178,9 @@ export async function getTradeData(): Promise<TradeDataResponse> {
   const data = { ...cachedData, currentWeek: week, open };
   // The week being played, once it has kicked off: its games at the live odds, and which players
   // have played (they stay on their team until next week)
-  const live = data.open || data.remaining.length ? await liveWeekOdds(league) : null;
-  if (!live || !data.remaining.some((g) => g.week === live.week)) return data;
+  // Through the fantasy playoffs too: the Lineup Assistant and waiver tools need to know who's locked
+  const live = data.inputs.weeks.length ? await liveWeekOdds(league) : null;
+  if (!live || !data.inputs.weeks.includes(live.week)) return data;
   const started = new Set(live.started);
   const locked = Object.values(data.players)
     .filter((p) => started.has(p.position === 'DEF' ? p.id : p.team ?? ''))
