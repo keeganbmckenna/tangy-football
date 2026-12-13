@@ -8,7 +8,7 @@ import { currentLeagueId } from '@/lib/currentLeague';
 export const dynamic = 'force-dynamic';
 
 // Bump when the model or response shape changes: cached results outlive deploys
-const CACHE_VERSION = 'v6'; // v6: playoff weeks' title and last-place odds
+const CACHE_VERSION = 'v7'; // v7: lineups from week 14 on (they had all come out 0)
 
 /**
  * How each team's playoff, bye, division, title and toilet-bowl odds moved through a season:

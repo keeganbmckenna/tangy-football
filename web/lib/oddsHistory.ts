@@ -147,7 +147,7 @@ export async function buildOddsHistory(league: SleeperLeague): Promise<OddsHisto
     // Player values as known then (lib/oddsData.ts valuesAsOf): the latest checkpoint exactly as the
     // Playoffs tab has them now, earlier ones by that week's projections carried forward
     const projWeek = Math.min(k + 1, regularSeasonEnd);
-    const byWeek = Object.fromEntries(await Promise.all(strengthWeeks.map(async (w) => [w, w === projWeek ? proj : await projectionsFor(w)] as const)));
+    const byWeek = Object.fromEntries(await Promise.all([...new Set([projWeek, ...strengthWeeks])].map(async (w) => [w, w === projWeek ? proj : await projectionsFor(w)] as const)));
     const vals = valuesAsOf(projWeek, byWeek, strengthWeeks, production, schedule, lastScoredWeek, playedIn(matchups[lastScoredWeek + 1]));
     const roster = rostersAt(k);
     const lineups: Record<number, Record<number, number>> = {};
