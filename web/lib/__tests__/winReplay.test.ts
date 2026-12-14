@@ -44,6 +44,9 @@ describe('win replay', () => {
     expect(m.scores[m.scores.length - 1]).toEqual([10, 0]);
     expect(m.odds[m.odds.length - 1]).toBe(1);
     expect(m.odds[0]).toBeCloseTo(0.5, 1);
+    // The margin's spread at every point, for the final week's playoff odds; none once it's settled
+    expect(m.sd).toHaveLength(h.times.length);
+    expect(m.sd![0]).toBeGreaterThan(0);
   });
 
   it('finds the big play in the play-by-play', () => {

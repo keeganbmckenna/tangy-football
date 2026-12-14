@@ -15,6 +15,8 @@ export interface WinHistoryMatchup {
   scores: Array<[number, number]>;
   /** [a's projected final, b's] at each time: the score plus what's still expected (null where not saved) */
   projected?: Array<[number, number] | null>;
+  /** The spread of the final margin at each time (the live replay only) */
+  sd?: number[];
   /** Its biggest plays (biggestPlays, up to BIG_PLAYS_KEPT), in time order */
   events?: PlayEvent[];
 }

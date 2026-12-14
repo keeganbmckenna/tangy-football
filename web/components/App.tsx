@@ -1,5 +1,6 @@
 'use client';
 
+import PlayoffFlowChart from '@/components/PlayoffFlowChart';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import type { ChangeEvent } from 'react';
@@ -1057,6 +1058,14 @@ export default function App() {
               <ErrorBoundary>
                 <section>
                   <SeasonOddsChart season={selectedSeason || leagueData.league.season} teamStats={teamStats} current={isCurrentSeason} />
+                </section>
+              </ErrorBoundary>
+            )}
+            {/* The final regular-season week as it was played, while this season's playoffs are on */}
+            {!regularSeasonInProgress && isCurrentSeason && leagueData && !isLegacySeason && (
+              <ErrorBoundary>
+                <section>
+                  <PlayoffFlowChart season={leagueData.league.season} teamStats={teamStats} />
                 </section>
               </ErrorBoundary>
             )}

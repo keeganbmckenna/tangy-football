@@ -25,7 +25,7 @@ import { currentLeagueId } from '@/lib/currentLeague';
 /** Seconds between the chart's points while games are on (the log has one entry per 30 at most) */
 export const STEP_SECONDS = 60;
 /** Bump when the replay's output or state changes, so cached checkpoints aren't reused */
-const VERSION = 'v2';
+const VERSION = 'v4'; // v4: each matchup's spread (sd), for the final week's playoff odds
 
 const isTeam = (id: string) => /^[A-Z]{2,3}$/.test(id);
 const tenth = (x: number) => Math.round(x * 10) / 10;
@@ -55,6 +55,7 @@ interface Series {
   odds: number[];
   scores: Array<[number, number]>;
   projected: Array<[number, number]>;
+  sd: number[];
   events: PlayEvent[];
 }
 
@@ -136,12 +137,13 @@ export function advance(from: ReplayState, entries: LogEntry[], inputs: ReplayIn
     state.lastSample = t;
     state.times.push(t);
     for (const o of now.odds) {
-      const s = (state.series[o.matchupId] ??= { a: o.a.rosterId, b: o.b.rosterId, odds: [], scores: [], projected: [], events: [] });
+      const s = (state.series[o.matchupId] ??= { a: o.a.rosterId, b: o.b.rosterId, odds: [], scores: [], projected: [], sd: [], events: [] });
       // A matchup missing from earlier points starts where it first appears
       while (s.odds.length < state.times.length) {
         s.odds.push(roundOdds(o.aWinOdds));
         s.scores.push([tenth(o.a.score), tenth(o.b.score)]);
         s.projected.push([tenth(o.a.projected), tenth(o.b.projected)]);
+        s.sd.push(tenth(o.sd));
       }
     }
   };
@@ -194,7 +196,7 @@ export function advance(from: ReplayState, entries: LogEntry[], inputs: ReplayIn
       });
       state.moments = found.state;
       for (const { matchupId, event } of found.events) {
-        const s = (state.series[matchupId] ??= { a: 0, b: 0, odds: [], scores: [], projected: [], events: [] });
+        const s = (state.series[matchupId] ??= { a: 0, b: 0, odds: [], scores: [], projected: [], sd: [], events: [] });
         s.events.push(event);
       }
     }
@@ -221,6 +223,7 @@ export function history(season: string, week: number, state: ReplayState): WinHi
         odds: s.odds,
         scores: s.scores,
         projected: s.projected,
+        sd: s.sd,
         // Only moments with their play, the biggest kept
         events: biggestPlays(dropRetractions(s.events).filter((e) => e.desc), BIG_PLAYS_KEPT),
       })),
