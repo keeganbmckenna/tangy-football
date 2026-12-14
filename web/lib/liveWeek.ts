@@ -28,27 +28,33 @@ export async function liveWeekOdds(league: SleeperLeague): Promise<LiveWeekOdds 
   const lastScored = league.settings?.last_scored_leg ?? 0;
   const week = Math.min(currentWeek(league.settings?.leg ?? 0, lastScored), SLEEPER_CONFIG.maxWeeks);
   if (week <= lastScored) return null;
+  // Straight from Sleeper and ESPN: their cached copies can be as old as the last request
+  const build = async (): Promise<LiveWeekOdds | null> => {
+    const now = await liveWeekNow(league, week, true);
+    if (!now) return null;
+    const started = Object.entries(now.games).filter(([, g]) => g.state !== 'pre').map(([team]) => team);
+    if (!started.length) return null;
+    return {
+      week,
+      games: now.odds.map((o) => ({ week, a: o.a.rosterId, b: o.b.rosterId, aMean: o.a.projected, bMean: o.b.projected, sd: o.sd, aWins: o.aWinOdds })),
+      started,
+      starters: Object.fromEntries(now.matchups.map((m) => [m.roster_id, (m.starters ?? []).filter((id) => id && id !== '0')])),
+      points: Object.fromEntries(now.matchups.map((m) => [m.roster_id, m.points ?? 0])),
+      fetchedAt: new Date().toISOString(),
+    };
+  };
   // Shared across requests for as long as the Live tab's own feed
-  const cached = unstable_cache(
-    async (): Promise<LiveWeekOdds | null> => {
-      const now = await liveWeekNow(league, week);
-      if (!now) return null;
-      const started = Object.entries(now.games).filter(([, g]) => g.state !== 'pre').map(([team]) => team);
-      if (!started.length) return null;
-      return {
-        week,
-        games: now.odds.map((o) => ({ week, a: o.a.rosterId, b: o.b.rosterId, aMean: o.a.projected, bMean: o.b.projected, sd: o.sd, aWins: o.aWinOdds })),
-        started,
-        starters: Object.fromEntries(now.matchups.map((m) => [m.roster_id, (m.starters ?? []).filter((id) => id && id !== '0')])),
-        points: Object.fromEntries(now.matchups.map((m) => [m.roster_id, m.points ?? 0])),
-        fetchedAt: new Date().toISOString(),
-      };
-    },
-    ['live-week-odds', 'v3', league.league_id, String(week), String(lastScored)],
-    { revalidate: CACHE_CONFIG.liveData }
-  );
+  const cached = unstable_cache(build, ['live-week-odds', 'v3', league.league_id, String(week), String(lastScored)], {
+    revalidate: CACHE_CONFIG.liveData,
+  });
   try {
-    return await cached();
+    const shared = await cached();
+    // After a quiet spell the cache hands back its old copy while it refreshes in the background
+    // (it could be an hour behind): build this request's from scratch instead
+    if (shared && Date.now() - Date.parse(shared.fetchedAt) > 2 * CACHE_CONFIG.liveData * 1000) {
+      return (await build().catch(() => null)) ?? shared;
+    }
+    return shared;
   } catch (error) {
     console.error('Live week odds unavailable:', error);
     return null;

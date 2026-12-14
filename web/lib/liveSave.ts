@@ -32,12 +32,14 @@ export async function liveOddsNow(league: SleeperLeague, week: number): Promise<
 /** The week in progress right now as the Live tab works it out: its odds, NFL game clocks and matchups */
 export async function liveWeekNow(
   league: SleeperLeague,
-  week: number
+  week: number,
+  /** Scores and game clocks straight from Sleeper and ESPN, past every cache */
+  fresh = false
 ): Promise<{ odds: LiveMatchupOdds[]; games: Record<string, LiveGame>; matchups: SleeperMatchup[] } | null> {
   const lastScoredWeek = league.settings?.last_scored_leg ?? 0;
   if (week <= lastScoredWeek) return null;
   const scoring = league.scoring_settings ?? {};
-  const [{ matchups, allowed }, games] = await Promise.all([liveMatchups((await currentLeagueId()), league.season, week, scoring), scoreboard(league.season, week)]);
+  const [{ matchups, allowed }, games] = await Promise.all([liveMatchups((await currentLeagueId()), league.season, week, scoring, fresh), scoreboard(league.season, week, fresh ? false : 5)]);
   if (!games || !matchups.length) return null;
   const [projections, spread] = await Promise.all([
     starterProjections(league.season, week, lastScoredWeek, matchups, games, scoring),
