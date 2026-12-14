@@ -244,6 +244,19 @@ export default function PlayerSheet({ playerId, onClose }: { playerId: string; o
     };
   }, [playerId, attempt]);
 
+  // While he's playing, his week being played keeps filling in (once a minute, paused while the tab is hidden)
+  const playing = !!data?.seasons[0]?.inProgress?.length;
+  useEffect(() => {
+    if (!playing) return;
+    const timer = setInterval(() => {
+      if (document.visibilityState !== 'visible') return;
+      loadPlayer(playerId)
+        .then(setData)
+        .catch(() => {});
+    }, 60_000);
+    return () => clearInterval(timer);
+  }, [playerId, playing]);
+
   useEffect(() => {
     closeRef.current?.focus();
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && isTop() && onClose();

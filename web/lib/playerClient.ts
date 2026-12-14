@@ -1,11 +1,11 @@
 /**
- * Player pages in the browser: one request per player per few minutes, shared by everyone who asks
+ * Player pages in the browser: one request per player per half minute, shared by everyone who asks
  * (a press on a player's name starts it, his page then picks it up, and reopening him is instant).
  */
 
 import type { PlayerPageData, PlayerSeason } from '@/lib/playerPage';
 
-const KEEP_MS = 5 * 60_000;
+const KEEP_MS = 30_000;
 const cache = new Map<string, { at: number; promise: Promise<PlayerPageData> }>();
 
 /** Where a player's page comes from */
