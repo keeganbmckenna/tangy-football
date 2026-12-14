@@ -757,7 +757,12 @@ export default function PlayoffPicture({ teamStats }: PlayoffPictureProps) {
         </div>
       </SectionCard>
 
-      <PlayoffFlowChart season={data.season} teamStats={teamStats} live={!!data.live} />
+      <PlayoffFlowChart
+        season={data.season}
+        teamStats={teamStats}
+        live={!!data.live}
+        now={data.live ? { t: Math.floor(Date.parse(data.live.fetchedAt) / 1000), playoffs: Object.fromEntries(Object.values(data.live.odds.teams).map((o) => [o.rosterId, o.playoffs])) } : null}
+      />
 
       <div id="playoffs-history" className="scroll-mt-16">
         <OddsHistoryChart season={data.season} teamStats={teamStats} latestOdds={data.odds} lastScoredWeek={data.lastScoredWeek} liveOdds={data.live?.odds} liveWeek={data.live?.week} />

@@ -6,6 +6,7 @@ export const dynamic = 'force-dynamic';
 /**
  * The final regular-season week's playoff odds as its games were played (lib/playoffFlow.ts);
  * ?tiebreak=points for Sleeper's tiebreaks instead of the league's. 204 when there's nothing to draw.
+ * Shared through the CDN briefly, with a short stale window: a long one kept serving copies minutes old.
  */
 export async function GET(request: NextRequest) {
   const params = request.nextUrl.searchParams;
@@ -14,7 +15,7 @@ export async function GET(request: NextRequest) {
   const tiebreak = params.get('tiebreak') === 'points' ? 'points' : 'league';
   try {
     const flow = await playoffFlowFor(season, tiebreak);
-    const headers = { 'Cache-Control': 'public, max-age=0, s-maxage=60, stale-while-revalidate=60' };
+    const headers = { 'Cache-Control': 'public, max-age=0, s-maxage=20, stale-while-revalidate=10' };
     return flow ? NextResponse.json(flow, { headers }) : new NextResponse(null, { status: 204, headers });
   } catch (error) {
     // Sleeper or the scoreboard didn't answer: not cached, so the next load tries again

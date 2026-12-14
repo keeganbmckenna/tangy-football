@@ -18,8 +18,8 @@ import CustomTooltip from './CustomTooltip';
 const DAY = new Intl.DateTimeFormat('en-US', { weekday: 'short', timeZone: 'America/New_York' });
 const TIME = new Intl.DateTimeFormat('en-US', { weekday: 'short', hour: 'numeric', minute: '2-digit', timeZone: 'America/New_York' });
 const HEIGHT = 340;
-/** While the week is played, the chart reloads this often (the replay has a point a minute) */
-const LIVE_REFRESH_MS = 60_000;
+/** While the week is played, the chart reloads this often */
+const LIVE_REFRESH_MS = 30_000;
 
 /** The route's answer: the chart, or nothing to draw (204) */
 async function loadFlow(url: string): Promise<{ flow: PlayoffFlow | null }> {
@@ -34,7 +34,18 @@ async function loadFlow(url: string): Promise<{ flow: PlayoffFlow | null }> {
  * chance was ever in doubt that week (lib/playoffFlow.ts). Only game time is drawn, as in Game flow,
  * so the gaps between Thursday, Sunday and Monday are closed up and marked by day.
  */
-export default function PlayoffFlowChart({ season, teamStats, live = false }: { season: string; teamStats: TeamStats[]; live?: boolean }) {
+export default function PlayoffFlowChart({
+  season,
+  teamStats,
+  live = false,
+  now,
+}: {
+  season: string;
+  teamStats: TeamStats[];
+  live?: boolean;
+  /** While live: each team's playoff chance right now (the odds table's) and when, drawn as the last point */
+  now?: { t: number; playoffs: Record<number, number> } | null;
+}) {
   const points = useTiebreak() === 'points';
   const url = `/api/playoff-flow?season=${season}${points ? '&tiebreak=points' : ''}`;
   // While live, a new key every minute the page is in view; the last chart stays up until the next arrives
@@ -72,7 +83,7 @@ export default function PlayoffFlowChart({ season, teamStats, live = false }: { 
   );
   const rows = useMemo(() => {
     if (!flow) return [];
-    return flow.times.map((t, i) => {
+    const out = flow.times.map((t, i) => {
       const row: Record<string, number> = { i, t };
       for (const team of flow.teams) {
         const username = usernameOf.get(team.rosterId);
@@ -80,7 +91,18 @@ export default function PlayoffFlowChart({ season, teamStats, live = false }: { 
       }
       return row;
     });
-  }, [flow, usernameOf]);
+    // Live, the chart ends where the odds table is now (the replay runs a little behind)
+    if (live && now && now.t > flow.times[flow.times.length - 1]) {
+      const row: Record<string, number> = { i: out.length, t: now.t };
+      for (const team of flow.teams) {
+        const username = usernameOf.get(team.rosterId);
+        const p = now.playoffs[team.rosterId];
+        if (username && p !== undefined) row[username] = Math.round(p * 1000) / 10;
+      }
+      out.push(row);
+    }
+    return out;
+  }, [flow, usernameOf, live, now]);
 
   // Nothing in doubt, no log, or not the final week yet: no card (a failed load too, it's an extra)
   if (!flow || rows.length < 2) return null;
