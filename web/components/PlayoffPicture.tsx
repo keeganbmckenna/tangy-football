@@ -23,7 +23,19 @@ import { recordValue, sortKeys, sortRows } from '@/lib/tableSort';
 import { mineRow, useMyTeam } from '@/hooks/useMyTeam';
 import { getHeatmapColorByRatio, RESULT_TEXT_COLORS } from '@/lib/constants';
 import { formatRecord } from '@/lib/analyze/playEveryone';
-import { formatOdds, type OutcomeOdds, type OddsTeam, type ProjectedBracketGame, type TeamScenarios } from '@/lib/analyze/playoffOdds';
+import {
+  addDivisionResult,
+  formatOdds,
+  projectedBracket,
+  projectedToiletBracket,
+  seedTeams,
+  toiletSeeds,
+  type OutcomeOdds,
+  type OddsTeam,
+  type ProjectedBracketGame,
+  type TeamScenarios,
+} from '@/lib/analyze/playoffOdds';
+import Segmented from '@/components/ui/Segmented';
 import type { TeamStats } from '@/lib/types';
 
 interface PlayoffPictureProps {
@@ -65,6 +77,45 @@ const SWING_SHOWN = 0.01;
  * in it, and a split from before the week would read against it). Wider screens only: on a phone it
  * would widen every column, and the needs card has each team's win / loss table.
  */
+/** The brackets while a week is played: its games decided by projected finals (the default) or the current scores. Remembered per viewer. */
+type BracketScores = 'projected' | 'current';
+const BRACKET_SCORES_KEY = 'tangy-football:bracket-scores';
+const readBracketScores = (): BracketScores => {
+  try {
+    return window.localStorage.getItem(BRACKET_SCORES_KEY) === 'current' ? 'current' : 'projected';
+  } catch {
+    return 'projected';
+  }
+};
+const BRACKET_SCORES_OPTIONS: { id: BracketScores; label: string }[] = [{ id: 'projected', label: 'Projected' }, { id: 'current', label: 'Current score' }];
+
+/**
+ * The standings with the week being played decided: each game by its projected finals or its
+ * current scores (level scores are ties, 0-0 included, as in Live Standings), points for included
+ */
+function withWeekDecided(teams: OddsTeam[], games: Array<{ a: number; b: number; sa: number; sb: number }>): OddsTeam[] {
+  const after = new Map(teams.map((t) => [t.rosterId, { ...t }]));
+  for (const { a: ra, b: rb, sa, sb } of games) {
+    const a = after.get(ra);
+    const b = after.get(rb);
+    if (!a || !b) continue;
+    if (sa > sb) {
+      a.wins++;
+      b.losses++;
+    } else if (sb > sa) {
+      b.wins++;
+      a.losses++;
+    } else {
+      a.ties++;
+      b.ties++;
+    }
+    addDivisionResult(a, b, sa === sb ? null : sa > sb);
+    a.pointsFor += sa;
+    b.pointsFor += sb;
+  }
+  return teams.map((t) => after.get(t.rosterId)!);
+}
+
 function OddsCell({
   p,
   muted = false,
@@ -103,6 +154,15 @@ function OddsCell({
 export default function PlayoffPicture({ teamStats }: PlayoffPictureProps) {
   // If the season ended now: the playoff bracket, or the toilet bowl (consolation) bracket
   const [bracketView, setBracketView] = useState<'playoffs' | 'toilet'>('playoffs');
+  const [bracketScores, setBracketScores] = useState<BracketScores>(readBracketScores);
+  const pickBracketScores = (v: BracketScores) => {
+    setBracketScores(v);
+    try {
+      window.localStorage.setItem(BRACKET_SCORES_KEY, v);
+    } catch {
+      // Not remembered (private browsing): it still switches
+    }
+  };
   const sort = useTableSort('playoffOdds');
   const cols = useColumnPicker('playoff-odds', ODDS_COLUMNS, sortKeys(sort.state));
   const me = useMyTeam();
@@ -138,7 +198,6 @@ export default function PlayoffPicture({ teamStats }: PlayoffPictureProps) {
   if (data.status !== 'in_progress') return null;
 
   const stats = new Map(teamStats.map((t) => [t.rosterId, t]));
-  const teams = new Map(data.teams.map((t) => [t.rosterId, t]));
   const name = (id: number) => stats.get(id)?.teamName ?? `Team ${id}`;
   const user = (id: number) => stats.get(id)?.username ?? '';
   const record = (t: OddsTeam) => formatRecord(t.wins, t.losses, t.ties);
@@ -157,11 +216,33 @@ export default function PlayoffPicture({ teamStats }: PlayoffPictureProps) {
   const ranked = [...data.teams].sort(
     (a, b) => (odds[b.rosterId]?.playoffs ?? 0) - (odds[a.rosterId]?.playoffs ?? 0) || (seedOf.get(a.rosterId) ?? 99) - (seedOf.get(b.rosterId) ?? 99)
   );
-  const firstOut = [...data.teams]
-    .filter((t) => !seedOf.has(t.rosterId))
+  const weeksLeft = data.remainingWeeks;
+  // The brackets: while a week is played, seeded as if it ended as projected or at the current
+  // scores (once every game is over, its results); otherwise after the last scored week
+  const weekGames = liveOdds?.games.filter((g) => g.week === liveOdds.week) ?? [];
+  const weekOver = weekGames.length > 0 && weekGames.every((g) => g.aWins === 0 || g.aWins === 1);
+  const bracketBy: BracketScores | 'final' | null = !weekGames.length ? null : weekOver ? 'final' : bracketScores;
+  const bracketTeamList = bracketBy
+    ? withWeekDecided(
+        data.teams,
+        weekGames.map((g) =>
+          bracketBy === 'current'
+            ? { a: g.a, b: g.b, sa: livePoints?.[g.a] ?? 0, sb: livePoints?.[g.b] ?? 0 }
+            // Projected finals; a finished game's are its final scores
+            : { a: g.a, b: g.b, sa: g.aMean, sb: g.bMean }
+        )
+      )
+    : data.teams;
+  const bracketSeeds = bracketBy ? seedTeams(bracketTeamList, data.format).seeds : data.seeds;
+  const bracketToiletSeeds = bracketBy ? toiletSeeds(bracketTeamList, bracketSeeds) : data.toiletSeeds;
+  const playoffBracket = bracketBy ? projectedBracket(bracketSeeds, data.playoffWeekStart) : data.bracket;
+  const toiletBracket = bracketBy && data.toiletBracket.length ? projectedToiletBracket(bracketToiletSeeds, data.playoffWeekStart) : data.toiletBracket;
+  const bracketTeams = new Map(bracketTeamList.map((t) => [t.rosterId, t]));
+  const bracketSeeded = new Set(bracketSeeds);
+  const firstOut = bracketTeamList
+    .filter((t) => !bracketSeeded.has(t.rosterId))
     .sort((a, b) => b.wins + b.ties / 2 - (a.wins + a.ties / 2) || b.pointsFor - a.pointsFor)
     .slice(0, 3);
-  const weeksLeft = data.remainingWeeks;
   const nextWeek = data.lastScoredWeek + 1;
 
   const linesFor = (id: number): Line[] => {
@@ -401,7 +482,7 @@ export default function PlayoffPicture({ teamStats }: PlayoffPictureProps) {
           username: user(side.rosterId),
           avatarUrl: stats.get(side.rosterId)?.avatarUrl,
           seed: side.seed ?? null,
-          caption: [record(teams.get(side.rosterId)!), caption(side.rosterId)].filter(Boolean).join(' · '),
+          caption: [record(bracketTeams.get(side.rosterId)!), caption(side.rosterId)].filter(Boolean).join(' · '),
         };
 
   /** A projected bracket as board columns, with the byes listed under round 1 */
@@ -684,11 +765,20 @@ export default function PlayoffPicture({ teamStats }: PlayoffPictureProps) {
         subtitle={
           bracketView === 'toilet' && hasToilet
             ? 'The six teams out of the playoffs, worst record first (ties go to fewer points for). The lower score advances, and the final’s loser loses the toilet bowl.'
-            : `Seeds after week ${data.lastScoredWeek}: division winners first, then wild cards; ties go to points for`
+            : `${
+                bracketBy === 'projected'
+                  ? `Seeds if week ${liveOdds!.week} goes as projected`
+                  : bracketBy === 'current'
+                    ? `Seeds if week ${liveOdds!.week} ended at the current scores`
+                    : bracketBy === 'final'
+                      ? `Seeds with week ${liveOdds!.week}'s results`
+                      : `Seeds after week ${data.lastScoredWeek}`
+              }: division winners first, then wild cards; ties go to points for`
         }
         gradientType={bracketView === 'toilet' && hasToilet ? 'warning' : 'primary'}
       >
         <div className="space-y-6 p-4 sm:p-6">
+          <div className="flex flex-wrap items-center justify-between gap-3">
           {hasToilet && (
             <span className="flex w-fit gap-0.5 rounded-full border border-[var(--border)] p-0.5 text-xs" role="group" aria-label="Bracket">
               {(['playoffs', 'toilet'] as const).map((v) => (
@@ -704,16 +794,21 @@ export default function PlayoffPicture({ teamStats }: PlayoffPictureProps) {
               ))}
             </span>
           )}
+          {/* The week being played: decided by projected finals or the current scores, as in Live Standings */}
+          {bracketBy && bracketBy !== 'final' && (
+            <Segmented label="Decide this week's games by" options={BRACKET_SCORES_OPTIONS} value={bracketScores} onChange={pickBracketScores} />
+          )}
+          </div>
           {bracketView === 'toilet' && hasToilet ? (
             <BracketBoard
-              columns={projectedColumns(data.toiletBracket, ['Round 1', 'Semifinal', 'Last-place game'], data.toiletSeeds.slice(0, 2), (id) =>
+              columns={projectedColumns(toiletBracket, ['Round 1', 'Semifinal', 'Last-place game'], bracketToiletSeeds.slice(0, 2), (id) =>
                 odds[id]?.lastPlace != null ? `${pct(odds[id].lastPlace!)} to lose it` : null
               )}
             />
           ) : (
             <>
               <BracketBoard
-                columns={projectedColumns(data.bracket, ['Round 1', 'Semifinal', 'Final'], data.seeds.slice(0, 2), (id) =>
+                columns={projectedColumns(playoffBracket, ['Round 1', 'Semifinal', 'Final'], bracketSeeds.slice(0, 2), (id) =>
                   odds[id]
                     ? `${pct(odds[id].playoffs)} to make it${odds[id].champion != null ? ` · ${pct(odds[id].champion!)} title` : ''}`
                     : null
