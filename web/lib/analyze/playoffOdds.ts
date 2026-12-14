@@ -1689,6 +1689,8 @@ export interface PlayoffOddsResponse {
     scenarios?: Record<number, TeamScenarios>;
     pointsRaces?: Record<number, PointsRace[]>;
     paths?: Record<number, TeamPaths> | null;
+    /** Each team's points so far in the week being played */
+    points?: Record<number, number>;
     fetchedAt: string;
   } | null;
   /** Power rankings from the fitted model (strengthRanks); null without projections */

@@ -92,7 +92,8 @@ export function nowRows(data: PlayoffOddsResponse, name: (rosterId: number) => s
   const gameOdds = live?.gameOdds ?? data.gameOdds ?? [];
   const run = data.run ?? null;
   const phase = data.status === 'complete' ? (run && (run.champion === null || run.lastPlace === null) ? 'playoffs' : 'offseason') : data.status === 'in_progress' ? 'regular' : 'offseason';
-  const pf = new Map(data.teams.map((t) => [t.rosterId, t.pointsFor]));
+  // Points for as they stand, the week being played's points so far included
+  const pf = new Map(data.teams.map((t) => [t.rosterId, t.pointsFor + (live?.points?.[t.rosterId] ?? 0)]));
   const rows: NowRows = Object.fromEntries(TABLES.map((t) => [t, []]));
   rows.now_info.push([data.season, phase, data.lastScoredWeek, live?.week ?? null, data.regularSeasonEnd, new Date().toISOString()]);
   for (const t of data.teams) {

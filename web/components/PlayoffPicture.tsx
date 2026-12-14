@@ -169,7 +169,7 @@ export default function PlayoffPicture({ teamStats }: PlayoffPictureProps) {
       else if (sc.winOutPointsAtWorst) {
         // Only a tie on record can keep it out, and ties go to points for: where it stands on points
         const ties = sc.winOutTies;
-        const pf = (rid: number) => data.teams.find((t) => t.rosterId === rid)?.pointsFor ?? 0;
+        const pf = (rid: number) => (data.teams.find((t) => t.rosterId === rid)?.pointsFor ?? 0) + (liveOdds?.points?.[rid] ?? 0);
         const behind = (ties ?? []).filter((rid) => pf(rid) >= pf(id)).length;
         const onPoints = !ties?.length
           ? 'a tie on record would go to points for'
@@ -206,7 +206,8 @@ export default function PlayoffPicture({ teamStats }: PlayoffPictureProps) {
     }
     // The likeliest way in, spelled out (the last few weeks, while every outcome can be checked)
     const paths = liveOdds ? liveOdds.paths : data.paths;
-    const pf = (rid: number) => data.teams.find((t) => t.rosterId === rid)?.pointsFor ?? 0;
+    // Points for as they stand, the week being played's points so far included
+    const pf = (rid: number) => (data.teams.find((t) => t.rosterId === rid)?.pointsFor ?? 0) + (liveOdds?.points?.[rid] ?? 0);
     for (const p of pathLines(paths?.[id], id, name, pf, !!sc.winOutAndIn)) lines.push({ tone: 'neutral', ...p });
     if (sc.exact && data.format.hasDivisions && !sc.clinchedDivision && !sc.eliminatedFromDivision && sc.winOutAndDivision) {
       lines.push({ tone: 'good', text: 'Win out and the division is theirs.' });

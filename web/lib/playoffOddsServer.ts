@@ -185,6 +185,7 @@ async function withLive(league: SleeperLeague, base: PlayoffOddsResponse, tiebre
     pointsRaces: pointsRaces(settled.teams, base.format),
     gameOdds,
     paths: pathsFor(settled.teams, settled.remaining, base.format, gameOdds, base.gamePoints ?? null, base.spreadByWeek ?? null),
+    points: live.points,
     fetchedAt: live.fetchedAt,
   };
 }

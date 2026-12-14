@@ -18,6 +18,8 @@ export interface LiveWeekOdds {
   started: string[];
   /** rosterId -> its starters this week */
   starters: Record<number, string[]>;
+  /** rosterId -> its points so far this week */
+  points: Record<number, number>;
   fetchedAt: string;
 }
 
@@ -38,10 +40,11 @@ export async function liveWeekOdds(league: SleeperLeague): Promise<LiveWeekOdds 
         games: now.odds.map((o) => ({ week, a: o.a.rosterId, b: o.b.rosterId, aMean: o.a.projected, bMean: o.b.projected, sd: o.sd, aWins: o.aWinOdds })),
         started,
         starters: Object.fromEntries(now.matchups.map((m) => [m.roster_id, (m.starters ?? []).filter((id) => id && id !== '0')])),
+        points: Object.fromEntries(now.matchups.map((m) => [m.roster_id, m.points ?? 0])),
         fetchedAt: new Date().toISOString(),
       };
     },
-    ['live-week-odds', 'v2', league.league_id, String(week), String(lastScored)],
+    ['live-week-odds', 'v3', league.league_id, String(week), String(lastScored)],
     { revalidate: CACHE_CONFIG.liveData }
   );
   try {
