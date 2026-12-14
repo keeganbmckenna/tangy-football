@@ -100,7 +100,7 @@ export function calculateStandingsOverTime(teams: TeamStats[], maxWeek?: number)
  * Calculates weekly performance rankings based on points scored
  *
  * Ranks teams 1-N for each week based solely on points scored that week
- * (not cumulative standings).
+ * (not cumulative standings). Equal scores share a rank.
  *
  * @param teams - Array of team statistics
  * @param maxWeek - Optional maximum week to consider (only count completed weeks)
@@ -129,9 +129,10 @@ export function calculateWeeklyRankings(teams: TeamStats[], maxWeek?: number): R
     // Sort by score (highest first)
     weekScores.sort((a, b) => b.score - a.score);
 
-    // Assign rankings
+    // Assign rankings: equal scores share a rank and the next rank is skipped (two teams tied for 11th, no 12th)
     weekScores.forEach((item, index) => {
-      weeklyRankings[item.username].push(index + 1);
+      const rank = index > 0 && item.score === weekScores[index - 1].score ? weeklyRankings[weekScores[index - 1].username][week] : index + 1;
+      weeklyRankings[item.username].push(rank);
     });
   }
 
