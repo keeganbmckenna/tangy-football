@@ -25,7 +25,6 @@ import { getHeatmapColorByRatio, RESULT_TEXT_COLORS } from '@/lib/constants';
 import { formatRecord } from '@/lib/analyze/playEveryone';
 import { formatOdds, type OutcomeOdds, type OddsTeam, type ProjectedBracketGame, type TeamScenarios } from '@/lib/analyze/playoffOdds';
 import type { TeamStats } from '@/lib/types';
-import { pointsChange } from '@/lib/format';
 
 interface PlayoffPictureProps {
   /** Current season's team stats, for names and divisions */
@@ -57,21 +56,51 @@ const ODDS_COLUMNS: PickableColumn[] = [
   { key: 'toiletBye', label: 'Toilet bowl bye' },
 ];
 
-function OddsCell({ p, muted = false, className = '' }: { p: number; muted?: boolean; className?: string }) {
+/** This week's result moves a number by at least this much (a point) before its win / loss pair shows */
+const SWING_SHOWN = 0.01;
+
+/**
+ * One of the odds, with its odds after a win and after a loss this week beside it, small, when the
+ * result moves it by a point or more and the game isn't over (then the number already has the result
+ * in it, and a split from before the week would read against it). Wider screens only: on a phone it
+ * would widen every column, and the needs card has each team's win / loss table.
+ */
+function OddsCell({
+  p,
+  muted = false,
+  className = '',
+  split,
+}: {
+  p: number;
+  muted?: boolean;
+  className?: string;
+  split?: { win: number | null | undefined; loss: number | null | undefined; happened: 'win' | 'loss' | null } | null;
+}) {
   const { backgroundColor, textColor } = getHeatmapColorByRatio(p);
+  const w = split?.win;
+  const l = split?.loss;
+  const shown = split && !split.happened && w != null && l != null && Math.abs(w - l) >= SWING_SHOWN;
   return (
     <td
       className={`heat-cell ${className} px-3 py-2 whitespace-nowrap text-center text-sm font-semibold ${muted ? 'opacity-80' : ''}`}
       style={{ backgroundColor, color: textColor }}
     >
-      {pct(p)}
+      {shown ? (
+        <span className="inline-flex items-center gap-2">
+          {pct(p)}
+          <span className="hidden flex-col text-left text-[11px] font-medium leading-tight tabular-nums opacity-80 md:flex">
+            <span>W {pct(w)}</span>
+            <span>L {pct(l)}</span>
+          </span>
+        </span>
+      ) : (
+        pct(p)
+      )}
     </td>
   );
 }
 
 export default function PlayoffPicture({ teamStats }: PlayoffPictureProps) {
-  // Which outcome the "this week: win / loss" column shows
-  const [swingOutcome, setSwingOutcome] = useState<keyof OutcomeOdds>('playoffs');
   // If the season ended now: the playoff bracket, or the toilet bowl (consolation) bracket
   const [bracketView, setBracketView] = useState<'playoffs' | 'toilet'>('playoffs');
   const sort = useTableSort('playoffOdds');
@@ -397,15 +426,6 @@ export default function PlayoffPicture({ teamStats }: PlayoffPictureProps) {
     });
   const hasToilet = data.toiletBracket.length > 0 && Object.values(odds).some((o) => o.lastPlace !== null);
   const hasTitle = Object.values(odds).some((o) => o.champion !== null);
-  const swingOptions: { key: keyof OutcomeOdds; label: string }[] = [
-    { key: 'playoffs', label: 'playoff' },
-    ...(data.format.hasDivisions ? [{ key: 'division' as const, label: 'division' }] : []),
-    { key: 'bye', label: 'playoff bye' },
-    ...(hasTitle ? [{ key: 'champion' as const, label: 'winning the league' }] : []),
-    ...(hasToilet ? [{ key: 'toiletBye' as const, label: 'toilet bowl bye' }] : []),
-    ...(hasToilet ? [{ key: 'lastPlace' as const, label: 'losing the toilet bowl' }] : []),
-  ];
-  const swingLabel = swingOptions.find((o) => o.key === swingOutcome)?.label ?? 'playoff';
   const oddsRows = sortRows(ranked, sort.state, (t, key) => {
     const o = odds[t.rosterId];
     switch (key) {
@@ -417,12 +437,8 @@ export default function PlayoffPicture({ teamStats }: PlayoffPictureProps) {
       case 'title': return o?.champion;
       case 'toilet': return o?.lastPlace;
       case 'toiletBye': return o?.toiletBye;
-      default: {
-        // How much this week's game swings the selected odds
-        const w = o?.ifWin?.[swingOutcome];
-        const l = o?.ifLoss?.[swingOutcome];
-        return w != null && l != null ? Math.abs(w - l) : null;
-      }
+      default:
+        return null;
     }
   });
 
@@ -446,8 +462,8 @@ export default function PlayoffPicture({ teamStats }: PlayoffPictureProps) {
               Each simulated season also shifts each team by a random amount for how far off that estimate could be, held all
               season, on top of this season&apos;s week-to-week spread. Tested on those leagues, the odds were well calibrated
               (teams given 30% made the playoffs 31% of the time, 50% made it 50%, 88% made it 87%) and beat the earlier model
-              at every week of the season. Bye and title odds are rougher: a single game swings them. The win/loss column shows
-              the selected odds after a win or a loss this week.
+              at every week of the season. Bye and title odds are rougher: a single game swings them. On wider screens, where this week&apos;s result moves a
+              number by a point or more, the small W and L beside it are the odds after a win and after a loss.
               {liveOdds && (
                 <> Week {liveOdds.week} has kicked off, so its games count at the Live tab&apos;s odds: points so far plus what each
                   side&apos;s players still to play are expected to add (as of {new Date(liveOdds.fetchedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}).</>
@@ -468,19 +484,6 @@ export default function PlayoffPicture({ teamStats }: PlayoffPictureProps) {
             </span>
           }
         >
-          <label className="flex flex-wrap items-center gap-2 px-6 pt-4 text-sm text-[var(--foreground)]">
-            How a win or loss in week {nextWeek} changes
-            <select
-              value={swingOutcome}
-              onChange={(e) => setSwingOutcome(e.target.value as keyof OutcomeOdds)}
-              className="rounded-md border border-[var(--border)] bg-[var(--surface)] px-2 py-1 text-sm text-[var(--foreground)] focus:border-[var(--accent)] focus:outline-none focus:ring-1 focus:ring-[var(--accent)]"
-            >
-              {swingOptions.map((opt) => (
-                <option key={opt.key} value={opt.key}>{opt.label}</option>
-              ))}
-            </select>
-            odds
-          </label>
           <ColumnChips picker={cols} />
           <SortStatus sort={sort} />
           <div className="overflow-x-auto">
@@ -504,19 +507,6 @@ export default function PlayoffPicture({ teamStats }: PlayoffPictureProps) {
                   {hasToilet && (
                     <SortableTh sort={sort} col="toilet" tip="Chance of losing the toilet bowl (the losers’ bracket final)" best="asc" label="Toilet bowl odds" className="px-3 py-3 text-center text-xs font-medium text-[var(--muted)] uppercase tracking-wider">Lose toilet bowl</SortableTh>
                   )}
-                  <SortableTh
-                    sort={sort}
-                    col="swing"
-                    label={`Week ${nextWeek} swing`}
-                    tip={`Odds with a win / with a loss this week. Sorts by the gap between them (±, in points): how much is riding on week ${nextWeek}`}
-                    tipAlign="right"
-                    className="px-3 py-3 text-center text-xs font-medium text-[var(--muted)] uppercase tracking-wider"
-                  >
-                    <span className="flex flex-col">
-                      Week {nextWeek}: win / loss
-                      <span className="normal-case tracking-normal">{swingLabel}</span>
-                    </span>
-                  </SortableTh>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--border)]">
@@ -524,6 +514,9 @@ export default function PlayoffPicture({ teamStats }: PlayoffPictureProps) {
                   const o = odds[t.rosterId];
                   const seed = seedOf.get(t.rosterId);
                   const st = status(t.rosterId);
+                  // This week's game: each of the odds after a win and after a loss
+                  const sp = splitFor(t.rosterId);
+                  const split = (k: keyof OutcomeOdds) => sp && { win: sp.win[k], loss: sp.loss[k], happened: sp.happened };
                   return (
                     <tr key={t.rosterId} className={mineRow(t.rosterId === me.rosterId)}>
                       <td className={`${PIN_TD} py-2 whitespace-nowrap bg-[var(--surface-elevated)]`}>
@@ -547,32 +540,12 @@ export default function PlayoffPicture({ teamStats }: PlayoffPictureProps) {
                           <span className="text-[var(--muted)]">Out</span>
                         )}
                       </td>
-                      <OddsCell p={o?.playoffs ?? 0} />
-                      {data.format.hasDivisions && <OddsCell p={o?.division ?? 0} />}
-                      <OddsCell p={o?.bye ?? 0} muted />
-                      {hasTitle && <OddsCell p={o?.champion ?? 0} />}
-                      {hasToilet && <OddsCell p={o?.toiletBye ?? 0} className={cols.col('toiletBye')} />}
-                      {hasToilet && <OddsCell p={o?.lastPlace ?? 0} />}
-                      <td className="px-3 py-2 whitespace-nowrap text-center text-sm">
-                        {(() => {
-                          const sp = splitFor(t.rosterId);
-                          const w = sp?.win[swingOutcome];
-                          const l = sp?.loss[swingOutcome];
-                          if (!sp || w == null || l == null) return null;
-                          // Its game is over: what happened in bold, the other faded
-                          const look = (side: 'win' | 'loss') => (!sp.happened ? '' : sp.happened === side ? 'font-semibold' : 'opacity-45');
-                          return (
-                            <>
-                              <span className={look('win')} style={{ color: RESULT_TEXT_COLORS.W }}>{sp.happened === 'win' ? '✓ ' : ''}{pct(w)}</span>
-                              <span className="text-[var(--muted)]"> / </span>
-                              <span className={look('loss')} style={{ color: RESULT_TEXT_COLORS.L }}>{sp.happened === 'loss' ? '✓ ' : ''}{pct(l)}</span>
-                              <span className="ml-1.5 text-xs text-[var(--muted)]">±{Math.abs(pointsChange(l, w))}</span>
-                            </>
-                          );
-                        })() ?? (
-                          <span className="text-[var(--muted)]">—</span>
-                        )}
-                      </td>
+                      <OddsCell p={o?.playoffs ?? 0} split={split('playoffs')} />
+                      {data.format.hasDivisions && <OddsCell p={o?.division ?? 0} split={split('division')} />}
+                      <OddsCell p={o?.bye ?? 0} muted split={split('bye')} />
+                      {hasTitle && <OddsCell p={o?.champion ?? 0} split={split('champion')} />}
+                      {hasToilet && <OddsCell p={o?.toiletBye ?? 0} className={cols.col('toiletBye')} split={split('toiletBye')} />}
+                      {hasToilet && <OddsCell p={o?.lastPlace ?? 0} split={split('lastPlace')} />}
                     </tr>
                   );
                 })}
