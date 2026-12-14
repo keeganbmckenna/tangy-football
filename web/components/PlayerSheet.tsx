@@ -72,7 +72,7 @@ function WeekBars({ season, league, colors }: { season: PlayerSeason; league: Pl
     const holder = now && league?.playing?.week === week ? league.playing : undefined;
     const holderTeam = holder && league?.teams[holder.roster];
     if (now?.final) {
-      return [`Week ${week}`, `${fmt(now.points)} pts${now.opponent ? ` vs ${now.opponent}` : ''}`, ...(holderTeam ? [`${holder.started ? 'started' : 'benched'} by ${holderTeam.name}`] : [])].join(' · ');
+      return [`Week ${week}`, now.didNotPlay ? `didn’t play${now.opponent ? ` vs ${now.opponent}` : ''}` : `${fmt(now.points)} pts${now.opponent ? ` vs ${now.opponent}` : ''}`, ...(holderTeam ? [`${holder.started ? 'started' : 'benched'} by ${holderTeam.name}`] : [])].join(' · ');
     }
     if (now) return `${parts[0]} · ${fmt(now.points)} so far${now.opponent ? ` vs ${now.opponent}` : ''}${proj ? ` · expected ${fmt(proj.points)}` : ''} · not final`;
     if (proj) return `${parts[0]} · expected ${fmt(proj.points)}${proj.opponent ? ` vs ${proj.opponent}` : ''} · not played yet`;
@@ -104,7 +104,10 @@ function WeekBars({ season, league, colors }: { season: PlayerSeason; league: Pl
               onMouseLeave={() => setHovered(null)}
               className={`relative flex h-full min-w-0 flex-1 flex-col justify-end rounded-sm ${(hovered ?? picked) === week ? 'bg-[var(--hover)]' : ''}`}
             >
-              {now?.final ? (
+              {now?.didNotPlay ? (
+                // His team's game is over without him
+                <span className="block w-full text-center text-[9px] leading-none text-[var(--muted)]">–</span>
+              ) : now?.final ? (
                 // His game is over: final, though Sleeper hasn't scored the week yet
                 <span
                   className="block w-full rounded-sm"

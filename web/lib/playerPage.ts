@@ -35,6 +35,8 @@ export interface PlayerWeek {
   points: number;
   /** The week being played: his game is over (Sleeper scores the week once every game has been played) */
   final?: boolean;
+  /** The week being played: his team's game is over and he never got on the field (out, inactive) */
+  didNotPlay?: boolean;
 }
 
 export interface PlayerSeason {
@@ -264,6 +266,13 @@ async function nflSeason(
     for (const w of inProgress) {
       const games = w.team ? await scoreboard(season, w.week, CACHE_CONFIG.liveData) : null;
       if (games?.[w.team!]?.state === 'post') w.final = true;
+    }
+    // His team's game over without him (out, inactive): a final week he didn't play, not one still to come
+    const current = throughWeek + 1;
+    const team = player.position === 'DEF' ? id : player.team;
+    if (team && current <= LAST_FANTASY_WEEK && !inProgress.some((w) => w.week === current)) {
+      const game = (await scoreboard(season, current, CACHE_CONFIG.liveData))?.[team];
+      if (game?.state === 'post') inProgress.push({ week: current, team, opponent: game.opponent ?? null, points: 0, final: true, didNotPlay: true });
     }
     projected = await expectedWeeks(id, player, season, throughWeek, byWeek, new Set(inProgress.filter((w) => w.points !== 0).map((w) => String(w.week)))).catch(() => []);
   }
