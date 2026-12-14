@@ -115,6 +115,23 @@ describe('livePlayAll', () => {
     // Season play-all includes week 1: team 4 was last in week 1 (0-3)
     expect(rows[0]).toMatchObject({ seasonWins: 3, seasonLosses: 3 });
   });
+
+  it('can decide the week by projected finals instead', () => {
+    const live = liveWeek([m(1, 1, 40), m(2, 1, 70), m(3, 2, 60), m(4, 2, 80)]);
+    const teams = liveTeamStats(league(), live);
+    // Team 1 projected to finish 120 to 2's 90; 3 and 4 as they are
+    const projected = new Map([
+      [1, { score: 120, opponent: 90 }],
+      [2, { score: 90, opponent: 120 }],
+      [3, { score: 60, opponent: 80 }],
+      [4, { score: 80, opponent: 60 }],
+    ]);
+    const rows = livePlayAll(teams, 2, projected);
+    expect(rows.map((r) => r.team.rosterId)).toEqual([1, 2, 4, 3]);
+    expect(rows[0]).toMatchObject({ score: 120, week: { wins: 3, losses: 0, actualResult: 'W' } });
+    // The teams passed in are left as they were
+    expect(teams.find((t) => t.rosterId === 1)!.weeklyScores[1]).toBe(40);
+  });
 });
 
 describe('matchups level at 0', () => {

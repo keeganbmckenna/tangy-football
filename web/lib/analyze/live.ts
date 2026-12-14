@@ -784,7 +784,23 @@ export interface LivePlayAllRow {
  * Play-all for the live week. teams must come from league data that includes
  * the live week's matchups (see withLiveMatchups). Sorted by current score.
  */
-export function livePlayAll(teams: TeamStats[], week: number): LivePlayAllRow[] {
+export function livePlayAll(
+  teams: TeamStats[],
+  week: number,
+  /** Projected finals by roster (score, opponent's): this week's games decided by them instead of the current scores */
+  projected?: Map<number, { score: number; opponent: number }>
+): LivePlayAllRow[] {
+  if (projected) {
+    teams = teams.map((t) => {
+      const p = projected.get(t.rosterId);
+      if (!p) return t;
+      const weeklyScores = [...t.weeklyScores];
+      const weeklyOpponentScores = [...t.weeklyOpponentScores];
+      weeklyScores[week - 1] = p.score;
+      weeklyOpponentScores[week - 1] = p.opponent;
+      return { ...t, weeklyScores, weeklyOpponentScores };
+    });
+  }
   return calculateWeeklyPlayAll(teams, week)
     .filter((row) => row.weeklyRecords[week - 1] !== undefined)
     .map((row) => {

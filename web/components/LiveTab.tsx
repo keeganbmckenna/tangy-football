@@ -32,6 +32,7 @@ import { formatRecord } from '@/lib/analyze/playEveryone';
 import {
   liveMatchupStatus,
   livePlayAll,
+  liveResult,
   liveLineup,
   matchupModels,
   withPregameOdds,
@@ -80,13 +81,16 @@ const oddsText = (p: number) => percent(p);
 /** Live Standings' view: as projected (the default) or at the current scores. Remembered per viewer. */
 type StandingsView = 'projected' | 'current';
 const STANDINGS_VIEW_KEY = 'tangy-football:live-standings-view';
-const readStandingsView = (): StandingsView => {
+/** The Live Play-All's own choice of the same two views */
+const PLAY_ALL_VIEW_KEY = 'tangy-football:live-play-all-view';
+const readView = (key: string): StandingsView => {
   try {
-    return window.localStorage.getItem(STANDINGS_VIEW_KEY) === 'current' ? 'current' : 'projected';
+    return window.localStorage.getItem(key) === 'current' ? 'current' : 'projected';
   } catch {
     return 'projected';
   }
 };
+const VIEW_OPTIONS: { id: StandingsView; label: string }[] = [{ id: 'projected', label: 'Projected' }, { id: 'current', label: 'Current score' }];
 /** A game this close to even is flagged in the projected standings */
 const TOSS_UP = 0.6;
 
@@ -282,14 +286,22 @@ export default function LiveTab({ leagueData, regularSeasonEnd, lastWeek, playof
     return () => window.clearInterval(id);
   }, []);
 
-  const [standingsView, setStandingsView] = useState<StandingsView>(readStandingsView);
-  const pickStandingsView = (v: StandingsView) => {
-    setStandingsView(v);
+  const [standingsView, setStandingsView] = useState<StandingsView>(() => readView(STANDINGS_VIEW_KEY));
+  const [playAllView, setPlayAllView] = useState<StandingsView>(() => readView(PLAY_ALL_VIEW_KEY));
+  const remember = (key: string, v: StandingsView) => {
     try {
-      window.localStorage.setItem(STANDINGS_VIEW_KEY, v);
+      window.localStorage.setItem(key, v);
     } catch {
       // Not remembered (private browsing): it still switches
     }
+  };
+  const pickStandingsView = (v: StandingsView) => {
+    setStandingsView(v);
+    remember(STANDINGS_VIEW_KEY, v);
+  };
+  const pickPlayAllView = (v: StandingsView) => {
+    setPlayAllView(v);
+    remember(PLAY_ALL_VIEW_KEY, v);
   };
   const view = useMemo(() => {
     if (!live || week === null || !isCurrentSeason) return null;
@@ -308,10 +320,19 @@ export default function LiveTab({ leagueData, regularSeasonEnd, lastWeek, playof
     const odds = models ? myLiveMatchupFirst(models.map(({ matchupId, a, b, aWinOdds, sd }) => ({ matchupId, a: a.s, b: b.s, aWinOdds, sd })), me.rosterId) : null;
     // Every starter done: the projected finals are the scores, so there's only one view
     const final = !!models && models.every((m) => m.a.s.toPlay + m.a.s.playing + m.b.s.toPlay + m.b.s.playing === 0);
-    const projectedView = standingsView === 'projected' && !!models && !final;
-    const projected = projectedView
-      ? new Map(models!.flatMap((m) => [[m.a.s.rosterId, { score: m.a.s.projected, opponent: m.b.s.projected }], [m.b.s.rosterId, { score: m.b.s.projected, opponent: m.a.s.projected }]] as const))
+    const projectedFinals = models && !final
+      ? new Map(models.flatMap((m) => [[m.a.s.rosterId, { score: m.a.s.projected, opponent: m.b.s.projected }], [m.b.s.rosterId, { score: m.b.s.projected, opponent: m.a.s.projected }]] as const))
       : undefined;
+    const projectedView = standingsView === 'projected' && !!projectedFinals;
+    const projected = projectedView ? projectedFinals : undefined;
+    const playAllProjected = playAllView === 'projected' ? projectedFinals : undefined;
+    // The play-all's dot and margin: the real matchup at the same scores as the table
+    const playAllStatuses = playAllProjected
+      ? new Map([...statuses].map(([id, st]) => {
+          const p = playAllProjected.get(id);
+          return [id, p && st.opponentRosterId !== null ? { ...st, score: p.score, opponentScore: p.opponent, result: liveResult(p.score, p.opponent) } : st] as const;
+        }))
+      : statuses;
     const tossUps = new Set(projectedView ? models!.filter((m) => Math.max(m.aWinOdds, 1 - m.aWinOdds) < TOSS_UP).flatMap((m) => [m.a.s.rosterId, m.b.s.rosterId]) : []);
     // Division records and streaks take the week's result too
     const opponents = new Map([...statuses].flatMap(([id, st]) => (st.opponentRosterId == null ? [] : [[id, st.opponentRosterId] as const])));
@@ -341,7 +362,9 @@ export default function LiveTab({ leagueData, regularSeasonEnd, lastWeek, playof
             })
           : null,
       models: new Map((models ?? []).map((m) => [m.matchupId, m])),
-      playAll: livePlayAll(teams, week),
+      playAll: livePlayAll(teams, week, playAllProjected),
+      playAllStatuses,
+      playAllProjected: !!playAllProjected,
       standings,
       annotations,
       projectedView,
@@ -350,7 +373,7 @@ export default function LiveTab({ leagueData, regularSeasonEnd, lastWeek, playof
       names,
       started: live.matchups.some((m) => (m.points ?? 0) > 0),
     };
-  }, [live, week, isCurrentSeason, leagueData, playoffTeams, hasDivisions, me.rosterId, standingsView, regularSeasonEnd, divisionTiebreak, oddsData]);
+  }, [live, week, isCurrentSeason, leagueData, playoffTeams, hasDivisions, me.rosterId, standingsView, playAllView, regularSeasonEnd, divisionTiebreak, oddsData]);
 
   const statusBar = (
     <div className="flex flex-wrap items-center gap-3 text-xs text-[var(--muted)]">
@@ -427,7 +450,7 @@ export default function LiveTab({ leagueData, regularSeasonEnd, lastWeek, playof
     if (key === 'score') return row.score;
     if (key === 'week') return row.week.winPct;
     if (key === 'season') return row.seasonWinPct;
-    const st = view.statuses.get(row.team.rosterId);
+    const st = view.playAllStatuses.get(row.team.rosterId);
     return st && st.opponentScore !== null ? st.score - st.opponentScore : null;
   });
 
@@ -594,7 +617,7 @@ export default function LiveTab({ leagueData, regularSeasonEnd, lastWeek, playof
             {!view.final && view.odds && (
               <Segmented
                 label="Decide this week's games by"
-                options={[{ id: 'projected', label: 'Projected' }, { id: 'current', label: 'Current score' }]}
+                options={VIEW_OPTIONS}
                 value={standingsView}
                 onChange={pickStandingsView}
               />
@@ -621,19 +644,24 @@ export default function LiveTab({ leagueData, regularSeasonEnd, lastWeek, playof
 
       <SectionCard
         title={`Week ${week} Live Play-All`}
-        subtitle="Each team's record against every other team at the current scores"
+        subtitle={`Each team's record against every other team at ${view.playAllProjected ? 'the projected finals' : 'the current scores'}`}
         gradientType="info"
         footer={
           <span>
-            The cell is this week&apos;s play-all record at the current scores, colored by win rate. Equal scores are
+            The cell is this week&apos;s play-all record, at the projected finals or the current scores, colored by win rate. Equal scores are
             ties (including teams both still at 0) and count as half a win.
-            The dot shows the real matchup right now: <span style={{ color: RESULT_DOT_COLORS.W }}>●</span> winning,{' '}
+            The dot shows the real matchup at the same scores: <span style={{ color: RESULT_DOT_COLORS.W }}>●</span> winning,{' '}
             <span style={{ color: RESULT_DOT_COLORS.L }}>●</span> losing, <span style={{ color: RESULT_DOT_COLORS.T }}>●</span> tied.
-            Season play-all counts this week as if it ended now.
+            Season play-all counts this week the same way.
           </span>
         }
       >
-        {!view.started && (
+        {!view.final && view.odds && (
+          <div className="flex justify-end px-6 pt-4">
+            <Segmented label="Decide this week's games by" options={VIEW_OPTIONS} value={playAllView} onChange={pickPlayAllView} />
+          </div>
+        )}
+        {!view.started && !view.playAllProjected && (
           <p className="px-6 pt-3 text-sm text-[var(--muted)]">No points scored yet this week, so everyone is level.</p>
         )}
         <ColumnChips picker={cols} />
@@ -643,15 +671,15 @@ export default function LiveTab({ leagueData, regularSeasonEnd, lastWeek, playof
             <thead className="bg-[var(--surface)]">
               <tr>
                 <th className={`${PIN_TH} py-3 text-left text-xs font-medium text-[var(--muted)] uppercase tracking-wider bg-[var(--surface)]`}>Team</th>
-                <SortableTh sort={sort} col="score" className="px-4 py-3 text-right text-xs font-medium text-[var(--muted)] uppercase tracking-wider">Score</SortableTh>
-                <SortableTh sort={sort} col="week" tip="This week’s record against every other team at the current scores" className="px-4 py-3 text-center text-xs font-medium text-[var(--muted)] uppercase tracking-wider">This week vs all</SortableTh>
+                <SortableTh sort={sort} col="score" className="px-4 py-3 text-right text-xs font-medium text-[var(--muted)] uppercase tracking-wider">{view.playAllProjected ? 'Projected' : 'Score'}</SortableTh>
+                <SortableTh sort={sort} col="week" tip={`This week’s record against every other team at ${view.playAllProjected ? 'the projected finals' : 'the current scores'}`} className="px-4 py-3 text-center text-xs font-medium text-[var(--muted)] uppercase tracking-wider">This week vs all</SortableTh>
                 <SortableTh sort={sort} col="margin" label="Real matchup margin" className={`${cols.col('margin')} px-4 py-3 text-left text-xs font-medium text-[var(--muted)] uppercase tracking-wider`}>Real matchup</SortableTh>
-                <SortableTh sort={sort} col="season" tip="Season play-all record, counting this week as if it ended now" tipAlign="right" className="px-4 py-3 text-center text-xs font-medium text-[var(--muted)] uppercase tracking-wider">Season play-all</SortableTh>
+                <SortableTh sort={sort} col="season" tip={`Season play-all record, counting this week ${view.playAllProjected ? 'at the projected finals' : 'as if it ended now'}`} tipAlign="right" className="px-4 py-3 text-center text-xs font-medium text-[var(--muted)] uppercase tracking-wider">Season play-all</SortableTh>
               </tr>
             </thead>
             <tbody className="divide-y divide-[var(--border)]">
               {playAllRows.map((row) => {
-                const s = view.statuses.get(row.team.rosterId);
+                const s = view.playAllStatuses.get(row.team.rosterId);
                 const { backgroundColor, textColor } = getHeatmapColorByRatio(row.week.winPct);
                 const margin = s && s.opponentScore !== null ? s.score - s.opponentScore : null;
                 return (
