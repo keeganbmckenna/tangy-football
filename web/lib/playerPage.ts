@@ -242,8 +242,9 @@ async function nflSeason(
 ): Promise<PlayerSeason | null> {
   const byWeek = await fetchJson<Record<string, (StatsRow & { week?: number }) | null>>(
     `${SLEEPER_COM}/stats/nfl/player/${id}?season_type=regular&season=${season}&grouping=week`,
-    // A season in progress at the Live tab's pace: the week being played fills in as he scores
-    final ? CACHE_CONFIG.completedWeek : CACHE_CONFIG.liveData
+    // A season in progress: uncached. A cached copy is served stale once before it refreshes, and a
+    // copy from before his game, beside a scoreboard saying it's over, read as a week he didn't play
+    final ? CACHE_CONFIG.completedWeek : false
   ).catch(() => null);
   if (!byWeek) return null;
   const weeks: PlayerWeek[] = [];
