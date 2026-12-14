@@ -1,5 +1,6 @@
 'use client';
 
+import { useLivePoints } from '@/hooks/useLivePoints';
 import PlayoffFlowChart from '@/components/PlayoffFlowChart';
 import { managerLabel } from '@/lib/managerName';
 import { useState, type CSSProperties } from 'react';
@@ -78,6 +79,8 @@ export default function PlayoffPicture({ teamStats }: PlayoffPictureProps) {
   const me = useMyTeam();
 
   const { data, error, retry } = usePlayoffOdds();
+  // The week being played's points, every few seconds: the gaps below keep up with the scores
+  const fastPoints = useLivePoints(!!data?.live);
 
   if (error) {
     return (
@@ -114,6 +117,8 @@ export default function PlayoffPicture({ teamStats }: PlayoffPictureProps) {
   const divisionWinners = new Set(data.divisionWinners);
   // Once the week being played has kicked off, its games count at their live odds (the Live tab's)
   const liveOdds = data.live ?? null;
+  // Points so far this week: the fast feed's once it's on the same week, else the odds' own
+  const livePoints = fastPoints && liveOdds && fastPoints.week === liveOdds.week ? fastPoints.points : liveOdds?.points;
   const shownOdds = liveOdds?.odds ?? data.odds;
   const gameOdds = liveOdds?.gameOdds ?? data.gameOdds;
   // The scenarios as the week is played: its finished games count (the odds above update the same way)
@@ -170,7 +175,7 @@ export default function PlayoffPicture({ teamStats }: PlayoffPictureProps) {
       else if (sc.winOutPointsAtWorst) {
         // Only a tie on record can keep it out, and ties go to points for: where it stands on points
         const ties = sc.winOutTies;
-        const pf = (rid: number) => (data.teams.find((t) => t.rosterId === rid)?.pointsFor ?? 0) + (liveOdds?.points?.[rid] ?? 0);
+        const pf = (rid: number) => (data.teams.find((t) => t.rosterId === rid)?.pointsFor ?? 0) + (livePoints?.[rid] ?? 0);
         const behind = (ties ?? []).filter((rid) => pf(rid) >= pf(id)).length;
         const onPoints = !ties?.length
           ? 'a tie on record would go to points for'
@@ -208,7 +213,7 @@ export default function PlayoffPicture({ teamStats }: PlayoffPictureProps) {
     // The likeliest way in, spelled out (the last few weeks, while every outcome can be checked)
     const paths = liveOdds ? liveOdds.paths : data.paths;
     // Points for as they stand, the week being played's points so far included
-    const pf = (rid: number) => (data.teams.find((t) => t.rosterId === rid)?.pointsFor ?? 0) + (liveOdds?.points?.[rid] ?? 0);
+    const pf = (rid: number) => (data.teams.find((t) => t.rosterId === rid)?.pointsFor ?? 0) + (livePoints?.[rid] ?? 0);
     for (const p of pathLines(paths?.[id], id, name, pf, !!sc.winOutAndIn)) lines.push({ tone: 'neutral', ...p });
     if (sc.exact && data.format.hasDivisions && !sc.clinchedDivision && !sc.eliminatedFromDivision && sc.winOutAndDivision) {
       lines.push({ tone: 'good', text: 'Win out and the division is theirs.' });
