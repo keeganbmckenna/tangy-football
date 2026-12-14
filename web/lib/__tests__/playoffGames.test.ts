@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ordinal, playoffWeek } from '@/lib/analyze/playoffGames';
+import { ordinal, pathTeams, playoffWeek } from '@/lib/analyze/playoffGames';
 import type { SleeperBracketMatchup } from '@/lib/types';
 
 // Sleeper's 6-team layout as it stands before the playoffs: seeds 4v5 and 6v3, 1 and 2 waiting
@@ -94,5 +94,28 @@ describe('playoffWeek with games over this week', () => {
     expect(w.games.find((g) => g.bracket === 'winners' && g.m === 3)!.winner).toBe('the final vs C');
     expect(w.games.find((g) => g.bracket === 'winners' && g.m === 3)!.loser).toBe('3rd place game');
     expect(w.games.find((g) => g.bracket === 'losers' && g.m === 3)!.loser).toBe('the toilet bowl final vs K');
+  });
+});
+
+describe('pathTeams', () => {
+  // A 6-team bracket: 3v6 and 4v5 in round 1, the top two seeds waiting in round 2
+  const round1 = [
+    { r: 1, m: 1, t1: 3, t2: 6, w: null, l: null },
+    { r: 1, m: 2, t1: 4, t2: 5, w: null, l: null },
+    { r: 2, m: 3, t1: 1, t2: null, t2_from: { w: 1 } },
+    { r: 2, m: 4, t1: 2, t2: null, t2_from: { w: 2 } },
+  ];
+  it('counts every team as alive before a game is played', () => {
+    expect(pathTeams(round1)).toEqual({ alive: 6, out: 0 });
+  });
+  it('drops the losers of path games, not of placement games', () => {
+    const after = [
+      { ...round1[0], w: 3, l: 6 },
+      { ...round1[1], w: 4, l: 5 },
+      { r: 2, m: 3, t1: 1, t2: 3, w: null, l: null },
+      { r: 2, m: 4, t1: 2, t2: 4, w: null, l: null },
+      { r: 2, m: 5, t1: 6, t2: 5, w: 5, l: 6, p: 5 },
+    ];
+    expect(pathTeams(after)).toEqual({ alive: 4, out: 2 });
   });
 });

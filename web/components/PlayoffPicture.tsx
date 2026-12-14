@@ -761,6 +761,7 @@ export default function PlayoffPicture({ teamStats }: PlayoffPictureProps) {
         season={data.season}
         teamStats={teamStats}
         live={!!data.live}
+        expectedWeek={data.live && data.remainingWeeks === 1 ? data.live.week : undefined}
         now={data.live ? { t: Math.floor(Date.parse(data.live.fetchedAt) / 1000), playoffs: Object.fromEntries(Object.values(data.live.odds.teams).map((o) => [o.rosterId, o.playoffs])) } : null}
       />
 

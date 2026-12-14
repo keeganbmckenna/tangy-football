@@ -3,6 +3,7 @@
 import { useMemo, type ReactNode } from 'react';
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from 'recharts';
 import LazyMount from '@/components/ui/LazyMount';
+import LoadingSpinner from '@/components/ui/LoadingSpinner';
 import SectionCard from '@/components/ui/SectionCard';
 import { CHART_CONFIG, CHART_THEME } from '@/lib/constants';
 import { useChartHover } from '@/hooks/useChartHover';
@@ -27,7 +28,7 @@ interface PowerRankBumpProps {
  * score as of the draft and after every week (the odds history's checkpoints)
  */
 export default function PowerRankBump({ season, teamStats, complete, controls }: PowerRankBumpProps) {
-  const { data } = useOddsHistory(season, complete);
+  const { data, error } = useOddsHistory(season, complete);
   const { setHoveredItem, clearHovered, isHovered, isOtherHovered } = useChartHover<string>();
   const me = useMyTeam();
   const tap = useTapTooltip()();
@@ -49,7 +50,8 @@ export default function PowerRankBump({ season, teamStats, complete, controls }:
         return row;
       });
   }, [data, teamStats]);
-  if (chartData.length < 2) return null;
+  // Loaded with too few weeks to draw: no card (while it loads, the card and its controls stay, with the chart's space held)
+  if (error || (data && chartData.length < 2)) return null;
 
   return (
     <SectionCard
@@ -66,47 +68,51 @@ export default function PowerRankBump({ season, teamStats, complete, controls }:
     >
       <div className="p-4 sm:p-6">
         {controls && <div className="mb-4">{controls}</div>}
-        <LazyMount height={CHART_CONFIG.defaultHeight}>
-          <ResponsiveContainer width="100%" height={CHART_CONFIG.defaultHeight}>
-            <LineChart data={chartData} {...tap.chartProps}>
-              <CartesianGrid strokeDasharray="3 3" stroke={CHART_THEME.grid} />
-              <XAxis dataKey="week" tick={{ fill: CHART_THEME.tick }} axisLine={{ stroke: CHART_THEME.axis }} tickLine={{ stroke: CHART_THEME.axis }} />
-              <YAxis
-                reversed
-                domain={[1, teamStats.length]}
-                ticks={Array.from({ length: teamStats.length }, (_, i) => i + 1)}
-                width={28}
-                tick={{ fill: CHART_THEME.tick }}
-                axisLine={{ stroke: CHART_THEME.axis }}
-                tickLine={{ stroke: CHART_THEME.axis }}
-              />
-              <Tooltip isAnimationActive={false}
-                active={tap.active}
-                cursor={{ stroke: CHART_THEME.axis, strokeWidth: 1 }}
-                content={<CustomTooltip teams={teamColors} valueFormatter={(value) => `#${value}`} sortDescending={false} />}
-                wrapperStyle={{ zIndex: 9999 }}
-              />
-              <Legend onMouseEnter={(e) => setHoveredItem(e.dataKey as string)} onMouseLeave={clearHovered} wrapperStyle={{ color: CHART_THEME.legend }} />
-              {teamColors.map(({ username, teamName, color }) => {
-                const dimmed = isOtherHovered(username);
-                return (
-                  <Line
-                    isAnimationActive={false}
-                    key={username}
-                    type="monotone"
-                    dataKey={username}
-                    name={teamName || username}
-                    stroke={color}
-                    strokeWidth={isHovered(username) || username === me.username ? CHART_CONFIG.strokeWidth.hovered : CHART_CONFIG.strokeWidth.default}
-                    strokeOpacity={dimmed ? CHART_CONFIG.opacity.dimmed : CHART_CONFIG.opacity.default}
-                    dot={{ r: dimmed ? 0 : isHovered(username) ? CHART_CONFIG.dotRadius.hovered : CHART_CONFIG.dotRadius.default }}
-                    activeDot={dimmed ? false : { r: CHART_CONFIG.dotRadius.active }}
-                  />
-                );
-              })}
-            </LineChart>
-          </ResponsiveContainer>
-        </LazyMount>
+        {!data ? (
+          <LoadingSpinner height={CHART_CONFIG.defaultHeight} message="Replaying the season's rankings..." />
+        ) : (
+          <LazyMount height={CHART_CONFIG.defaultHeight}>
+            <ResponsiveContainer width="100%" height={CHART_CONFIG.defaultHeight}>
+              <LineChart data={chartData} {...tap.chartProps}>
+                <CartesianGrid strokeDasharray="3 3" stroke={CHART_THEME.grid} />
+                <XAxis dataKey="week" tick={{ fill: CHART_THEME.tick }} axisLine={{ stroke: CHART_THEME.axis }} tickLine={{ stroke: CHART_THEME.axis }} />
+                <YAxis
+                  reversed
+                  domain={[1, teamStats.length]}
+                  ticks={Array.from({ length: teamStats.length }, (_, i) => i + 1)}
+                  width={28}
+                  tick={{ fill: CHART_THEME.tick }}
+                  axisLine={{ stroke: CHART_THEME.axis }}
+                  tickLine={{ stroke: CHART_THEME.axis }}
+                />
+                <Tooltip isAnimationActive={false}
+                  active={tap.active}
+                  cursor={{ stroke: CHART_THEME.axis, strokeWidth: 1 }}
+                  content={<CustomTooltip teams={teamColors} valueFormatter={(value) => `#${value}`} sortDescending={false} />}
+                  wrapperStyle={{ zIndex: 9999 }}
+                />
+                <Legend onMouseEnter={(e) => setHoveredItem(e.dataKey as string)} onMouseLeave={clearHovered} wrapperStyle={{ color: CHART_THEME.legend }} />
+                {teamColors.map(({ username, teamName, color }) => {
+                  const dimmed = isOtherHovered(username);
+                  return (
+                    <Line
+                      isAnimationActive={false}
+                      key={username}
+                      type="monotone"
+                      dataKey={username}
+                      name={teamName || username}
+                      stroke={color}
+                      strokeWidth={isHovered(username) || username === me.username ? CHART_CONFIG.strokeWidth.hovered : CHART_CONFIG.strokeWidth.default}
+                      strokeOpacity={dimmed ? CHART_CONFIG.opacity.dimmed : CHART_CONFIG.opacity.default}
+                      dot={{ r: dimmed ? 0 : isHovered(username) ? CHART_CONFIG.dotRadius.hovered : CHART_CONFIG.dotRadius.default }}
+                      activeDot={dimmed ? false : { r: CHART_CONFIG.dotRadius.active }}
+                    />
+                  );
+                })}
+              </LineChart>
+            </ResponsiveContainer>
+          </LazyMount>
+        )}
       </div>
     </SectionCard>
   );

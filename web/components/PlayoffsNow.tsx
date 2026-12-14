@@ -1,6 +1,7 @@
 'use client';
 
 import { useMemo } from 'react';
+import LoadingSpinner from '@/components/ui/LoadingSpinner';
 import SectionCard from '@/components/ui/SectionCard';
 import TeamAvatar from '@/components/ui/TeamAvatar';
 import { usePlayoffOdds } from '@/hooks/useOddsData';
@@ -8,7 +9,7 @@ import { useMyTeam } from '@/hooks/useMyTeam';
 import { bracketResults } from '@/lib/analyze/history';
 import { formatOdds } from '@/lib/analyze/playoffOdds';
 import { playoffRoundWeeks, type RunTeamOdds } from '@/lib/analyze/playoffRun';
-import { bracketSeeds } from '@/lib/analyze/playoffGames';
+import { bracketSeeds, pathTeams } from '@/lib/analyze/playoffGames';
 import { getTeamName, teamAvatarUrl } from '@/lib/analyze/teamIdentity';
 import type { LeagueData } from '@/lib/types';
 
@@ -84,17 +85,32 @@ function OddsRow({ team, seed, name, avatar, mine, tone }: { team: RunTeamOdds; 
   );
 }
 
+/** The card's height before its odds arrive, from each list's rows (OddsRow: 42px, 2px apart), so the cards below don't move */
+function placeholderHeight(leagueData: LeagueData, toiletBowl: boolean): { phone: number; wide: number } | null {
+  const column = ({ alive, out }: { alive: number; out: number }) => 24 + alive * 44 - 2 + (out > 0 ? 24 : 0);
+  const winners = pathTeams(leagueData.winnersBracket);
+  const losers = pathTeams(leagueData.losersBracket);
+  const cols = [winners.alive > 1 ? column(winners) : null, toiletBowl && losers.alive > 1 ? column(losers) : null].filter((c): c is number => c !== null);
+  if (!cols.length) return null;
+  return { phone: 32 + cols.reduce((a, b) => a + b, 0) + (cols.length - 1) * 24, wide: 48 + Math.max(...cols) };
+}
+
 /**
  * Who wins it all, and who finishes last: each team still in it, ranked by its chance, with the
  * week being played at its live odds (lib/analyze/playoffRun.ts). Teams already out of it listed
  * on one line under each. Shown from the end of the regular season until both are settled.
  */
 export function PlayoffOddsCard({ leagueData }: { leagueData: LeagueData }) {
-  const { data } = usePlayoffOdds();
+  const { data, error } = usePlayoffOdds();
   const me = useMyTeam();
   const run = data?.run;
   // Last place is a toilet bowl's (a consolation bracket plays for the places after the playoffs)
   const toiletBowl = (leagueData.league.settings?.playoff_type ?? 0) === 0 && !!leagueData.losersBracket?.length;
+  // While the odds load: the card's space, if it's going to show (a season still being played)
+  if (!data && !error && leagueData.league.status !== 'complete') {
+    const height = placeholderHeight(leagueData, toiletBowl);
+    return height && <LoadingSpinner title="Who Wins It All" subtitle="Title and last-place odds" gradientType="warning" height={{ ...height, from: 'md' }} message="Playing out the brackets..." />;
+  }
   if (!run || (run.champion !== null && (run.lastPlace !== null || !toiletBowl))) return null;
   const name = (id: number) => getTeamName(id, leagueData).name;
   const list = (bracket: 'winners' | 'losers', title: string, tone: 'title' | 'last', outWord: string) => {

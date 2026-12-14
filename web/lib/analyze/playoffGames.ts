@@ -236,3 +236,16 @@ export function leaguePlayoffWeek(
     overWinner,
   });
 }
+
+/**
+ * A bracket's teams before the odds load: those still on its path to first (its final and the
+ * games leading to it: in a toilet bowl, the team that scored less moves on) and those out of it
+ */
+export function pathTeams(bracket: SleeperBracketMatchup[] | null | undefined): { alive: number; out: number } {
+  const games = bracket ?? [];
+  const all = new Set(games.flatMap((g) => [g.t1, g.t2]).filter((t): t is number => typeof t === 'number'));
+  const path = games.filter((g) => g.p == null || g.p === 1);
+  const lost = new Set(path.map((g) => g.l).filter((t): t is number => typeof t === 'number'));
+  const onPath = new Set(path.flatMap((g) => [g.t1, g.t2]).filter((t): t is number => typeof t === 'number' && !lost.has(t)));
+  return { alive: onPath.size, out: all.size - onPath.size };
+}

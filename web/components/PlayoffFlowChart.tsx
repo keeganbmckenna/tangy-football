@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { CartesianGrid, Legend, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import LazyMount from '@/components/ui/LazyMount';
+import LoadingSpinner from '@/components/ui/LoadingSpinner';
 import SectionCard from '@/components/ui/SectionCard';
 import { forgetShared, useSharedFetch } from '@/hooks/useSharedFetch';
 import { useChartHover } from '@/hooks/useChartHover';
@@ -39,12 +40,15 @@ export default function PlayoffFlowChart({
   teamStats,
   live = false,
   now,
+  expectedWeek,
 }: {
   season: string;
   teamStats: TeamStats[];
   live?: boolean;
   /** While live: each team's playoff chance right now (the odds table's) and when, drawn as the last point */
   now?: { t: number; playoffs: Record<number, number> } | null;
+  /** The final week, when the chart is likely to show: its space is held while it loads (it often has nothing to draw otherwise) */
+  expectedWeek?: number;
 }) {
   const points = useTiebreak() === 'points';
   const url = `/api/playoff-flow?season=${season}${points ? '&tiebreak=points' : ''}`;
@@ -62,7 +66,7 @@ export default function PlayoffFlowChart({
   }, [live]);
   const prefix = `playoff-flow:${url}:`;
   const key = `${prefix}${live ? tick : ''}`;
-  const { data } = useSharedFetch(key, () => loadFlow(url), prefix);
+  const { data, error } = useSharedFetch(key, () => loadFlow(url), prefix);
   useEffect(() => {
     if (data) forgetShared(prefix, key);
   }, [data, prefix, key]);
@@ -104,6 +108,22 @@ export default function PlayoffFlowChart({
     return out;
   }, [flow, usernameOf, live, now]);
 
+  const footer = (week: number) => (
+    <span>
+      The playoff odds run again every few minutes of game time, from the standings before week {week} and each week {week}{' '}
+      game&apos;s live odds then (the Live tab&apos;s, replayed). Teams that were in or out all week aren&apos;t drawn. Only game
+      time is shown, so the gaps between game days are closed up.
+    </span>
+  );
+  const subtitle = live ? 'Each bubble team’s chance to make the playoffs as the games are played' : 'Each bubble team’s chance to make the playoffs as the games were played';
+  // While it loads, where it's expected: its space (the chart body's measured height), so nothing below moves
+  if (!data && !error && expectedWeek !== undefined) {
+    return (
+      <SectionCard id="final-week-odds" jumpLabel="Final week" title={`Week ${expectedWeek} Playoff Odds`} subtitle={subtitle} gradientType="info" footer={footer(expectedWeek)}>
+        <LoadingSpinner height={{ phone: 372, wide: 388, from: 'sm' }} message="Replaying the week's odds..." />
+      </SectionCard>
+    );
+  }
   // Nothing in doubt, no log, or not the final week yet: no card (a failed load too, it's an extra)
   if (!flow || rows.length < 2) return null;
   const days = rows.filter((r, i) => i === 0 || DAY.format(r.t * 1000) !== DAY.format(rows[i - 1].t * 1000));
@@ -115,15 +135,9 @@ export default function PlayoffFlowChart({
       id="final-week-odds"
       jumpLabel="Final week"
       title={`Week ${flow.week} Playoff Odds`}
-      subtitle={live ? 'Each bubble team’s chance to make the playoffs as the games are played' : 'Each bubble team’s chance to make the playoffs as the games were played'}
+      subtitle={subtitle}
       gradientType="info"
-      footer={
-        <span>
-          The playoff odds run again every few minutes of game time, from the standings before week {flow.week} and each
-          week {flow.week} game&apos;s live odds then (the Live tab&apos;s, replayed). Teams that were in or out all week
-          aren&apos;t drawn. Only game time is shown, so the gaps between game days are closed up.
-        </span>
-      }
+      footer={footer(flow.week)}
     >
       <div className="p-4 sm:p-6">
         <LazyMount height={HEIGHT}>

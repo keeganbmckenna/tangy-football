@@ -1065,7 +1065,11 @@ export default function App() {
             {!regularSeasonInProgress && isCurrentSeason && leagueData && !isLegacySeason && (
               <ErrorBoundary>
                 <section>
-                  <PlayoffFlowChart season={leagueData.league.season} teamStats={teamStats} />
+                  <PlayoffFlowChart
+                    season={leagueData.league.season}
+                    teamStats={teamStats}
+                    expectedWeek={leagueData.league.status !== 'complete' && leagueSettings ? leagueSettings.regularSeasonEnd : undefined}
+                  />
                 </section>
               </ErrorBoundary>
             )}

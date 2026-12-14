@@ -47,6 +47,11 @@ function Tile({ label, children, sub, wide = false }: { label: string; children:
   );
 }
 
+/** A tile still loading: a pulsing box the tile's size (measured at phone and wider widths) */
+function Pending({ wide = false, size = 'min-h-[81px] sm:min-h-[83px]' }: { wide?: boolean; size?: string }) {
+  return <div aria-hidden className={`animate-pulse rounded-lg border border-[var(--border)] bg-[var(--surface)] ${size} ${wide ? 'col-span-2' : ''}`} />;
+}
+
 const SOURCE_LABEL: Record<PointSource, string> = { drafted: 'Drafted', pickups: 'Pickups', trades: 'Trades', other: 'Other' };
 
 /** One source's points against the average team, as a bar either side of the middle */
@@ -74,12 +79,12 @@ function SourceRow({ label, diff, scale }: { label: string; diff: number; scale:
 export default function SeasonReview({ season, leagueData, teamStats, playEveryone, matchups, regularSeasonEnd }: SeasonReviewProps) {
   const me = useMyTeam();
   const [picked, setPicked] = useState<number | null>(null);
-  const { data: insights } = useSeasonInsights(season, true);
-  const { data: history } = useOddsHistory(season, true);
-  const { data: trades } = useSharedFetch<TradeHistoryResponse>(`trades:${season}`, () =>
+  const { data: insights, error: insightsError } = useSeasonInsights(season, true);
+  const { data: history, error: historyError } = useOddsHistory(season, true);
+  const { data: trades, error: tradesError } = useSharedFetch<TradeHistoryResponse>(`trades:${season}`, () =>
     fetchFirst([`/data/trades/${season}.json`, `/api/trades/${season}`], `${season} trades`)
   );
-  const { data: draft } = useSharedFetch<DraftData>(`draft:${season}`, () => fetchFirst([`/data/drafts/${season}.json`, `/api/draft/${season}`], `the ${season} draft`));
+  const { data: draft, error: draftError } = useSharedFetch<DraftData>(`draft:${season}`, () => fetchFirst([`/data/drafts/${season}.json`, `/api/draft/${season}`], `the ${season} draft`));
   const results = useMemo(() => bracketResults(leagueData.winnersBracket ?? null, leagueData.losersBracket ?? null), [leagueData]);
   const luck = useMemo(() => luckBreakdown(teamStats, playEveryone, matchups, regularSeasonEnd), [teamStats, playEveryone, matchups, regularSeasonEnd]);
   const lineups = useMemo(() => (insights ? lineupEfficiency(insights, leagueData.league.roster_positions ?? []) : null), [insights, leagueData]);
@@ -136,6 +141,11 @@ export default function SeasonReview({ season, leagueData, teamStats, playEveryo
   const low = odds.length ? odds.reduce((m, o) => (o.p < m.p ? o : m)) : null;
   const high = odds.length ? odds.reduce((m, o) => (o.p > m.p ? o : m)) : null;
   const weekLabel = (w: number) => (w === 0 ? 'draft' : `wk ${w}`);
+  // Still loading (a failed load just leaves its tiles out): their places are held, so the grid doesn't grow as they arrive
+  const loadingInsights = !insights && !insightsError;
+  const loadingTrades = !trades && !tradesError;
+  const loadingSources = !sources && (loadingInsights || loadingTrades || (!draft && !draftError));
+  const loadingHistory = !history && !historyError;
 
   return (
     <SectionCard id="season-in-review" title={`${season} in Review`} subtitle="Each manager's season in a page" gradientType="primary">
@@ -161,6 +171,12 @@ export default function SeasonReview({ season, leagueData, teamStats, playEveryo
           <Tile label="Record" sub={`${team.totalPoints.toFixed(0)} pts, ${ordinal(pointsRank)} most`}>{formatRecord(team.wins, team.losses, team.ties)}</Tile>
           <Tile label="Best week" sub={`Week ${bestWeek + 1}`}>{scores[bestWeek]?.toFixed(2)}</Tile>
           <Tile label="Worst week" sub={`Week ${worstWeek + 1}`}>{scores[worstWeek]?.toFixed(2)}</Tile>
+          {loadingInsights && (
+            <>
+              <Pending />
+              <Pending />
+            </>
+          )}
           {mvp && (
             <Tile label="MVP" sub={`${mvp.points.toFixed(1)} pts in the lineup`}>
               {player(mvp.playerId)}
@@ -171,6 +187,7 @@ export default function SeasonReview({ season, leagueData, teamStats, playEveryo
               {player(pickup.playerId)}
             </Tile>
           )}
+          {loadingTrades && <Pending wide />}
           {trade && (
             <Tile
               wide
@@ -182,6 +199,7 @@ export default function SeasonReview({ season, leagueData, teamStats, playEveryo
               </span>
             </Tile>
           )}
+          {loadingInsights && <Pending size="min-h-[97px] sm:min-h-[83px]" />}
           {myLineups && (
             <Tile
               label="Lineups"
@@ -212,6 +230,7 @@ export default function SeasonReview({ season, leagueData, teamStats, playEveryo
               {(myLineups.efficiency * 100).toFixed(1)}%{efficiencyRank && <span className="text-sm font-normal text-[var(--muted)]"> · {ordinal(efficiencyRank)}</span>}
             </Tile>
           )}
+          {loadingSources && <Pending wide size="min-h-[161px]" />}
           {sources && mySources && (
             <div className="col-span-2 min-w-0 rounded-lg border border-[var(--border)] bg-[var(--surface)] p-3">
               <div className="text-[11px] font-semibold uppercase tracking-wider text-[var(--muted)]">
@@ -250,6 +269,7 @@ export default function SeasonReview({ season, leagueData, teamStats, playEveryo
               {signed(myLuck.total)} wins
             </Tile>
           )}
+          {loadingHistory && <Pending size="min-h-[107px] sm:min-h-[91px]" />}
           {low && high && (
             <Tile label="Playoff odds" sub={`Low ${pct(low.p)} (${weekLabel(low.week)}) · high ${pct(high.p)} (${weekLabel(high.week)})`}>
               <svg viewBox={`0 0 ${Math.max(odds.length - 1, 1)} 1`} preserveAspectRatio="none" className="mt-1 h-7 w-full" aria-hidden>
