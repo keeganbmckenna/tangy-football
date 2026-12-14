@@ -14,6 +14,7 @@ import { leaguePoints } from '@/lib/analyze/live';
 import { getAvatarUrl, getTeamName } from '@/lib/analyze/teamIdentity';
 import type { LeagueData, SleeperDraft, SleeperDraftPick, SleeperLeague, SleeperMatchup, SleeperRoster, SleeperTransaction, SleeperUser } from '@/lib/types';
 import { currentLeagueId } from '@/lib/currentLeague';
+import { scoreboard } from '@/lib/liveData';
 
 const SLEEPER_COM = 'https://api.sleeper.com';
 /** NFL seasons on a player's page at first (more if the league goes back further); earlier ones come on request */
@@ -32,6 +33,8 @@ export interface PlayerWeek {
   opponent: string | null;
   /** Fantasy points under the season's scoring */
   points: number;
+  /** The week being played: his game is over (Sleeper scores the week once every game has been played) */
+  final?: boolean;
 }
 
 export interface PlayerSeason {
@@ -89,6 +92,8 @@ export interface PlayerLeagueSeason {
   moves: PlayerMove[];
   /** The week the playoffs start (for marking playoff weeks) */
   playoffStart: number;
+  /** The week being played (not yet scored): whose roster he's on and whether he's started */
+  playing?: { week: number; roster: number; started: boolean };
 }
 
 export interface PlayerPageData {
@@ -255,6 +260,11 @@ async function nflSeason(
         inProgress.push({ week: Number(w), team: row.team ?? null, opponent: row.opponent ?? null, points: leaguePoints(row.stats, scoring) });
       }
     }
+    // His game over (the NFL scoreboard the Live tab reads): his points are final before Sleeper scores the week
+    for (const w of inProgress) {
+      const games = w.team ? await scoreboard(season, w.week, CACHE_CONFIG.liveData) : null;
+      if (games?.[w.team!]?.state === 'post') w.final = true;
+    }
     projected = await expectedWeeks(id, player, season, throughWeek, byWeek, new Set(inProgress.filter((w) => w.points !== 0).map((w) => String(w.week)))).catch(() => []);
   }
   if (!weeks.length && !projected.length) return null;
@@ -335,6 +345,13 @@ async function leagueSeason(id: string, league: SleeperLeague): Promise<{ data: 
     Promise.all([...weeksList, lastScored + 1].filter((w) => w <= 18).map((w) => fetchJson<SleeperTransaction[]>(`${baseUrl}/league/${lid}/transactions/${w}`, cache).catch(() => []))),
     fetchJson<SleeperDraft[]>(`${baseUrl}/league/${lid}/drafts`, cache).catch(() => [] as SleeperDraft[]),
   ]);
+  // The week being played, at the Live tab's pace: whose he is this week and whether he's started
+  const playingWeek = lastScored + 1;
+  const current =
+    !complete && playingWeek <= playoffStart + 2
+      ? (await fetchJson<SleeperMatchup[]>(`${baseUrl}/league/${lid}/matchups/${playingWeek}`, CACHE_CONFIG.liveData).catch(() => [])).find((m) => m.players?.includes(id))
+      : undefined;
+  const playing = current ? { week: playingWeek, roster: current.roster_id, started: !!current.starters?.includes(id) } : undefined;
   const draft = drafts.find((d) => d.status === 'complete') ?? null;
   const picks = draft ? await fetchJson<SleeperDraftPick[]>(`${baseUrl}/draft/${draft.draft_id}/picks`, CACHE_CONFIG.completedWeek).catch(() => []) : [];
 
@@ -356,14 +373,14 @@ async function leagueSeason(id: string, league: SleeperLeague): Promise<{ data: 
   const weeks = heldWeeks(id, matchups);
   // Sleeper's waiver_type 2 is FAAB
   const moves = playerMoves(id, picks, transactions.flat(), settings.waiver_type === 2);
-  for (const r of [...weeks.map((w) => w.roster), ...moves.flatMap((m) => [m.to, m.from])]) if (r !== null) ref(r);
+  for (const r of [...weeks.map((w) => w.roster), ...moves.flatMap((m) => [m.to, m.from]), playing?.roster ?? null]) if (r !== null) ref(r);
 
   const holder = rosters.find((r) => r.players?.includes(id));
   if (holder) ref(holder.roster_id);
-  const usedRosters = new Set([...weeks.map((w) => w.roster), ...moves.flatMap((m) => [m.to, m.from]).filter((r): r is number => r !== null)]);
+  const usedRosters = new Set([...weeks.map((w) => w.roster), ...(playing ? [playing.roster] : []), ...moves.flatMap((m) => [m.to, m.from]).filter((r): r is number => r !== null)]);
   const teams = Object.fromEntries(Object.entries(teamRefs).filter(([r]) => usedRosters.has(Number(r))));
   return {
-    data: weeks.length || moves.length ? { season: league.season, teams, weeks, moves, playoffStart } : null,
+    data: weeks.length || moves.length || playing ? { season: league.season, teams, weeks, moves, playoffStart, ...(playing && { playing }) } : null,
     rosteredBy: holder?.roster_id ?? null,
     teamRefs,
   };

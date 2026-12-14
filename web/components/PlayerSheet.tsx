@@ -69,6 +69,11 @@ function WeekBars({ season, league, colors }: { season: PlayerSeason; league: Pl
     const parts = [`Week ${week}`];
     const proj = projected.get(week);
     const now = live.get(week);
+    const holder = now && league?.playing?.week === week ? league.playing : undefined;
+    const holderTeam = holder && league?.teams[holder.roster];
+    if (now?.final) {
+      return [`Week ${week}`, `${fmt(now.points)} pts${now.opponent ? ` vs ${now.opponent}` : ''}`, ...(holderTeam ? [`${holder.started ? 'started' : 'benched'} by ${holderTeam.name}`] : [])].join(' · ');
+    }
     if (now) return `${parts[0]} · ${fmt(now.points)} so far${now.opponent ? ` vs ${now.opponent}` : ''}${proj ? ` · expected ${fmt(proj.points)}` : ''} · not final`;
     if (proj) return `${parts[0]} · expected ${fmt(proj.points)}${proj.opponent ? ` vs ${proj.opponent}` : ''} · not played yet`;
     parts.push(n ? `${fmt(n.points)} pts${n.opponent ? ` vs ${n.opponent}` : ''}${n.team && season.teams.length > 1 ? ` (${n.team})` : ''}` : 'Didn’t play');
@@ -84,7 +89,9 @@ function WeekBars({ season, league, colors }: { season: PlayerSeason; league: Pl
           const h = held.get(week);
           const proj = projected.get(week);
           const now = live.get(week);
-          const color = h ? colors.get(h.roster) ?? 'var(--accent)' : 'var(--muted)';
+          // The week being played: the team he's on this week
+          const on = h ?? (now && league?.playing?.week === week ? league.playing : undefined);
+          const color = on ? colors.get(on.roster) ?? 'var(--accent)' : 'var(--muted)';
           const height = n ? Math.max(3, ((Math.max(n.points, 0) - min) / range) * 100) : 0;
           return (
             <button
@@ -97,7 +104,13 @@ function WeekBars({ season, league, colors }: { season: PlayerSeason; league: Pl
               onMouseLeave={() => setHovered(null)}
               className={`relative flex h-full min-w-0 flex-1 flex-col justify-end rounded-sm ${(hovered ?? picked) === week ? 'bg-[var(--hover)]' : ''}`}
             >
-              {proj || now ? (
+              {now?.final ? (
+                // His game is over: final, though Sleeper hasn't scored the week yet
+                <span
+                  className="block w-full rounded-sm"
+                  style={{ height: `${Math.max(3, ((Math.max(now.points, 0) - min) / range) * 100)}%`, backgroundColor: color, opacity: on ? (on.started ? 1 : 0.4) : 0.35 }}
+                />
+              ) : proj || now ? (
                 // Not final: a dashed outline at his expected points, filled solid to his points so far in the week being played
                 <span className="relative block h-full w-full">
                   {proj && (
@@ -109,7 +122,7 @@ function WeekBars({ season, league, colors }: { season: PlayerSeason; league: Pl
                   {now && (
                     <span
                       className="absolute bottom-0 block w-full rounded-sm"
-                      style={{ height: `${Math.max(3, ((Math.max(now.points, 0) - min) / range) * 100)}%`, backgroundColor: color, opacity: h && !h.started ? 0.4 : 1 }}
+                      style={{ height: `${Math.max(3, ((Math.max(now.points, 0) - min) / range) * 100)}%`, backgroundColor: color, opacity: on && !on.started ? 0.4 : 1 }}
                     />
                   )}
                 </span>
@@ -273,7 +286,7 @@ export default function PlayerSheet({ playerId, onClose }: { playerId: string; o
   // A color per league team that had him, the same in a season's chart and its list
   const colorsFor = (l: PlayerLeagueSeason | undefined) => {
     const m = new Map<number, string>();
-    for (const w of l?.weeks ?? []) if (!m.has(w.roster)) m.set(w.roster, TEAM_COLORS[m.size % TEAM_COLORS.length]);
+    for (const w of [...(l?.weeks ?? []), ...(l?.playing ? [l.playing] : [])]) if (!m.has(w.roster)) m.set(w.roster, TEAM_COLORS[m.size % TEAM_COLORS.length]);
     return m;
   };
   const allSeasons = useMemo(() => [...(data?.seasons ?? []), ...earlier.seasons], [data, earlier.seasons]);
