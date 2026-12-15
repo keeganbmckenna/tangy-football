@@ -78,6 +78,7 @@ import { currentWeek, liveWeekNumber } from '@/lib/analyze/live';
 // Everything not on Overview's first screen loads when it's first needed, so the first visit
 // downloads only Overview's code
 const AskTab = dynamic(() => import('@/components/ask/AskTab'));
+const LiveMatchupDialog = dynamic(() => import('@/components/LiveMatchupDialog'));
 const WeeklyScores = dynamic(() => import('@/components/WeeklyScores'));
 const ScoreDistribution = dynamic(() => import('@/components/ScoreDistribution'));
 const PlayoffBracket = dynamic(() => import('@/components/PlayoffBracket'));
@@ -206,8 +207,9 @@ export default function App() {
   const [teamStats, setTeamStats] = useState<TeamStats[]>([]);
   const [matchups, setMatchups] = useState<Record<number, WeekMatchup[]>>({});
   const [activeTab, setActiveTab] = useState('overview');
-  // A bracket's tapped game in the week being played: the Live tab opens its matchup
-  const [liveTeam, setLiveTeam] = useState<{ rosterId: number; at: number } | null>(null);
+  // A bracket's tapped game in the week being played: a team in it, its live matchup open
+  const [bracketTeam, setBracketTeam] = useState<number | null>(null);
+  const closeBracketGame = useCallback(() => setBracketTeam(null), []);
   const [myUserId, setMyUserId] = useState<string | null>(null);
   const [selectedSeason, setSelectedSeason] = useState('');
   // A share link's week and matchup (?week=8&matchup=2), opened once in Weekly Matchups
@@ -481,18 +483,19 @@ export default function App() {
     doc.startViewTransition(() => flushSync(() => setActiveTab(id)));
   };
 
-  // The week being played's bracket games open on the Live tab, their matchup open
+  // The week being played's bracket games open their live matchup, where they are
   const bracketLive = isCurrentSeason && liveWeek !== null && liveWeek > (leagueData?.lastScoredWeek ?? 0)
     ? {
         week: liveWeek,
         teams: liveTeamOdds?.week === liveWeek ? liveTeamOdds.teams : null,
-        open: (rosterId: number) => {
-          setLiveTeam({ rosterId, at: Date.now() });
-          switchTab('live');
-          window.scrollTo({ top: 0 });
-        },
+        open: setBracketTeam,
       }
     : null;
+
+  const bracketGame = bracketTeam !== null && liveTeamOdds ? liveTeamOdds.odds.find((o) => o.a.rosterId === bracketTeam || o.b.rosterId === bracketTeam) : undefined;
+  const bracketGameDialog = bracketGame && leagueData && liveTeamOdds ? (
+    <LiveMatchupDialog leagueData={leagueData} live={liveTeamOdds.live} m={bracketGame} model={liveTeamOdds.models.get(bracketGame.matchupId)} names={liveTeamOdds.names} onClose={closeBracketGame} />
+  ) : null;
 
   // "How accurate are these odds?" links (components/OddsAccuracy.tsx): to the Playoffs tab, that card open
   const switchTabRef = useRef(switchTab);
@@ -1018,7 +1021,6 @@ export default function App() {
           <ErrorBoundary>
             <section>
               <LiveTab
-                openTeam={liveTeam}
                 leagueData={leagueData}
                 regularSeasonEnd={leagueSettings.regularSeasonEnd}
                 lastWeek={leagueSettings.lastPlayoffWeek}
@@ -1228,6 +1230,7 @@ export default function App() {
       )}
       {openPlayer && <PlayerSheet key={openPlayer} playerId={openPlayer} onClose={closePlayer} />}
       {gameLineups.dialog}
+      {bracketGameDialog}
       {searchOpen && (
         <SearchDialog
           onClose={closeSearch}

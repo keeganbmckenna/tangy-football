@@ -2,7 +2,7 @@
 
 import { useLiveFeed } from '@/hooks/useLiveFeed';
 import { usePlayoffOdds } from '@/hooks/useOddsData';
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import SectionCard from '@/components/ui/SectionCard';
 import PlayoffRace, { type StandingAnnotation } from '@/components/PlayoffRace';
 import { useClinches } from '@/hooks/useClinches';
@@ -11,13 +11,11 @@ import LiveScore from '@/components/ui/LiveScore';
 import { OddsBar, SideName, SideScore } from '@/components/ui/MatchupSides';
 import Segmented from '@/components/ui/Segmented';
 import { getTeamName, teamAvatarUrl } from '@/lib/analyze/teamIdentity';
-import { formatStatLine } from '@/lib/analyze/statLine';
 import dynamic from 'next/dynamic';
 
 // The game-flow chart (and its charting library) loads when a game's lineups first open
 const WinSwing = dynamic(() => import('@/components/WinSwing'));
-import WhatItTakes from '@/components/WhatItTakes';
-import MatchupDetail, { type MatchupPlayer, type MatchupSide } from '@/components/MatchupDetail';
+import LiveMatchupDialog from '@/components/LiveMatchupDialog';
 import SortableTh, { SortStatus } from '@/components/ui/SortableTh';
 import { AccuracyLink } from '@/components/ui/AccuracyLink';
 import TeamName, { PIN_TD, PIN_TH } from '@/components/ui/TeamName';
@@ -33,20 +31,15 @@ import {
   liveMatchupStatus,
   livePlayAll,
   liveResult,
-  liveLineup,
   matchupModels,
   withPregameOdds,
-  gameMatchup,
-  isRuledOut,
   scoreSpread,
   liveStandings,
   liveTeamStats,
   type LiveMatchupOdds,
-  type LiveSide,
   type PlayoffStatus,
 } from '@/lib/analyze/live';
 import type { LeagueData, TeamStats } from '@/lib/types';
-import { percent } from '@/lib/format';
 import { useDivisionRecordTiebreak } from '@/hooks/useTiebreak';
 import { MatchupPlaceholders } from '@/components/ui/LoadingSpinner';
 import { leaguePlayoffWeek, type PlayoffGameInfo, type PlayoffWeek } from '@/lib/analyze/playoffGames';
@@ -63,8 +56,6 @@ interface LiveTabProps {
   compact?: boolean;
   /** A matchup to open (a share link's) */
   initialMatchup?: number | null;
-  /** A team whose matchup to open once the week's games are in (a bracket's tapped game) */
-  openTeam?: { rosterId: number; at: number } | null;
 }
 
 /** Columns a phone can add to the play-all table */
@@ -78,7 +69,6 @@ function TeamCell({ team }: { team: TeamStats }) {
   return <TeamName name={team.teamName} sub={`@${team.username}`} />;
 }
 
-const oddsText = (p: number) => percent(p);
 
 /** Live Standings' view: as projected (the default) or at the current scores. Remembered per viewer. */
 type StandingsView = 'projected' | 'current';
@@ -96,8 +86,6 @@ const VIEW_OPTIONS: { id: StandingsView; label: string }[] = [{ id: 'projected',
 /** A game this close to even is flagged in the projected standings */
 const TOSS_UP = 0.6;
 
-/** Nobody in the matchup has played yet: the projections are the story, not 0.00 to 0.00 */
-const isPregame = (m: { a: LiveSide; b: LiveSide }) => m.a.score === 0 && m.b.score === 0 && !m.a.playing && !m.b.playing && m.a.toPlay + m.b.toPlay > 0;
 
 /** Whether a response was made before the one shown */
 
@@ -256,7 +244,7 @@ function secondsAgo(iso: string, now: number) {
 
 const NO_STANDINGS: TeamStats[] = [];
 
-export default function LiveTab({ leagueData, regularSeasonEnd, lastWeek, playoffTeams, hasDivisions, compact = false, initialMatchup = null, openTeam = null }: LiveTabProps) {
+export default function LiveTab({ leagueData, regularSeasonEnd, lastWeek, playoffTeams, hasDivisions, compact = false, initialMatchup = null }: LiveTabProps) {
   const { live, error, loading, refresh, week, gameOn, isCurrentSeason } = useLiveFeed({ season: leagueData.league.season, lastWeek });
   // Sleeper scored a week while the page was open: the page reloads its league data, so the
   // standings, the Overview and this tab all move to the new week together instead of mixing two
@@ -377,17 +365,6 @@ export default function LiveTab({ leagueData, regularSeasonEnd, lastWeek, playof
     };
   }, [live, week, isCurrentSeason, leagueData, playoffTeams, hasDivisions, me.rosterId, standingsView, playAllView, regularSeasonEnd, divisionTiebreak, oddsData]);
 
-  // A bracket's tapped game: its matchup, once (each tap is a new request)
-  const openedTeam = useRef<LiveTabProps['openTeam']>(null);
-  useEffect(() => {
-    if (!openTeam || openedTeam.current === openTeam || !view?.odds) return;
-    const m = view.odds.find((o) => o.a.rosterId === openTeam.rosterId || o.b.rosterId === openTeam.rosterId);
-    if (!m) return;
-    openedTeam.current = openTeam;
-    // After the tab switch's navigation settles (a dialog opened in the same pass would lose its history entry)
-    window.setTimeout(() => setOpenMatchup(m.matchupId), 300);
-  }, [openTeam, view?.odds]);
-
   const statusBar = (
     <div className="flex flex-wrap items-center gap-3 text-xs text-[var(--muted)]">
       {/* Loading takes the same room, so the line wraps the same before and after */}
@@ -469,95 +446,9 @@ export default function LiveTab({ leagueData, regularSeasonEnd, lastWeek, playof
 
   // A matchup's lineups, live, in a dialog
   const dialog =
-    openMatchup !== null && view.odds && live.projections && live.games && (() => {
-      const m = view.odds.find((o) => o.matchupId === openMatchup);
-      const { projections, games } = live;
-      const defense = { allowed: live.allowed, allowedScoring: live.allowedScoring };
-      // A finished game, or one he's been ruled out of: his projection from before it, to
-      // compare with what he scored (his projected final is just his points by then). One
-      // ruled out who never got on the field was projected for nothing.
-      const shownProjection = (p: NonNullable<ReturnType<typeof liveLineup>[number]>) => {
-        const over = p.game?.state === 'post' || (p.game?.state === 'in' && isRuledOut(p.injury));
-        if (!over) return p.projected;
-        const played = p.points !== 0 || !!live.stats?.[p.playerId];
-        return isRuledOut(p.injury) && !played ? 0 : p.original;
-      };
-      const toPlayer = (p: ReturnType<typeof liveLineup>[number]): MatchupPlayer | null =>
-        p && {
-          ...p,
-          projected: shownProjection(p),
-          status: p.game ? p.game.label : 'No game',
-          game: (p.game && gameMatchup(p.game)) || undefined,
-          state: p.game?.state ?? 'none',
-          // Where the ball is in his game (a defense's from its own side)
-          drive: p.game?.state === 'in' ? p.game.drive : undefined,
-          // A defense in a game: what its points allowed are worth and where the next bracket starts
-          stats: formatStatLine(p.position, live.stats?.[p.playerId], p.game?.state === 'in' ? live.allowedScoring : undefined) || undefined,
-        };
-      const side = (s: LiveSide, odds: number): MatchupSide | null => {
-        const sm = live.matchups.find((x) => x.roster_id === s.rosterId);
-        if (!sm) return null;
-        return {
-          name: view.names.get(s.rosterId) ?? `Team ${s.rosterId}`,
-          username: getTeamName(s.rosterId, leagueData).username,
-          avatarUrl: teamAvatarUrl(leagueData, s.rosterId),
-          score: s.score,
-          started: s.started > 0,
-          projected: s.projected,
-          sub: (
-            <>
-              {`proj ${s.projected.toFixed(1)} · `}
-              <span className="font-semibold" style={{ color: odds >= 0.5 ? RESULT_TEXT_COLORS.W : 'var(--muted)' }}>{oddsText(odds)}</span>
-            </>
-          ),
-          starters: liveLineup(sm, projections, games, false, defense).map(toPlayer),
-          bench: liveLineup(sm, projections, games, true, defense)
-            .filter((p): p is NonNullable<typeof p> => !!p)
-            .map((p) => toPlayer(p)!)
-            .sort((x, y) => (y.projected ?? y.points) - (x.projected ?? x.points)),
-        };
-      };
-      const a = m && side(m.a, m.aWinOdds);
-      const b = m && side(m.b, 1 - m.aWinOdds);
-      const model = view.models.get(openMatchup);
-      const slots = (leagueData.league.roster_positions ?? []).filter((s) => s !== 'BN' && s !== 'IR');
-      return a && b ? (
-        <MatchupDetail
-          title={`${a.name} vs ${b.name}`}
-          a={a}
-          b={b}
-          slots={slots}
-          status={isPregame(m) ? 'pregame' : 'live'}
-          footnote="Projected finals are points so far plus each player's projection for the share of his game left; for a finished game, his projection from before it. Bench players don't count toward the score. Injury statuses from Sleeper."
-          chart={
-            <WinSwing
-              live
-              season={live.season}
-              week={live.week}
-              a={{ rosterId: m.a.rosterId, name: a.name }}
-              b={{ rosterId: m.b.rosterId, name: b.name }}
-              refreshKey={live.fetchedAt}
-              now={{ odds: m.aWinOdds, sa: m.a.score, sb: m.b.score, pa: m.a.projected, pb: m.b.projected }}
-            />
-          }
-          panel={
-            model && (
-              <WhatItTakes
-                model={model}
-                leftRosterId={m.a.rosterId}
-                names={view.names}
-                matchups={live.matchups}
-                projections={projections}
-                games={games}
-                slots={slots}
-                defense={defense}
-              />
-            )
-          }
-          sharePath={`/?season=${live.season}&week=${live.week}&matchup=${m.matchupId}${me.rosterId !== null && (m.a.rosterId === me.rosterId || m.b.rosterId === me.rosterId) ? `&me=${me.rosterId}` : ''}`}
-          onClose={closeMatchup}
-        />
-      ) : null;
+    openMatchup !== null && (() => {
+      const m = view.odds?.find((o) => o.matchupId === openMatchup);
+      return m ? <LiveMatchupDialog leagueData={leagueData} live={live} m={m} model={view.models.get(openMatchup)} names={view.names} onClose={closeMatchup} /> : null;
     })();
 
   const common: CardCommon = {
