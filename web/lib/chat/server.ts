@@ -22,6 +22,7 @@ import { QueryRunner } from '@/lib/chat/queryWorker';
 import { getPlayoffOdds } from '@/lib/playoffOddsServer';
 import { getTradeData } from '@/lib/tradeDataServer';
 import { liveMatchups } from '@/lib/liveData';
+import { liveWeekOdds } from '@/lib/liveWeek';
 import type { SleeperLeague } from '@/lib/types';
 import { currentLeagueId } from '@/lib/currentLeague';
 
@@ -119,13 +120,16 @@ async function refreshNow(s: State, league: SleeperLeague) {
   if (Date.now() - s.nowAt < (s.nowLive ? 60_000 : 300_000)) return;
   const [odds, trade] = await Promise.all([getPlayoffOdds().catch(() => null), getTradeData().catch(() => null)]);
   if (!odds) return;
-  const live = odds.live ? await liveMatchups((await currentLeagueId()), league.season, odds.live.week, league.scoring_settings ?? {}, false, league).catch(() => null) : null;
+  // The playoffs' week being played isn't in the odds' live part (the run plays it): the Live tab's own
+  const liveWeek = odds.live ? null : odds.run ? await liveWeekOdds(league).catch(() => null) : null;
+  const week = odds.live?.week ?? liveWeek?.week ?? null;
+  const live = week !== null ? await liveMatchups((await currentLeagueId()), league.season, week, league.scoring_settings ?? {}, false, league).catch(() => null) : null;
   const names = runQuery(s.db, `SELECT roster_id, team_name FROM teams WHERE season = '${league.season.replace(/'/g, '')}' LIMIT 50`);
   const nameOf = new Map(names.ok ? names.rows.map(([id, n]) => [Number(id), String(n)]) : []);
-  const rows = nowRows(odds, (id) => nameOf.get(id) ?? `Team ${id}`, { trade, liveMatchups: live?.matchups ?? null });
+  const rows = nowRows(odds, (id) => nameOf.get(id) ?? `Team ${id}`, { trade, liveMatchups: live?.matchups ?? null, liveWeek });
   loadNow(s.db, rows);
   s.nowAt = Date.now();
-  s.nowLive = !!odds.live;
+  s.nowLive = week !== null;
 }
 
 /** Whether a question now would wait for the database (a fresh server, or a season to load) */

@@ -6,6 +6,9 @@
 const TOPICS: [RegExp, string][] = [
   [/^Team outlook/, "Working out the team's outlook"],
   [/^Read the docs/, "Reading how the site works"],
+  [/^Why the odds/, 'Breaking down the odds'],
+  [/^Trade check/, 'Running the trade through the model'],
+  [/^Lineups/, 'Pulling up the lineups'],
   [/\b(odds_now|scenarios_now|help_now|paths_now|seeds_now|rooting_now|brackets_now|games_left|strength_now)\b/, 'Running the playoff math'],
   [/\b(odds_by_week|game_win_odds|odds_accuracy_\w+)\b/, 'Going back through the odds'],
   [/\b(live_now)\b/, "Checking this week's games"],

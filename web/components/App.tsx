@@ -7,7 +7,6 @@ import type { ChangeEvent } from 'react';
 import Image from 'next/image';
 import dynamic from 'next/dynamic';
 import PlayoffRace from '@/components/PlayoffRace';
-import { AskButton } from '@/components/ask/AskButton';
 import { useClinches } from '@/hooks/useClinches';
 import { usePlayoffOdds } from '@/hooks/useOddsData';
 
@@ -930,7 +929,7 @@ export default function App() {
       <ManagerLinkContext.Provider value={openManager}>
       <PlayerLinkContext.Provider value={setOpenPlayer}>
       <GameLinkContext.Provider value={openGame}>
-      <main className={`relative z-[1] max-w-7xl mx-auto px-2 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6 sm:space-y-8 ${activeTab === 'ask' ? 'pb-0 sm:pb-0' : askEnabled ? 'pb-20 sm:pb-20' : ''}`}>
+      <main className={`relative z-[1] max-w-7xl mx-auto px-2 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6 sm:space-y-8 ${activeTab === 'ask' ? 'pb-0 sm:pb-0' : ''}`}>
         {loading ? (
           <div className="flex flex-col items-center py-24 text-[var(--muted)]">
             <FootballSpinner size="sm" />
@@ -1218,16 +1217,6 @@ export default function App() {
         </div>
         )}
       </main>
-      {askEnabled && activeTab !== 'ask' && (
-        <AskButton
-          onOpen={() => {
-            switchTab('ask');
-            // The Ask tab reopens a chat you were in lately, or starts a new one
-            setAskChat(null);
-            window.scrollTo({ top: 0 });
-          }}
-        />
-      )}
       {openPlayer && <PlayerSheet key={openPlayer} playerId={openPlayer} onClose={closePlayer} />}
       {gameLineups.dialog}
       {bracketGameDialog}

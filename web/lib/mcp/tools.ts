@@ -16,6 +16,7 @@ import { QueryRunner } from '@/lib/chat/queryWorker';
 import { teamOutlook, readDoc } from '@/lib/chat/tools';
 import { getTradeData } from '@/lib/tradeDataServer';
 import { liveWeekNow } from '@/lib/liveSave';
+import { liveWeekOdds } from '@/lib/liveWeek';
 import { currentWeek } from '@/lib/analyze/live';
 import { meansAfterTrade, rosterAfterTrade, tradeSeasonOdds } from '@/lib/analyze/trade';
 import { SLEEPER_CONFIG } from '@/lib/config';
@@ -244,7 +245,7 @@ export async function evaluateTrade(teamA: number, aSends: string[], teamB: numb
  * numbers; the head-to-head chances are worked out from them the way the simulation draws a game.
  */
 export async function explainOdds(rosterId: number) {
-  const [odds, { q, season }] = await Promise.all([getPlayoffOdds(), db()]);
+  const [odds, { q, season, league: sleeperLeague }] = await Promise.all([getPlayoffOdds(), db()]);
   const id = Math.trunc(rosterId);
   const names = new Map(q(`SELECT roster_id, team_name FROM teams WHERE season = '${esc(season)}' LIMIT 40`).map((t) => [Number(t.roster_id), String(t.team_name)]));
   const teams = odds.teams.map((t) => ({ ...t, teamName: names.get(t.rosterId) ?? t.teamName }));
@@ -300,7 +301,9 @@ export async function explainOdds(rosterId: number) {
   const regular = (odds.gameOdds ?? [])
     .filter((g) => g.a === id || g.b === id)
     .map((g) => ({ week: g.week, opponent: name(g.a === id ? g.b : g.a), win_chance: pct(g.a === id ? g.aWins : 1 - g.aWins) }));
-  const live = odds.live?.games.find((g) => g.a === id || g.b === id) ?? null;
+  // In the playoffs the odds carry no live part (the run plays the week): the Live tab's own
+  const liveGames = odds.live?.games ?? (run ? (await liveWeekOdds(sleeperLeague).catch(() => null))?.games : null) ?? [];
+  const live = liveGames.find((g) => g.a === id || g.b === id) ?? null;
   return {
     team: me.teamName,
     season: odds.season,

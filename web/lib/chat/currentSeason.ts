@@ -9,7 +9,7 @@
  */
 
 import type { DatabaseSync } from 'node:sqlite';
-import type { PlayoffOddsResponse } from '@/lib/analyze/playoffOdds';
+import type { LiveGameOdds, PlayoffOddsResponse } from '@/lib/analyze/playoffOdds';
 import type { TradeDataResponse } from '@/lib/analyze/trade';
 import type { SleeperMatchup } from '@/lib/types';
 import { pathLines } from '@/lib/analyze/liveNeeds';
@@ -75,6 +75,8 @@ const TABLES = ['now_info', 'odds_now', 'scenarios_now', 'help_now', 'paths_now'
 export interface NowExtras {
   trade?: TradeDataResponse | null;
   liveMatchups?: SleeperMatchup[] | null;
+  /** The week being played in the playoffs, where the odds carry no live part (the run plays it instead) */
+  liveWeek?: { week: number; games: LiveGameOdds[] } | null;
 }
 
 // Chances kept to five places: a 0.04% chance is "<0.1%", not 0%
@@ -95,7 +97,9 @@ export function nowRows(data: PlayoffOddsResponse, name: (rosterId: number) => s
   // Points for as they stand, the week being played's points so far included
   const pf = new Map(data.teams.map((t) => [t.rosterId, t.pointsFor + (live?.points?.[t.rosterId] ?? 0)]));
   const rows: NowRows = Object.fromEntries(TABLES.map((t) => [t, []]));
-  rows.now_info.push([data.season, phase, data.lastScoredWeek, live?.week ?? null, data.regularSeasonEnd, new Date().toISOString()]);
+  // The week being played: the regular season's live odds, or in the playoffs the Live tab's own
+  const liveWeek = live ?? extras.liveWeek ?? null;
+  rows.now_info.push([data.season, phase, data.lastScoredWeek, liveWeek?.week ?? null, data.regularSeasonEnd, new Date().toISOString()]);
   for (const t of data.teams) {
     const id = t.rosterId;
     const o = odds[id];
@@ -150,10 +154,10 @@ export function nowRows(data: PlayoffOddsResponse, name: (rosterId: number) => s
       rows.players_now.push([p.id, p.name, p.position, p.team, p.injury, owner.get(p.id) ?? null, Math.round(p.expectedPerWeek * 10) / 10, p.seasonPerGame == null ? null : Math.round(p.seasonPerGame * 10) / 10, p.value, p.byeWeek]);
     }
   }
-  if (live && extras.liveMatchups) {
+  if (liveWeek && extras.liveMatchups) {
     const points = new Map(extras.liveMatchups.map((m) => [m.roster_id, m.points ?? 0]));
-    for (const g of live.games) {
-      if (g.week !== live.week) continue;
+    for (const g of liveWeek.games) {
+      if (g.week !== liveWeek.week) continue;
       rows.live_now.push([g.week, g.a, g.b, points.get(g.a) ?? null, Math.round(g.aMean * 10) / 10, r3(g.aWins)], [g.week, g.b, g.a, points.get(g.b) ?? null, Math.round(g.bMean * 10) / 10, r3(1 - g.aWins)]);
     }
   }

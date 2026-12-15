@@ -11,13 +11,17 @@ tables and links into the site. It never answers from memory: every fact comes f
 2. The route checks the request came from the site's own pages and is within the daily limits, then
    opens the league database (`web/lib/chat/server.ts`).
 3. `answer()` (`web/lib/chat/ask.ts`) calls the model with the system prompt (`web/lib/chat/prompt.ts`:
-   the database schema, how the league works, how to link) and three tools (`web/lib/chat/tools.ts`):
+   the database schema, how the league works, how to link) and six tools (`web/lib/chat/tools.ts`, `web/lib/chat/modelTools.ts`):
    - `run_sql`: one read-only SELECT on the database (`web/lib/chat/queryWorker.ts`: a worker
      thread with a time limit; at most 100 rows and 16,000 characters back);
    - `team_outlook`: a team's playoff picture as the Playoffs tab shows it;
    - `read_doc`: a section of the site's docs (the README's Features, [odds-models.md](odds-models.md),
      [data.md](data.md), [league-settings.md](league-settings.md)), bundled at build time into
      `web/lib/chat/docs.generated.ts` by `web/scripts/build-chat-docs.mjs`.
+   - `explain_odds`, `evaluate_trade`, `matchup_lineups`: the same as the MCP endpoint's tools of
+     those names ([mcp.md](mcp.md)): why a team's chances are what they are, from the odds model's
+     own parts; a trade run through the trade model; a game's lineups player by player, live in the
+     week being played.
 4. The model searches as many times as it needs (within the limits below), then writes its answer,
    which streams to the page as it's written. The page shows what it's doing meanwhile ("Going over
    the trades", from the tables its latest search used: `web/lib/chat/activity.ts`).

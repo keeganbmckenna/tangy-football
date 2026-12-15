@@ -45,7 +45,7 @@ export const CHAT_DOCS: ChatDoc[] = [
       },
       {
         "heading": "Ask",
-        "text": "A chat about the league ([docs/ask.md](docs/ask.md)): ask anything about its history, records, trades, waivers, drafts or the playoff race, and a language model (DeepSeek through OpenRouter) searches a database of everything the site knows and answers with tables and links to the exact game, manager page or section. It answers only about this league. Chats are saved on the device; rename, delete or copy them. Suggestions fit the time of year. While it works it says what it's looking through; Stop (or Escape) abandons an answer. A 💬 Ask button sits at the bottom right of every other tab. Hidden when `OPENROUTER_API_KEY` isn't set."
+        "text": "A chat about the league ([docs/ask.md](docs/ask.md)): ask anything about its history, records, trades, waivers, drafts or the playoff race, and a language model (DeepSeek through OpenRouter) searches a database of everything the site knows and answers with tables and links to the exact game, manager page or section. It answers only about this league. Chats are saved on the device; rename, delete or copy them. Suggestions fit the time of year. While it works it says what it's looking through; Stop (or Escape) abandons an answer. Hidden when `OPENROUTER_API_KEY` isn't set."
       },
       {
         "heading": "Across the site",

@@ -12,7 +12,10 @@ import { runQuery, type QueryResult } from '@/lib/chat/leagueDb';
 export { allowedLink } from '@/lib/chat/links';
 import { DAILY, LIMITS, admit, limitsFor, recordSpend, resetDaily } from '@/lib/chat/limits';
 import { REFUSAL, refusalFor, systemMessage, systemPrompt, type PromptContext, type Tone } from '@/lib/chat/prompt';
-import { TOOL_MARKUP, TOOLS, readDoc, teamOutlook } from '@/lib/chat/tools';
+import { TOOL_MARKUP, TOOLS as DB_TOOLS, readDoc, teamOutlook } from '@/lib/chat/tools';
+import { MODEL_TOOLS, MODEL_TOOL_NAMES, runModelTool } from '@/lib/chat/modelTools';
+
+const TOOLS = [...DB_TOOLS, ...MODEL_TOOLS];
 export { DAILY, LIMITS, admit, recordSpend, resetDaily, REFUSAL, systemPrompt, TOOL_MARKUP, readDoc, teamOutlook };
 export type { PromptContext };
 import { fitHistory, historyFor, withQueries } from '@/lib/chat/history';
@@ -396,7 +399,7 @@ export async function answer(opts: {
         known = true;
         recordSpendShared(cost);
       }
-      const calls = toolCalls.filter((c) => ['run_sql', 'read_doc', 'team_outlook'].includes(c.function.name)).slice(0, LIMITS.queriesPerRound);
+      const calls = toolCalls.filter((c) => ['run_sql', 'read_doc', 'team_outlook', ...MODEL_TOOL_NAMES].includes(c.function.name)).slice(0, LIMITS.queriesPerRound);
       const ready = split && toolCalls.find((c) => c.function.name === READY_TOOL.function.name);
       // Unhinged skipped the searching altogether (it can write instead of calling a tool, told not
       // to or not): once, its words are dropped and it's told to search first
@@ -424,6 +427,15 @@ export async function answer(opts: {
           args = JSON.parse(c.function.arguments || '{}');
         } catch {
           args = {};
+        }
+        if (MODEL_TOOL_NAMES.includes(c.function.name)) {
+          const { ok, label, result } = await runModelTool(c.function.name, args as Record<string, unknown>);
+          if (ok) grounded++;
+          const error = ok ? undefined : String((result as { error?: unknown }).error ?? 'That tool failed.');
+          emit({ type: 'query', sql: label, rows: ok ? 1 : 0, ...(error ? { error } : {}) });
+          if (ok) ranOk.push(label);
+          messages.push({ role: 'tool', tool_call_id: c.id, content: JSON.stringify(result).slice(0, 16000) });
+          continue;
         }
         if (c.function.name === 'team_outlook') {
           const rid = Number(args.roster_id);
