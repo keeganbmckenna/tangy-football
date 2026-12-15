@@ -47,7 +47,8 @@ export type NowOdds = { teams: Record<number, Partial<Record<Outcome, number | n
  * (/api/odds-history/{season}, lib/oddsHistory.ts).
  */
 export default function OddsHistoryChart({ season, teamStats, latestOdds, lastScoredWeek, liveOdds, liveWeek, complete = false }: OddsHistoryChartProps) {
-  const [outcome, setOutcome] = useState<Outcome>('playoffs');
+  // Until one is picked: the title once the regular season is over (the playoff odds are settled), else the playoffs
+  const [picked, setOutcome] = useState<Outcome | null>(null);
   const { hoveredItem, setHoveredItem, clearHovered, isHovered, isOtherHovered } = useChartHover<string>();
   const me = useMyTeam();
   // Your line stands out and the rest step back, until one is hovered or tapped
@@ -73,6 +74,7 @@ export default function OddsHistoryChart({ season, teamStats, latestOdds, lastSc
       ...(hasToilet ? [{ key: 'lastPlace' as const, label: 'Lose the toilet bowl' }] : []),
     ];
   }, [data]);
+  const outcome: Outcome = picked ?? (data?.complete && options.some((o) => o.key === 'champion') ? 'champion' : 'playoffs');
 
   const chartData = useMemo(() => {
     if (!data) return [];

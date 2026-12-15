@@ -71,6 +71,9 @@ const DIVISION_COLUMNS_TIEBREAK = DIVISION_COLUMNS.map((c) => (c.key === 'divRec
 /** The same for the overall standings (leagues without divisions): no division record */
 const OVERALL_COLUMNS = DIVISION_COLUMNS.filter((c) => c.key !== 'divRecord');
 
+/** The final standings' columns: the division record (where there are divisions) and the season's points */
+const FINAL_COLUMNS = DIVISION_COLUMNS.filter((c) => c.key !== 'streak').map((c) => (c.key === 'divRecord' ? { ...c, phoneDefault: true } : c));
+
 /** Extra per-team info for live standings ("if the week ended now") */
 export interface StandingAnnotation {
   /** Record before the live week, shown as "2-2 →" */
@@ -98,6 +101,8 @@ interface PlayoffRaceProps {
   clinches?: Clinches | null;
   /** The regular season over: the wild card table is its final standings, not a race */
   final?: boolean;
+  /** The regular season over, with the brackets made: every team in seed order, in one final table */
+  seeded?: TeamStats[] | null;
   /** Division ties go to division record (the league's rule, lib/config.ts): its column shows on phones too, from the start */
   divisionTiebreak?: boolean;
 }
@@ -117,6 +122,8 @@ interface TeamRowProps {
   showCutoffLine?: boolean;
   annotation?: StandingAnnotation;
   clinches?: Clinches | null;
+  /** The final standings: no streak, games back or points back (nothing left to chase) */
+  final?: boolean;
 }
 
 /** A header that's shorter on phones */
@@ -156,6 +163,7 @@ function TeamRow({
   showCutoffLine = false,
   annotation,
   clinches,
+  final = false,
 }: TeamRowProps) {
   const me = useMyTeam();
   /** Whether this table offers a column (the overall standings have no division record) */
@@ -217,7 +225,7 @@ function TeamRow({
               : '—'}
           </td>
         )}
-        {cols && (
+        {cols && !final && (
           <td className={`${cols.col('streak')} whitespace-nowrap px-4 py-3 text-sm font-medium`}>
             {team.streak ? (
               <span style={{ color: RESULT_TEXT_COLORS[team.streak.result] }}>
@@ -249,6 +257,8 @@ function TeamRow({
             </span>
           </td>
         )}
+        {!final && (
+          <>
         <td className="px-4 py-3 text-sm text-[var(--foreground)] font-semibold">
           {gamesBack !== undefined && gamesBack > 0 ? '+' : ''}
           {gamesBack !== undefined && gamesBack !== 0 ? Math.abs(gamesBack).toFixed(1) : ''}
@@ -260,6 +270,8 @@ function TeamRow({
             : ''}
           {(pointsBack === 0) && '—'}
         </td>
+          </>
+        )}
       </tr>
       {showCutoffLine && (
         <tr>
@@ -496,7 +508,54 @@ function WildCardCard({
   );
 }
 
-export default function PlayoffRace({ divisions, wildCard, standings, playoffTeams, annotations, divisionAvatars, playoffOdds, clinches, divisionTiebreak = false, final = false }: PlayoffRaceProps) {
+/**
+ * The regular season over: every team in one table, in seed order (the playoff teams by their
+ * bracket seed, then the rest by record and points, as the toilet bowl seeds them)
+ */
+function FinalStandingsCard({ seeded, playoffTeams, hasDivisions, clinches }: { seeded: TeamStats[]; playoffTeams: number; hasDivisions: boolean; clinches?: Clinches | null }) {
+  const cols = useColumnPicker('final-standings', hasDivisions ? FINAL_COLUMNS : FINAL_COLUMNS.filter((c) => c.key !== 'divRecord'));
+  const th = 'px-4 py-2 text-left text-xs font-medium text-[var(--muted)] uppercase';
+  return (
+    <SectionCard id="standings" title="Final Standings" subtitle="The regular season, in seed order" gradientType="primary">
+      <ColumnChips picker={cols} />
+      <div className="overflow-x-auto">
+        <table className="min-w-full divide-y divide-[var(--border)]">
+          <thead className="bg-[var(--surface)]">
+            <tr>
+              <th className={`${th} w-12`}><Short short="#" long="Seed" /></th>
+              <th className={`${th} w-56`}>Team</th>
+              <th className={`${th} w-20`}><Short short="W-L" long="Record" /></th>
+              {hasDivisions && (
+                <th className={`${cols.col('divRecord')} ${th}`}><Term tip="Division record: wins and losses in regular-season games against this division's other teams">Div</Term></th>
+              )}
+              <th className={`${th} w-24`}><Short short="Pts" long="Points" /></th>
+              <th className={`${cols.col('pa')} ${th} w-24`}><Term tip="Points against: what this team's opponents scored against it">PA</Term></th>
+              <th className={`${cols.col('maxPf')} ${th} w-24`}><Term tip={MAX_PF_TIP} align="right">Max PF</Term></th>
+              {hasDivisions && <th className={`hidden ${th} sm:table-cell`}>Division</th>}
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-[var(--border)]">
+            {seeded.map((team, index) => (
+              <TeamRow
+                key={team.rosterId}
+                team={team}
+                rank={index + 1}
+                showDivision={hasDivisions}
+                isInPlayoffs={index < playoffTeams}
+                showCutoffLine={index === playoffTeams - 1}
+                cols={cols}
+                clinches={clinches}
+                final
+              />
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </SectionCard>
+  );
+}
+
+export default function PlayoffRace({ divisions, wildCard, standings, playoffTeams, annotations, divisionAvatars, playoffOdds, clinches, divisionTiebreak = false, final = false, seeded }: PlayoffRaceProps) {
   // One picker for every division card, so adding a column on a phone adds it to all of them. With
   // the division-record tiebreak, the division record decides standings, so it shows from the start
   // (its own remembered picks: a choice made without the tiebreak doesn't hide it)
@@ -504,6 +563,14 @@ export default function PlayoffRace({ divisions, wildCard, standings, playoffTea
     divisionTiebreak ? 'division-standings-tiebreak' : 'division-standings',
     [...(playoffOdds !== undefined ? [ODDS_COLUMN] : []), ...(divisionTiebreak ? DIVISION_COLUMNS_TIEBREAK : DIVISION_COLUMNS)]
   );
+  if (seeded?.length) {
+    return (
+      <div className="space-y-6">
+        <FinalStandingsCard seeded={seeded} playoffTeams={playoffTeams} hasDivisions={divisions.length > 0} clinches={clinches} />
+        {clinches && <ClinchKey clinches={clinches} />}
+      </div>
+    );
+  }
   return (
     <div className="space-y-6">
       {/* Division Standings or Overall Standings */}

@@ -96,8 +96,9 @@ export async function buildOddsHistory(league: SleeperLeague): Promise<OddsHisto
   const matchups: Record<number, SleeperMatchup[]> = Object.fromEntries(weeks.map((w, i) => [w, matchupList[i]]));
   const division = new Map(rosters.map((r) => [r.roster_id, format.hasDivisions ? r.settings.division ?? 0 : 0]));
 
-  // Sleeper only creates a losers bracket once the playoffs start, so a season in progress goes by last season's
-  const previous = !complete && league.previous_league_id
+  // Sleeper only sets the losers bracket's id once the playoffs start (2026: not even then), so
+  // without it the season goes by last season's
+  const previous = !league.loser_bracket_id && league.previous_league_id
     ? await fetchJson<SleeperLeague>(`${baseUrl}/league/${league.previous_league_id}`, CACHE_CONFIG.completedWeek).catch(() => null)
     : null;
   const hasToiletBowl = !!league.loser_bracket_id || !!previous?.loser_bracket_id;

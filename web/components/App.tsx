@@ -20,7 +20,7 @@ import WeeklyMatchups from '@/components/WeeklyMatchups';
 
 
 import SectionCard from '@/components/ui/SectionCard';
-import { leaguePlayoffWeek } from '@/lib/analyze/playoffGames';
+import { bracketSeeds, leaguePlayoffWeek } from '@/lib/analyze/playoffGames';
 
 
 
@@ -310,6 +310,18 @@ export default function App() {
     const wildCardSpots = hasDivisions ? Math.max(settings.playoffTeams - settings.divisions, 0) : 0;
     return { divisions: divisionStandings, wildCard: wildCardSpots > 0 ? calculateWildCardStandings(teamStats, settings.playoffTeams) : [] };
   }, [leagueData, teamStats, divisionTiebreak]);
+  // The regular season over and the brackets made: every team in seed order (the playoff teams by
+  // their bracket seed, then the rest by record and points) for the final standings
+  const finalSeeds = useMemo((): TeamStats[] | null => {
+    if (!leagueData?.winnersBracket?.length || !teamStats.length) return null;
+    const settings = getLeagueSettings(leagueData.league);
+    if (leagueData.lastScoredWeek < settings.regularSeasonEnd) return null;
+    const bySeed = Object.entries(bracketSeeds(leagueData.winnersBracket)).sort((x, y) => x[1] - y[1]).map(([id]) => Number(id));
+    const playoff = bySeed.map((id) => teamStats.find((t) => t.rosterId === id)).filter((t): t is TeamStats => !!t);
+    if (playoff.length !== settings.playoffTeams) return null;
+    const rest = teamStats.filter((t) => !bySeed.includes(t.rosterId)).sort((x, y) => x.standing - y.standing);
+    return [...playoff, ...rest];
+  }, [leagueData, teamStats]);
   // Seasons before Sleeper: final standings, brackets or just the final (lib/data/legacyHistory.ts)
   const legacySeasons = PRE_SLEEPER_SEASONS;
   const isLegacySeason = legacySeasons.includes(selectedSeason);
@@ -736,6 +748,7 @@ export default function App() {
           divisionAvatars={leagueData?.divisionAvatars}
           divisionTiebreak={divisionTiebreak}
           final={!regularSeasonInProgress}
+          seeded={regularSeasonInProgress ? null : finalSeeds}
         />
       </section>
     </ErrorBoundary>
