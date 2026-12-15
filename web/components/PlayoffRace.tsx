@@ -96,6 +96,8 @@ interface PlayoffRaceProps {
   playoffOdds?: Record<number, number> | null;
   /** Playoff spots, divisions and byes clinched (or, after the season, got) */
   clinches?: Clinches | null;
+  /** The regular season over: the wild card table is its final standings, not a race */
+  final?: boolean;
   /** Division ties go to division record (the league's rule, lib/config.ts): its column shows on phones too, from the start */
   divisionTiebreak?: boolean;
 }
@@ -434,16 +436,18 @@ function WildCardCard({
   wildCard,
   annotations,
   clinches,
+  final,
 }: {
   wildCard: WildCardStanding[];
   annotations?: Map<number, StandingAnnotation>;
   clinches?: Clinches | null;
+  final?: boolean;
 }) {
   const lastInPoints = wildCard.filter(wc => wc.isIn).slice(-1)[0]?.team.totalPoints || 0;
   return (
     <SectionCard
-      title="Wild Card Race"
-      subtitle="Non-division leaders competing for playoff spots"
+      title={final ? 'Wild Card' : 'Wild Card Race'}
+      subtitle={final ? 'Non-division leaders, final regular-season standings' : 'Non-division leaders competing for playoff spots'}
       gradientType="accent"
     >
       <div className="overflow-x-auto">
@@ -492,7 +496,7 @@ function WildCardCard({
   );
 }
 
-export default function PlayoffRace({ divisions, wildCard, standings, playoffTeams, annotations, divisionAvatars, playoffOdds, clinches, divisionTiebreak = false }: PlayoffRaceProps) {
+export default function PlayoffRace({ divisions, wildCard, standings, playoffTeams, annotations, divisionAvatars, playoffOdds, clinches, divisionTiebreak = false, final = false }: PlayoffRaceProps) {
   // One picker for every division card, so adding a column on a phone adds it to all of them. With
   // the division-record tiebreak, the division record decides standings, so it shows from the start
   // (its own remembered picks: a choice made without the tiebreak doesn't hide it)
@@ -519,7 +523,7 @@ export default function PlayoffRace({ divisions, wildCard, standings, playoffTea
 
       {/* Wild Card Race */}
       {wildCard.length > 0 && (
-        <WildCardCard wildCard={wildCard} annotations={annotations} clinches={clinches} />
+        <WildCardCard wildCard={wildCard} annotations={annotations} clinches={clinches} final={final} />
       )}
       {clinches && <ClinchKey clinches={clinches} />}
     </div>

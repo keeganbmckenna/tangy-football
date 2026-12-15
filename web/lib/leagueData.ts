@@ -36,17 +36,21 @@ export async function loadLeagueData(seasonParam?: string | null): Promise<Leagu
     ? CACHE_CONFIG.currentWeek
     : CACHE_CONFIG.completedWeek;
 
-  const winnersBracketPromise = targetLeague.bracket_id
-    ? fetch(`${baseUrl}/league/${targetLeagueId}/winners_bracket`, {
-      next: { revalidate: bracketRevalidate, tags: [FRESH_TAG] },
-    }).then(res => (res.ok ? res.json() as Promise<SleeperBracketMatchup[]> : null))
-    : Promise.resolve(null);
-
-  const losersBracketPromise = targetLeague.loser_bracket_id
-    ? fetch(`${baseUrl}/league/${targetLeagueId}/losers_bracket`, {
-      next: { revalidate: bracketRevalidate, tags: [FRESH_TAG] },
-    }).then(res => (res.ok ? res.json() as Promise<SleeperBracketMatchup[]> : null))
-    : Promise.resolve(null);
+  // Sleeper makes the brackets once the regular season is scored, sometimes before it sets the
+  // league's bracket ids (2026: neither set going into the playoffs): from then on they're fetched
+  // either way, and one that isn't there yet comes back empty
+  const bracketsMade = lastScoredWeek >= (targetLeague.settings?.playoff_week_start || 15) - 1;
+  const bracketFor = (kind: 'winners_bracket' | 'losers_bracket', id: string | null | undefined) =>
+    id || bracketsMade
+      ? fetch(`${baseUrl}/league/${targetLeagueId}/${kind}`, {
+        next: { revalidate: bracketRevalidate, tags: [FRESH_TAG] },
+      })
+        .then(res => (res.ok ? res.json() as Promise<SleeperBracketMatchup[] | null> : null))
+        .then(b => (id || b?.length ? b : null))
+        .catch(() => null)
+      : Promise.resolve(null);
+  const winnersBracketPromise = bracketFor('winners_bracket', targetLeague.bracket_id);
+  const losersBracketPromise = bracketFor('losers_bracket', targetLeague.loser_bracket_id);
 
   const [usersRes, rostersRes, winnersBracket, losersBracket] = await Promise.all([
     fetch(`${baseUrl}/league/${targetLeagueId}/users`, cacheFor(CACHE_CONFIG.leagueData)),
@@ -108,7 +112,12 @@ export async function loadLeagueData(seasonParam?: string | null): Promise<Leagu
   }
 
   return {
-    league: targetLeague,
+    // A bracket found without its id counts as the league's (the toilet bowl, finishes, the Playoffs tab)
+    league: {
+      ...targetLeague,
+      bracket_id: targetLeague.bracket_id || (winnersBracket ? 'unlisted' : targetLeague.bracket_id),
+      loser_bracket_id: targetLeague.loser_bracket_id || (losersBracket ? 'unlisted' : targetLeague.loser_bracket_id),
+    },
     users,
     rosters,
     matchups: matchupsByWeek,

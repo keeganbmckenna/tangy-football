@@ -735,6 +735,7 @@ export default function App() {
           playoffTeams={leagueSettings?.playoffTeams ?? teamStats.length}
           divisionAvatars={leagueData?.divisionAvatars}
           divisionTiebreak={divisionTiebreak}
+          final={!regularSeasonInProgress}
         />
       </section>
     </ErrorBoundary>
@@ -930,7 +931,8 @@ export default function App() {
                 <ChampionBanner leagueData={leagueData} />
               </ErrorBoundary>
             )}
-            {!regularSeasonInProgress && leagueData && leagueSettings && leagueData.lastScoredWeek >= leagueSettings.regularSeasonEnd && (
+            {/* The season over: each manager's season in a page (not while the playoffs decide the finish) */}
+            {!regularSeasonInProgress && leagueData && leagueSettings && (leagueData.league.status === 'complete' || !isCurrentSeason) && leagueData.lastScoredWeek >= leagueSettings.regularSeasonEnd && (
               <ErrorBoundary>
                 <section>
                   <SeasonReview
@@ -945,7 +947,7 @@ export default function App() {
               </ErrorBoundary>
             )}
             {leagueData && leagueSettings && <DataThrough leagueData={leagueData} regularSeasonEnd={leagueSettings.regularSeasonEnd} />}
-            {/* In season the week's matchups come first (your matchup leads them); otherwise the standings */}
+            {/* In season the week's matchups come first (your matchup leads them); after it the brackets, then the final standings */}
             {regularSeasonInProgress ? (
               <>
                 {overviewMatchups}
@@ -953,6 +955,18 @@ export default function App() {
               </>
             ) : (
               <>
+                <ErrorBoundary>
+                  <section>
+                    <PlayoffBracket brackets={postseasonBrackets} leagueData={leagueData} />
+                  </section>
+                </ErrorBoundary>
+                {leagueSettings?.hasToiletBowl && (
+                  <ErrorBoundary>
+                    <section>
+                      <ToiletBowlBracket brackets={postseasonBrackets} leagueData={leagueData} />
+                    </section>
+                  </ErrorBoundary>
+                )}
                 {overviewStandings}
                 {overviewMatchups}
               </>
