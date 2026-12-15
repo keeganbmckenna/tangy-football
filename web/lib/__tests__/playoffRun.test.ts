@@ -83,6 +83,15 @@ describe('simulatePlayoffRun', () => {
     expect(odds(run, 3).first).toBeGreaterThan(odds(run, 1).first);
   });
 
+  it('pulls a strong team toward the field with strength uncertainty (tau)', () => {
+    const strong = { model: () => ({ mean: (id: number) => (id === 3 ? 130 : 100), sd: 20 }) };
+    const sure = odds(simulatePlayoffRun(input(strong)), 3).first;
+    const unsure = odds(simulatePlayoffRun(input({ ...strong, tau: 9 })), 3).first;
+    expect(unsure).toBeLessThan(sure - 0.02);
+    // and spreads an even field no wider than before (the seeds' byes still decide it)
+    expect(odds(simulatePlayoffRun(input({ tau: 9 })), 1).first).toBeCloseTo(0.25, 1);
+  });
+
   it('reports the champion and last place once the finals are settled', () => {
     const winners = sixTeam(W, { 1: 4, 2: 3 });
     winners.find((g) => g.m === 3)!.t2 = 4;

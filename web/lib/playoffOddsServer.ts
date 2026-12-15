@@ -36,7 +36,7 @@ import { currentLeagueId } from '@/lib/currentLeague';
 
 
 // Bump when the model or response shape changes: cached results outlive deploys
-const CACHE_VERSION = 'v31'; // v31: division records and the division-record tiebreak
+const CACHE_VERSION = 'v32'; // v32: live odds before kickoff, strength uncertainty in the playoff run
 
 type Built = PlayoffOddsResponse & { runBase: PlayoffRunBase | null };
 
@@ -141,7 +141,7 @@ async function build(league: SleeperLeague, tiebreak: Tiebreak): Promise<Built> 
   };
 }
 
-/** The brackets' odds, with the week being played at its live odds once a game has kicked off */
+/** The brackets' odds, with the week being played at its live odds */
 async function playoffRun(league: SleeperLeague, base: PlayoffRunBase, tiebreak: Tiebreak): Promise<PlayoffRun> {
   const live = base.week > base.lastScoredWeek ? await liveWeekOdds(league) : null;
   const games = live?.week === base.week ? live.games : null;
@@ -156,7 +156,7 @@ async function playoffRun(league: SleeperLeague, base: PlayoffRunBase, tiebreak:
   ], { revalidate: games ? CACHE_CONFIG.liveData : CACHE_CONFIG.playoffOdds })();
 }
 
-/** The odds with the week being played's games at their live odds, once one has kicked off */
+/** The odds with the week being played's games at their live odds */
 async function withLive(league: SleeperLeague, base: PlayoffOddsResponse, tiebreak: Tiebreak): Promise<PlayoffOddsResponse['live']> {
   const model = base.model;
   const live = model ? await liveWeekOdds(league) : null;

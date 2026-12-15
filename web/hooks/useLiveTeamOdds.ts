@@ -2,8 +2,7 @@
 
 import { useMemo } from 'react';
 import { useLiveFeed } from '@/hooks/useLiveFeed';
-import { usePlayoffOdds } from '@/hooks/useOddsData';
-import { liveTeamStats, matchupModels, scoreSpread, withPregameOdds, type LiveMatchupOdds, type LiveWeekData, type MatchupModel } from '@/lib/analyze/live';
+import { liveTeamStats, matchupModels, scoreSpread, type LiveMatchupOdds, type LiveWeekData, type MatchupModel } from '@/lib/analyze/live';
 import type { LeagueData } from '@/lib/types';
 
 /** One team's game in the week being played, as the Live tab shows it */
@@ -34,17 +33,10 @@ export interface LiveTeamOdds {
 export function useLiveTeamOdds(leagueData: LeagueData | null | undefined, lastWeek: number, enabled: boolean): LiveTeamOdds | null {
   const on = enabled && !!leagueData;
   const { live, week, isCurrentSeason } = useLiveFeed({ season: leagueData?.league.season ?? '', lastWeek, enabled: on });
-  const { data: oddsData } = usePlayoffOdds(on);
   return useMemo(() => {
     if (!on || !leagueData || !live || week === null || !isCurrentSeason || !live.projections || !live.games) return null;
     const teams = liveTeamStats(leagueData, live);
-    const models = withPregameOdds(
-      matchupModels(live.matchups, live.projections, live.games, scoreSpread(teams, live.lastScoredWeek), { allowed: live.allowed, allowedScoring: live.allowedScoring }),
-      live.games,
-      oddsData?.gameOdds,
-      live.week,
-      { points: oddsData?.gamePoints?.[live.week], spread: oddsData?.spreadByWeek?.[live.week] }
-    );
+    const models = matchupModels(live.matchups, live.projections, live.games, scoreSpread(teams, live.lastScoredWeek), { allowed: live.allowed, allowedScoring: live.allowedScoring });
     const out = new Map<number, LiveTeamGame>();
     for (const m of models) {
       const side = (s: typeof m.a.s, odds: number) => ({ score: s.score, projected: s.projected, winOdds: odds, started: s.started > 0 });
@@ -59,5 +51,5 @@ export function useLiveTeamOdds(leagueData: LeagueData | null | undefined, lastW
       models: new Map(models.map((m) => [m.matchupId, m])),
       names: new Map(teams.map((t) => [t.rosterId, t.teamName])),
     };
-  }, [on, leagueData, live, week, isCurrentSeason, oddsData]);
+  }, [on, leagueData, live, week, isCurrentSeason]);
 }

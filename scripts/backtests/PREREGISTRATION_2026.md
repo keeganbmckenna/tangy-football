@@ -213,6 +213,15 @@ web/scripts/build-win-history.ts). These rules are fixed before any variant is f
   were checked identical before and after. The same rule in `leagues_fit.table` was measured
   (`injury_return_check.py`: playoff Brier -0.00016 [-0.00032, -0.00001] on active leagues, 4 of 8)
   but the fitted model is **not** refitted with it during the evaluation (LOG.md).
+- 2026-12-15, during the 2026 playoffs (week 15, before kickoff), owner's decision after tests
+  11-12: (1) the week being played uses the Live tab's odds before kickoff too, everywhere (cards,
+  Who Wins It All, the season odds' `live` run, the trade tools); the single-game model's odds
+  stay in `gameOdds` and `odds`, which the 2026 evaluation logs and scores, so its analysis is
+  unchanged. Evidence: exploratory, at kickoff the Live model beat the single-game odds in every
+  season 2020-2025 (LOG.md). (2) Who Wins It All and the odds history's playoff weeks draw one
+  strength offset per team per run, sd `rankTau` (test 11's S+tau: better on every score, under
+  the bar). Earlier the same day, playoff games had been given the single-game odds before
+  kickoff; (1) replaces that.
 
 ## Addendum (2026-10-26): further live-odds tests, set before their data is examined
 

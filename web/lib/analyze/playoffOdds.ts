@@ -1676,9 +1676,9 @@ export interface PlayoffOddsResponse {
   /** The likeliest way in for each team still in the race (likeliestPaths); null when not checked */
   paths?: Record<number, TeamPaths> | null;
   /**
-   * Once a game of the week being played has kicked off: its games' live odds (the Live tab's), the
+   * The week being played's games at their live odds (the Live tab's, before kickoff too), the
    * season odds and every remaining game's odds with them, as shown. `odds` and `gameOdds` stay
-   * the before-kickoff models' (what the 2026 evaluation logs and scores).
+   * the single-game models' (what the 2026 evaluation logs and scores).
    */
   live?: {
     week: number;

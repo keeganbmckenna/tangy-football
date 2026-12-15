@@ -191,24 +191,31 @@ stats instead (`web/lib/winReplay.ts`).
 - **Games Ahead**: the single-game model's win odds for every remaining game.
 - **Who Wins It All** (`lib/analyze/playoffRun.ts`): during the playoffs, every game still to
   play run 20,000 times for title and last-place odds: a settled game stands, the week being
-  played counts at its live odds, and later rounds use each team's expected score as above.
+  played counts at its live odds, and later rounds use each team's expected score as above, with
+  one strength offset per team per run (sd `rankTau`, about 8.8 points: the uncertainty measured
+  over the playoff weeks; the season odds' own tau falls to 0 by week 14). Keeping it was better on
+  title and last-place Brier and log loss in the held-out playoff snapshots (test 11,
+  `playoff_horizon.py`: title -0.00014 [-0.00023, -0.00006]), under the bar; shipped on the owner's
+  decision. The same test found playoff-fitted weights shrink the lineup gap further out (0.71 next
+  week, 0.50 and 0.43 two and three weeks ahead) but scored no better than the shipped weights.
 - **What Each Team Needs** (`playoffScenarios`, `likeliestPaths` and `pointsRaces` in
   `playoffOdds.ts`): once 18 or fewer games remain, every combination of results is enumerated
   (not simulated) to find who has clinched or been eliminated and each team's likeliest way in:
   the fewest wins that get it in, the other results it needs, and where it would come down to
   points for. `withinScenarios` keeps the simulated odds inside what's still possible.
-- **The week being played** (`lib/liveWeek.ts`): once its first NFL game kicks off, its games
-  use the Live tab's odds everywhere above and in the trade tools. Before then, the matchup
-  cards show each game's single-game odds instead of the Live tab's (`withPregameOdds` in
-  `lib/analyze/live.ts`), so a game has one number everywhere until kickoff. Playoff bracket games
-  take theirs from the week's expected scores, the same numbers Who Wins It All plays them at. `simulatePlayoffOdds` takes
+- **The week being played** (`lib/liveWeek.ts`): its games use the Live tab's odds everywhere
+  above and in the trade tools, before kickoff too, so a game has one number everywhere. At the
+  week's first kickoff the Live model's odds (Sleeper's projections) beat the single-game model's
+  in every season 2020-2025 (log loss 0.014-0.024 better in five of them, barely in 2021;
+  `LOG.md`, 2026-12-15); the single-game model only ever beat the earlier odds. Anchoring the Live
+  odds to the single-game margin at kickoff (test 12, `live_anchor.py`) failed. `simulatePlayoffOdds` takes
   them as `live` (each game's projected finals, margin spread and win chance): a's share of the
   runs is its live chance (the margin drawn around the z that gives it), and points around the
   projected finals. `/api/playoff-odds` returns that run as `live`, leaving `odds` and `gameOdds`
-  as the before-kickoff models the 2026 evaluation logs. In the trade tools (`model.live` from
+  as the single-game models the 2026 evaluation logs. In the trade tools (`model.live` from
   `/api/trade-data`), a trade or pickup moves a team's projected final by its lineup change among
   players still to play (`liveLineupChange`): a player whose game has started stays on his team,
-  with his points, until next week (Sleeper's rule), and started players in a lineup stay in it.
+with his points, until next week (Sleeper's rule), and started players in a lineup stay in it.
 
 ## Tested and not used
 

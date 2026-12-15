@@ -136,10 +136,15 @@ export interface RunInput {
   lastScoredWeek: number;
   /** The week being played, or next up */
   week: number;
-  /** The week being played's games, at their live odds (from the Live tab), once one has kicked off */
+  /** The week being played's games, at their live odds (from the Live tab) */
   live?: LiveGameOdds[] | null;
   /** The model for a week not played yet (null: no model, every unsettled game a coin flip) */
   model: (week: number) => WeekModel | null;
+  /**
+   * Strength uncertainty in the weeks the model plays: one offset per team per simulated run, this
+   * sd (rankTau, measured over the playoff weeks; test 11, scripts/backtests/playoff_horizon.py)
+   */
+  tau?: number;
   sims?: number;
   seed?: number;
 }
@@ -174,6 +179,15 @@ export function simulatePlayoffRun(input: RunInput): PlayoffRun {
   const { toiletBowl, seeds, roundWeeks, points, lastScoredWeek, week, live, model } = input;
   const sims = input.sims ?? 20000;
   const normal = normals(input.seed ?? 2026);
+  const tau = input.tau ?? 0;
+  // This run's strength offsets, drawn on first use
+  const offsets = new Map<number, number>();
+  const offset = (id: number) => {
+    if (!tau) return 0;
+    let o = offsets.get(id);
+    if (o === undefined) offsets.set(id, (o = tau * normal()));
+    return o;
+  };
 
   const brackets: Array<[BracketKind, SleeperBracketMatchup[]]> = [['winners', input.winners]];
   if (input.losers?.length) brackets.push(['losers', input.losers]);
@@ -243,8 +257,8 @@ export function simulatePlayoffRun(input: RunInput): PlayoffRun {
       }
       const m = model(w);
       if (m) {
-        sa += m.mean(a) + m.sd * normal();
-        sb += m.mean(b) + m.sd * normal();
+        sa += m.mean(a) + offset(a) + m.sd * normal();
+        sb += m.mean(b) + offset(b) + m.sd * normal();
       } else {
         sa += normal();
         sb += normal();
@@ -270,6 +284,7 @@ export function simulatePlayoffRun(input: RunInput): PlayoffRun {
   const bump = (m: Map<number, number>, id: number) => m.set(id, (m.get(id) ?? 0) + 1);
 
   for (let s = 0; s < sims; s++) {
+    offsets.clear();
     const adv = new Map<RunGame, number>();
     const oth = new Map<RunGame, number>();
     const pair = new Map<RunGame, [number, number]>();

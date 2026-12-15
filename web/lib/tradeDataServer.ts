@@ -161,7 +161,7 @@ async function build(league: SleeperLeague): Promise<TradeDataResponse> {
  * The analyzer runs in the browser from these.
  */
 
-/** The tools' data, with the week being played at its live odds once it has kicked off */
+/** The tools' data, with the week being played at its live odds */
 export async function getTradeData(): Promise<TradeDataResponse> {
   const { baseUrl } = SLEEPER_CONFIG;
   const leagueId = await currentLeagueId();
@@ -178,7 +178,7 @@ export async function getTradeData(): Promise<TradeDataResponse> {
   const deadline = league.settings?.trade_deadline ?? 0;
   const open = cachedData.remaining.length > 0 && league.status === 'in_season' && (deadline === 0 || week <= deadline);
   const data = { ...cachedData, currentWeek: week, open };
-  // The week being played, once it has kicked off: its games at the live odds, and which players
+  // The week being played: its games at the live odds, and which players
   // have played (they stay on their team until next week)
   // Through the fantasy playoffs too: the Lineup Assistant and waiver tools need to know who's locked
   const live = data.inputs.weeks.length ? await liveWeekOdds(league) : null;

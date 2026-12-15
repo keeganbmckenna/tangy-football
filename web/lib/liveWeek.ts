@@ -1,7 +1,8 @@
 /**
  * The week being played, for the odds tools (playoff odds, What If, Games Ahead and the trade
- * tools): once its first NFL game kicks off, its games' odds are the Live tab's, which know the
- * points already scored and who is still to play, instead of the before-kickoff models.
+ * tools): its games' odds are the Live tab's, before kickoff too (Sleeper's projections, then the
+ * points scored and who is still to play). At kickoff they beat the single-game model in every
+ * season 2020-2025 (scripts/backtests/LOG.md, 2026-12-15), so a game has one number everywhere.
  */
 
 import { unstable_cache } from 'next/cache';
@@ -23,7 +24,7 @@ export interface LiveWeekOdds {
   fetchedAt: string;
 }
 
-/** The week being played once a game of it has kicked off (null before then, between weeks or on any failure) */
+/** The week being played at its live odds (null between weeks, with no matchups or on any failure) */
 export async function liveWeekOdds(league: SleeperLeague): Promise<LiveWeekOdds | null> {
   const lastScored = league.settings?.last_scored_leg ?? 0;
   const week = Math.min(currentWeek(league.settings?.leg ?? 0, lastScored), SLEEPER_CONFIG.maxWeeks);
@@ -33,7 +34,6 @@ export async function liveWeekOdds(league: SleeperLeague): Promise<LiveWeekOdds 
     const now = await liveWeekNow(league, week, true);
     if (!now) return null;
     const started = Object.entries(now.games).filter(([, g]) => g.state !== 'pre').map(([team]) => team);
-    if (!started.length) return null;
     return {
       week,
       games: now.odds.map((o) => ({ week, a: o.a.rosterId, b: o.b.rosterId, aMean: o.a.projected, bMean: o.b.projected, sd: o.sd, aWins: o.aWinOdds })),
@@ -44,7 +44,7 @@ export async function liveWeekOdds(league: SleeperLeague): Promise<LiveWeekOdds 
     };
   };
   // Shared across requests for as long as the Live tab's own feed
-  const cached = unstable_cache(build, ['live-week-odds', 'v3', league.league_id, String(week), String(lastScored)], {
+  const cached = unstable_cache(build, ['live-week-odds', 'v4', league.league_id, String(week), String(lastScored)], {
     revalidate: CACHE_CONFIG.liveData,
   });
   try {

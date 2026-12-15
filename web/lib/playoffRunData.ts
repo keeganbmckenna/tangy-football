@@ -7,7 +7,7 @@
 import { SLEEPER_CONFIG, CACHE_CONFIG } from '@/lib/config';
 import type { SleeperBracketMatchup, SleeperLeague, SleeperMatchup } from '@/lib/types';
 import { fetchJson, type OddsInputs } from '@/lib/oddsData';
-import { seedTeams, toiletSeeds, type LiveGameOdds } from '@/lib/analyze/playoffOdds';
+import { rankTau, seedTeams, toiletSeeds, type LiveGameOdds } from '@/lib/analyze/playoffOdds';
 import { currentWeek } from '@/lib/analyze/live';
 import { playoffRoundWeeks, simulatePlayoffRun, type BracketKind, type PlayoffRun, type WeekModel } from '@/lib/analyze/playoffRun';
 
@@ -24,6 +24,8 @@ export interface PlayoffRunBase {
   week: number;
   /** Absolute expected scores per week and each team's spread: the single-game model's for the next week, the season model's after */
   models: Record<number, { mean: Record<number, number>; sd: number }>;
+  /** Strength uncertainty over the playoff weeks left (rankTau at the snapshot week) */
+  tau: number;
 }
 
 export async function loadPlayoffRunBase(league: SleeperLeague, inputs: OddsInputs): Promise<PlayoffRunBase | null> {
@@ -89,6 +91,7 @@ export async function loadPlayoffRunBase(league: SleeperLeague, inputs: OddsInpu
     lastScoredWeek,
     week,
     models,
+    tau: rankTau(lastScoredWeek + 1),
   };
 }
 
@@ -108,5 +111,6 @@ export function runPlayoffs(base: PlayoffRunBase, live?: LiveGameOdds[] | null):
       const m = base.models[w];
       return m ? { mean: (id) => m.mean[id] ?? 0, sd: m.sd } : null;
     },
+    tau: base.tau ?? 0,
   });
 }

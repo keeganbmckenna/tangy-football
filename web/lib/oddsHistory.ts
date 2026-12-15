@@ -34,7 +34,7 @@ import {
 } from '@/lib/analyze/playoffOdds';
 import { gamesFrom, record } from '@/lib/tradeHistory';
 import { bracketAsOf, playoffRoundWeeks, simulatePlayoffRun, type BracketKind } from '@/lib/analyze/playoffRun';
-import { toiletSeeds, seedTeams } from '@/lib/analyze/playoffOdds';
+import { rankTau, toiletSeeds, seedTeams } from '@/lib/analyze/playoffOdds';
 import type { SleeperBracketMatchup } from '@/lib/types';
 
 /** Fewer runs than the live odds: a season has up to 15 checkpoints (±1 point at 10,000) */
@@ -231,6 +231,7 @@ export async function buildOddsHistory(league: SleeperLeague): Promise<OddsHisto
         lastScoredWeek: k,
         week: k + 1,
         model: (w) => (model.meanByWeek[w] ? { mean: (rid) => model.meanByWeek[w][rid] ?? 0, sd: model.spread } : null),
+        tau: rankTau(k + 1),
         sims: HISTORY_SIMS,
       });
       const first = new Map(run.teams.map((t) => [`${t.bracket}:${t.rosterId}`, t.first]));
