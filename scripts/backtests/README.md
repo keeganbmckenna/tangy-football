@@ -119,6 +119,7 @@ python export_model.py --fixture            # fit on every league and write web/
 | `kalshi_live.py`, `kalshi_props.py`, `kalshi_props_model.py` | Kalshi's in-game prices: their lag behind plays, and 2025's player props blended into the live odds |
 | `drift.py` | Strength that drifts through the season (real, but worth 0.00005) |
 | `schedule_luck.py` | How much the schedule decides; random vs real remaining schedules |
+| `luck_parts.py` | A record split into healthy roster, injuries, lineup calls, boom/bust and schedule luck (in wins) |
 | `improvements.py` | Recency-weighted and median form, score vs projections, nonlinear terms, per-team uncertainty, noise shape |
 | `player_values.py` | Player values from projection only vs blended with season form |
 | `manager_features.py`, `candidate_checks.py`, `active_leagues.py` | Roster activity and manager track record (helps only by spotting abandoned teams) |
