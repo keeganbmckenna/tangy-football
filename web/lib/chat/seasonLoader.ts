@@ -108,8 +108,17 @@ export async function fetchSeasonSource(league: SleeperLeague, io: SleeperIo): P
   const complete = league.status === 'complete';
   const lastScored = complete ? 18 : (league.settings?.last_scored_leg ?? 0);
   const weeks = Array.from({ length: Math.min(lastScored, 18) }, (_, i) => i + 1);
+  // Sleeper makes the brackets once the regular season is scored, sometimes before it sets the
+  // league's bracket ids (2026): fetched either way from then on, an empty one counting as none
+  const bracketsMade = (league.settings?.last_scored_leg ?? 0) >= (league.settings?.playoff_week_start || 15) - 1;
   const bracket = (path: string, present: unknown) =>
-    present ? () => io.json<SleeperBracketMatchup[]>(`${SLEEPER_API}/league/${id}/${path}`, complete).catch(() => null) : () => Promise.resolve(null);
+    present || bracketsMade
+      ? () =>
+          io
+            .json<SleeperBracketMatchup[]>(`${SLEEPER_API}/league/${id}/${path}`, complete)
+            .then((b) => (present || b?.length ? b : null))
+            .catch(() => null)
+      : () => Promise.resolve(null);
   const [users, rosters, winners, losers, drafts] = (await pooled<unknown>([
     () => io.json<SleeperUser[]>(`${SLEEPER_API}/league/${id}/users`, complete),
     () => io.json<SleeperRoster[]>(`${SLEEPER_API}/league/${id}/rosters`, complete),

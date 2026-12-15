@@ -3,10 +3,11 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   // No X-Powered-By header
   poweredByHeader: false,
-  // The Ask route reads the site's saved data (past seasons' analyses, win-probability timelines)
-  // and the history built ahead of time (scripts/build-ask-db.ts) from disk: ship them with it
+  // The Ask and MCP routes read the site's saved data (past seasons' analyses, win-probability
+  // timelines) and the history built ahead of time (scripts/build-ask-db.ts) from disk: ship them with them
   outputFileTracingIncludes: {
     '/api/ask': ['./public/data/**/*', './.ask/history.db'],
+    '/api/mcp': ['./public/data/**/*', './.ask/history.db'],
   },
   // Basic hardening: no MIME sniffing, no framing by other sites, no full URLs sent to other sites
   async headers() {

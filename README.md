@@ -11,6 +11,7 @@ A Next.js web app for our Sleeper fantasy football league: standings, live scori
 | [FEATURES.md](FEATURES.md) | A plain-language tour of every tab |
 | [docs/odds-models.md](docs/odds-models.md) | How the playoff, title, trade and live odds are computed, and the evidence for each |
 | [docs/ask.md](docs/ask.md) | The Ask chat: how it answers, its data, limits, cost and configuration |
+| [docs/mcp.md](docs/mcp.md) | The MCP server for AI agents: tools, limits and guards |
 | [docs/data.md](docs/data.md) | Data sources, what's archived in the repo and what isn't |
 | [docs/league-settings.md](docs/league-settings.md) | How the league's structure is read from Sleeper |
 | [docs/roadmap.md](docs/roadmap.md) | Ideas not built yet |

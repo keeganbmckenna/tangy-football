@@ -1,0 +1,29 @@
+# Tangy Football
+
+> One 12-team Sleeper fantasy football league (half-PPR, 3 divisions, 6-team playoffs and a toilet bowl), every season since 2014, with weekly data from 2022. The site shows standings, live scores and win odds, playoff and title odds from 20,000 simulated seasons, trade and waiver tools, drafts, records and history.
+
+The site is a JavaScript app: fetching its pages without running scripts gives little. Agents should use the MCP server below, which returns the site's own numbers.
+
+## MCP server
+
+- Endpoint: https://tangy-football.vercel.app/api/mcp (Streamable HTTP, stateless, no sign-in; MCP 2025-06-18 and 2026-07-28)
+- Tools (all read-only): league_overview, search, team, matchup, explain_odds, free_agents, evaluate_trade, describe_database, run_sql, read_doc
+- Start with league_overview; explain_odds gives the reasons behind a team's chances; run_sql queries the league database (read-only SQLite, describe_database first)
+- Limits: 60 requests a minute, 600 an hour and 3,000 a day per caller; 12 a minute of run_sql, evaluate_trade and matchup. Queries stop after 20 seconds and return at most 100 rows. Past a limit: HTTP 429 with Retry-After. RateLimit-* headers on every reply.
+
+Add it to an MCP client, for example:
+
+    claude mcp add --transport http tangy-football https://tangy-football.vercel.app/api/mcp
+
+## How the numbers are made
+
+- [Odds models and their evidence](https://github.com/keeganbmckenna/tangy-football/blob/main/docs/odds-models.md)
+- [League settings](https://github.com/keeganbmckenna/tangy-football/blob/main/docs/league-settings.md)
+- [MCP server](https://github.com/keeganbmckenna/tangy-football/blob/main/docs/mcp.md)
+
+## Pages
+
+- [Overview](https://tangy-football.vercel.app/): standings, brackets, this week's games
+- [Live](https://tangy-football.vercel.app/?tab=live): the week being played
+- [Playoffs](https://tangy-football.vercel.app/?tab=postseason): odds, brackets, what each team needs
+- [History](https://tangy-football.vercel.app/?tab=history): champions, records, head-to-head, every trade

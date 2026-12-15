@@ -78,8 +78,8 @@ export class QueryRunner {
     void w?.terminate();
   }
 
-  /** One query, checked, run in the worker, stopped past the time limit */
-  run(sql: string): Promise<QueryResult> {
+  /** One query, checked, run in the worker, stopped past the time limit (this runner's, or timeoutMs) */
+  run(sql: string, timeoutMs = this.timeoutMs): Promise<QueryResult> {
     const checked = checkQuery(sql);
     if (!checked.ok) return Promise.resolve(checked);
     const w = (this.worker ??= this.start());
@@ -87,8 +87,8 @@ export class QueryRunner {
     return new Promise<QueryResult>((resolve) => {
       const timer = setTimeout(() => {
         if (!this.pending.has(id)) return;
-        this.fail(`The query took longer than ${this.timeoutMs / 1000} seconds and was stopped. Try a simpler one (fewer joins, a narrower WHERE).`);
-      }, this.timeoutMs);
+        this.fail(`The query took longer than ${timeoutMs / 1000} seconds and was stopped. Try a simpler one (fewer joins, a narrower WHERE).`);
+      }, timeoutMs);
       this.pending.set(id, (r) => {
         clearTimeout(timer);
         resolve(r);

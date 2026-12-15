@@ -34,6 +34,8 @@ const CURRENT_EVERY_MS = 30 * 60_000;
 interface State {
   db: DatabaseSync;
   queries: QueryRunner;
+  /** The database file (other readers, like the MCP endpoint's own query worker, open it too) */
+  path: string;
   /** The prebuilt file this copy came from (null: built here) */
   from: string | null;
   /** The current season's key when it was last loaded: last scored week and half-hour */
@@ -75,7 +77,7 @@ async function open(): Promise<State> {
     if (accuracy) addSite(db, { leagues: [], insights: [], trades: [], drafts: [], accuracy, winHistory: [] });
   }
   db.exec('PRAGMA query_only = ON');
-  return { db, queries: new QueryRunner(path), from, currentKey: null, nowAt: 0, nowLive: false };
+  return { db, queries: new QueryRunner(path), path, from, currentKey: null, nowAt: 0, nowLive: false };
 }
 
 /** Every Sleeper season in place: finished ones once, the current one again when it's moved on */
@@ -135,7 +137,7 @@ export function isWarm(): boolean {
  * The database, up to date: opened (once per server), every season in place, the current season
  * and its live tables fresh. Concurrent callers share the work in flight.
  */
-export async function askDatabase(): Promise<{ db: DatabaseSync; queries: QueryRunner; league: SleeperLeague; from: string | null }> {
+export async function askDatabase(): Promise<{ db: DatabaseSync; queries: QueryRunner; path: string; league: SleeperLeague; from: string | null }> {
   if (!state) {
     opening ??= open().finally(() => (opening = null));
     state = await opening;
@@ -150,5 +152,5 @@ export async function askDatabase(): Promise<{ db: DatabaseSync; queries: QueryR
     .catch((e) => console.error('Ask: current-season tables unavailable:', e))
     .finally(() => (refreshingNow = null));
   await refreshingNow;
-  return { db: s.db, queries: s.queries, league: chain[0], from: s.from };
+  return { db: s.db, queries: s.queries, path: s.path, league: chain[0], from: s.from };
 }
