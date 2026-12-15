@@ -205,6 +205,8 @@ export default function App() {
   const [teamStats, setTeamStats] = useState<TeamStats[]>([]);
   const [matchups, setMatchups] = useState<Record<number, WeekMatchup[]>>({});
   const [activeTab, setActiveTab] = useState('overview');
+  // A bracket's tapped game in the week being played: the Live tab opens its matchup
+  const [liveTeam, setLiveTeam] = useState<{ rosterId: number; at: number } | null>(null);
   const [myUserId, setMyUserId] = useState<string | null>(null);
   const [selectedSeason, setSelectedSeason] = useState('');
   // A share link's week and matchup (?week=8&matchup=2), opened once in Weekly Matchups
@@ -474,6 +476,18 @@ export default function App() {
     }
     doc.startViewTransition(() => flushSync(() => setActiveTab(id)));
   };
+
+  // The week being played's bracket games open on the Live tab, their matchup open
+  const bracketLive = isCurrentSeason && liveWeek !== null && liveWeek > (leagueData?.lastScoredWeek ?? 0)
+    ? {
+        week: liveWeek,
+        open: (rosterId: number) => {
+          setLiveTeam({ rosterId, at: Date.now() });
+          switchTab('live');
+          window.scrollTo({ top: 0 });
+        },
+      }
+    : null;
 
   // "How accurate are these odds?" links (components/OddsAccuracy.tsx): to the Playoffs tab, that card open
   const switchTabRef = useRef(switchTab);
@@ -970,13 +984,13 @@ export default function App() {
               <>
                 <ErrorBoundary>
                   <section>
-                    <PlayoffBracket brackets={postseasonBrackets} leagueData={leagueData} />
+                    <PlayoffBracket brackets={postseasonBrackets} leagueData={leagueData} live={bracketLive} />
                   </section>
                 </ErrorBoundary>
                 {leagueSettings?.hasToiletBowl && (
                   <ErrorBoundary>
                     <section>
-                      <ToiletBowlBracket brackets={postseasonBrackets} leagueData={leagueData} />
+                      <ToiletBowlBracket brackets={postseasonBrackets} leagueData={leagueData} live={bracketLive} />
                     </section>
                   </ErrorBoundary>
                 )}
@@ -999,6 +1013,7 @@ export default function App() {
           <ErrorBoundary>
             <section>
               <LiveTab
+                openTeam={liveTeam}
                 leagueData={leagueData}
                 regularSeasonEnd={leagueSettings.regularSeasonEnd}
                 lastWeek={leagueSettings.lastPlayoffWeek}
@@ -1069,7 +1084,7 @@ export default function App() {
                 )}
                 <ErrorBoundary>
                   <section>
-                    <PlayoffBracket brackets={postseasonBrackets} leagueData={leagueData} />
+                    <PlayoffBracket brackets={postseasonBrackets} leagueData={leagueData} live={bracketLive} />
                   </section>
                 </ErrorBoundary>
               </>
@@ -1077,7 +1092,7 @@ export default function App() {
             {!regularSeasonInProgress && leagueSettings?.hasToiletBowl && (
               <ErrorBoundary>
                 <section>
-                  <ToiletBowlBracket brackets={postseasonBrackets} leagueData={leagueData} />
+                  <ToiletBowlBracket brackets={postseasonBrackets} leagueData={leagueData} live={bracketLive} />
                 </section>
               </ErrorBoundary>
             )}

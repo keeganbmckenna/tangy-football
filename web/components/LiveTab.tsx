@@ -2,7 +2,7 @@
 
 import { useLiveFeed } from '@/hooks/useLiveFeed';
 import { usePlayoffOdds } from '@/hooks/useOddsData';
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import SectionCard from '@/components/ui/SectionCard';
 import PlayoffRace, { type StandingAnnotation } from '@/components/PlayoffRace';
 import { useClinches } from '@/hooks/useClinches';
@@ -63,6 +63,8 @@ interface LiveTabProps {
   compact?: boolean;
   /** A matchup to open (a share link's) */
   initialMatchup?: number | null;
+  /** A team whose matchup to open once the week's games are in (a bracket's tapped game) */
+  openTeam?: { rosterId: number; at: number } | null;
 }
 
 /** Columns a phone can add to the play-all table */
@@ -254,7 +256,7 @@ function secondsAgo(iso: string, now: number) {
 
 const NO_STANDINGS: TeamStats[] = [];
 
-export default function LiveTab({ leagueData, regularSeasonEnd, lastWeek, playoffTeams, hasDivisions, compact = false, initialMatchup = null }: LiveTabProps) {
+export default function LiveTab({ leagueData, regularSeasonEnd, lastWeek, playoffTeams, hasDivisions, compact = false, initialMatchup = null, openTeam = null }: LiveTabProps) {
   const { live, error, loading, refresh, week, gameOn, isCurrentSeason } = useLiveFeed({ season: leagueData.league.season, lastWeek });
   // Sleeper scored a week while the page was open: the page reloads its league data, so the
   // standings, the Overview and this tab all move to the new week together instead of mixing two
@@ -374,6 +376,17 @@ export default function LiveTab({ leagueData, regularSeasonEnd, lastWeek, playof
       started: live.matchups.some((m) => (m.points ?? 0) > 0),
     };
   }, [live, week, isCurrentSeason, leagueData, playoffTeams, hasDivisions, me.rosterId, standingsView, playAllView, regularSeasonEnd, divisionTiebreak, oddsData]);
+
+  // A bracket's tapped game: its matchup, once (each tap is a new request)
+  const openedTeam = useRef<LiveTabProps['openTeam']>(null);
+  useEffect(() => {
+    if (!openTeam || openedTeam.current === openTeam || !view?.odds) return;
+    const m = view.odds.find((o) => o.a.rosterId === openTeam.rosterId || o.b.rosterId === openTeam.rosterId);
+    if (!m) return;
+    openedTeam.current = openTeam;
+    // After the tab switch's navigation settles (a dialog opened in the same pass would lose its history entry)
+    window.setTimeout(() => setOpenMatchup(m.matchupId), 300);
+  }, [openTeam, view?.odds]);
 
   const statusBar = (
     <div className="flex flex-wrap items-center gap-3 text-xs text-[var(--muted)]">

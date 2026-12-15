@@ -44,17 +44,31 @@ interface RealBracketCardProps {
   emptyMessage: string;
   /** The season's league data, for opening a played game's lineups */
   leagueData?: LeagueData | null;
+  /** The week being played: its games open on the Live tab */
+  live?: LiveOpen | null;
+}
+
+/** The week being played and how to open one of its games (the Live tab's matchup) */
+export interface LiveOpen {
+  week: number;
+  open: (rosterId: number) => void;
 }
 
 /** A real (Sleeper) bracket in the shared bracket layout; a played game opens both lineups */
-export function RealBracketCard({ title, subtitle, gradientType, rounds, placements, emptyMessage, leagueData }: RealBracketCardProps) {
+export function RealBracketCard({ title, subtitle, gradientType, rounds, placements, emptyMessage, leagueData, live }: RealBracketCardProps) {
   const lineups = useMatchupLineups(leagueData);
   const board = (g: BracketGameView): BoardGame => {
     const base = { id: g.id, label: g.label, top: toBoardTeam(g.team1), bottom: toBoardTeam(g.team2) };
     // Played: both teams set and scored, in a single week that has lineups
     const week = g.weeks.length === 1 ? g.weeks[0] : null;
     const { team1: x, team2: y } = g;
-    if (week === null || x.rosterId === null || y.rosterId === null || x.score === null || y.score === null || !lineups.canOpen(week)) return base;
+    if (week === null || x.rosterId === null || y.rosterId === null) return base;
+    // This week's: its live matchup
+    if (live && week === live.week) {
+      const rosterId = x.rosterId;
+      return { ...base, onOpen: () => live.open(rosterId) };
+    }
+    if (x.score === null || y.score === null || !lineups.canOpen(week)) return base;
     const game = {
       week,
       label: g.label,
@@ -92,12 +106,14 @@ export function RealBracketCard({ title, subtitle, gradientType, rounds, placeme
 interface PlayoffBracketProps {
   brackets: PostseasonBrackets | null;
   leagueData?: LeagueData | null;
+  live?: LiveOpen | null;
 }
 
-export default function PlayoffBracket({ brackets, leagueData }: PlayoffBracketProps) {
+export default function PlayoffBracket({ brackets, leagueData, live }: PlayoffBracketProps) {
   return (
     <RealBracketCard
       leagueData={leagueData}
+      live={live}
       title="Playoff Bracket"
       subtitle="League championship bracket"
       rounds={brackets?.winnersRounds ?? []}
