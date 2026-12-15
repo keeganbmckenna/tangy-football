@@ -52,6 +52,8 @@ interface RealBracketCardProps {
 export interface LiveOpen {
   week: number;
   open: (rosterId: number) => void;
+  /** Each team's live score, projection and win odds (useLiveTeamOdds), once loaded */
+  teams?: Map<number, NonNullable<BoardTeam['live']>> | null;
 }
 
 /** A real (Sleeper) bracket in the shared bracket layout; a played game opens both lineups */
@@ -66,7 +68,8 @@ export function RealBracketCard({ title, subtitle, gradientType, rounds, placeme
     // This week's: its live matchup
     if (live && week === live.week) {
       const rosterId = x.rosterId;
-      return { ...base, onOpen: () => live.open(rosterId) };
+      const withLive = (t: BoardTeam) => (t.rosterId !== null && live.teams?.get(t.rosterId) ? { ...t, live: live.teams.get(t.rosterId) } : t);
+      return { ...base, top: withLive(base.top), bottom: withLive(base.bottom), onOpen: () => live.open(rosterId), openLabel: 'the live matchup' };
     }
     if (x.score === null || y.score === null || !lineups.canOpen(week)) return base;
     const game = {

@@ -37,6 +37,7 @@ import { ManagerLinkContext } from '@/hooks/useManagerLink';
 import { PlayerLinkContext } from '@/hooks/usePlayerLink';
 import { GameLinkContext, type GameRef } from '@/hooks/useGameLink';
 import { useMatchupLineups } from '@/components/useMatchupLineups';
+import { useLiveTeamOdds } from '@/hooks/useLiveTeamOdds';
 import { lineupGame } from '@/lib/gameRef';
 
 import PowerRankings from '@/components/PowerRankings';
@@ -344,6 +345,9 @@ export default function App() {
   const liveWeek = leagueData && leagueSettings
     ? liveWeekNumber(currentWeek(leagueData.league.settings?.leg ?? 0, leagueData.league.settings?.last_scored_leg ?? 0), leagueData.lastScoredWeek, leagueSettings.lastPlayoffWeek)
     : null;
+  // The week being played's live scores and odds, for its bracket games (after the regular season)
+  const bracketWeekLive = isCurrentSeason && liveWeek !== null && !!leagueSettings && liveWeek >= leagueSettings.playoffStart && liveWeek > (leagueData?.lastScoredWeek ?? 0);
+  const liveTeamOdds = useLiveTeamOdds(leagueData, leagueSettings?.lastPlayoffWeek ?? 17, bracketWeekLive);
   // A playoff week being played or up next, with its bracket games
   const playoffWeekNow = isCurrentSeason && leagueData && leagueSettings && liveWeek !== null && liveWeek >= leagueSettings.playoffStart
     ? leaguePlayoffWeek(leagueData, liveWeek, (id) => getTeamName(id, leagueData).name)
@@ -481,6 +485,7 @@ export default function App() {
   const bracketLive = isCurrentSeason && liveWeek !== null && liveWeek > (leagueData?.lastScoredWeek ?? 0)
     ? {
         week: liveWeek,
+        teams: liveTeamOdds?.week === liveWeek ? liveTeamOdds.teams : null,
         open: (rosterId: number) => {
           setLiveTeam({ rosterId, at: Date.now() });
           switchTab('live');

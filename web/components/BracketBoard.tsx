@@ -2,6 +2,7 @@
 
 import TeamAvatar from '@/components/ui/TeamAvatar';
 import { managerLabel } from '@/lib/managerName';
+import { percent } from '@/lib/format';
 
 /**
  * Bracket layout shared by the projected brackets (Playoffs tab during the
@@ -24,6 +25,8 @@ export interface BoardTeam {
   score?: number | null;
   /** Won this game */
   won?: boolean;
+  /** The game is being played: its live score (a dash until a starter kicks off), projection and win odds */
+  live?: { score: number; projected: number; winOdds: number; started: boolean };
   /** Not decided yet, e.g. "Winner of 4 v 5" (shown in place of a team) */
   placeholder?: string;
 }
@@ -33,8 +36,10 @@ export interface BoardGame {
   label?: string;
   top: BoardTeam;
   bottom: BoardTeam;
-  /** For a game that's been played: open both lineups */
+  /** For a game that's been played: open both lineups (being played: its live matchup) */
   onOpen?: () => void;
+  /** What a tap opens, for its hint (default: lineups) */
+  openLabel?: string;
   /** Its lineups are loading */
   opening?: boolean;
 }
@@ -88,7 +93,16 @@ function Slot({ team, decided }: { team: BoardTeam; decided: boolean }) {
         </div>
         {caption && <div className="truncate text-xs text-[var(--muted)]">{caption}</div>}
       </div>
-      {team.score !== undefined && team.score !== null && (
+      {team.live && (
+        <div className="shrink-0 text-right">
+          <div className="text-sm font-semibold tabular-nums text-[var(--foreground)]">{team.live.started ? team.live.score.toFixed(2) : '–'}</div>
+          <div className="text-[11px] tabular-nums text-[var(--muted)]">
+            proj {team.live.projected.toFixed(1)} ·{' '}
+            <span className={team.live.winOdds > 0.5 ? 'font-semibold text-[var(--success-text)]' : ''}>{percent(team.live.winOdds)}</span>
+          </div>
+        </div>
+      )}
+      {!team.live && team.score !== undefined && team.score !== null && (
         <div className={`shrink-0 text-sm ${team.won ? 'font-semibold text-[var(--success-text)]' : 'text-[var(--foreground)]'}`}>
           {team.score.toFixed(2)}
         </div>
@@ -113,7 +127,7 @@ function GameCard({ game, subtitle }: { game: BoardGame; subtitle?: string }) {
         <Slot team={game.bottom} decided={decided} />
       </div>
       {game.onOpen && (
-        <div className="mt-2 text-center text-[11px] text-[var(--muted)]">{game.opening ? 'Loading lineups…' : 'Tap for lineups'}</div>
+        <div className="mt-2 text-center text-[11px] text-[var(--muted)]">{game.opening ? 'Loading lineups…' : `Tap for ${game.openLabel ?? 'lineups'}`}</div>
       )}
     </>
   );
@@ -122,7 +136,7 @@ function GameCard({ game, subtitle }: { game: BoardGame; subtitle?: string }) {
     <button
       type="button"
       onClick={game.onOpen}
-      aria-label={`${game.top.name} vs ${game.bottom.name}: see lineups`}
+      aria-label={`${game.top.name} vs ${game.bottom.name}: see ${game.openLabel ?? 'lineups'}`}
       className="block w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] p-3 text-left transition-colors hover:bg-[var(--hover)]"
     >
       {body}
