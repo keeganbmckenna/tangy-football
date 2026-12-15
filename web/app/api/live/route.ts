@@ -23,7 +23,7 @@ export async function GET() {
     const lastScoredWeek = league.settings?.last_scored_leg ?? 0;
     // Points from live stats, the same as /api/live/scores, so the two never disagree
     const { matchups, allowed, stats } = week > 0
-      ? await liveMatchups(leagueId, league.season, week, league.scoring_settings ?? {})
+      ? await liveMatchups(leagueId, league.season, week, league.scoring_settings ?? {}, false, league)
       : { matchups: [], allowed: {}, stats: {} };
 
     const body: LiveWeekData = {

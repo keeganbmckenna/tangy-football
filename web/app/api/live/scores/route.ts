@@ -21,7 +21,7 @@ export async function GET() {
     const league = (await res.json()) as SleeperLeague;
     const week = Math.min(currentWeek(league.settings?.leg ?? 0, league.settings?.last_scored_leg ?? 0), maxWeeks);
     const [{ matchups, allowed, stats }, games] = week > 0
-      ? await Promise.all([liveMatchups(leagueId, league.season, week, league.scoring_settings ?? {}), scoreboard(league.season, week)])
+      ? await Promise.all([liveMatchups(leagueId, league.season, week, league.scoring_settings ?? {}, false, league), scoreboard(league.season, week)])
       : [{ matchups: [], allowed: {}, stats: {} }, null];
     const body: LiveScoresData = { week, matchups, games: games ?? undefined, allowed, stats, fetchedAt: new Date().toISOString() };
     return NextResponse.json(body, { headers: { 'Cache-Control': 'public, s-maxage=8, stale-while-revalidate=10' } });

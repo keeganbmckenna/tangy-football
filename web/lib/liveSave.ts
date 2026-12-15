@@ -39,7 +39,7 @@ export async function liveWeekNow(
   const lastScoredWeek = league.settings?.last_scored_leg ?? 0;
   if (week <= lastScoredWeek) return null;
   const scoring = league.scoring_settings ?? {};
-  const [{ matchups, allowed }, games] = await Promise.all([liveMatchups((await currentLeagueId()), league.season, week, scoring, fresh), scoreboard(league.season, week, fresh ? false : 5)]);
+  const [{ matchups, allowed }, games] = await Promise.all([liveMatchups((await currentLeagueId()), league.season, week, scoring, fresh, league), scoreboard(league.season, week, fresh ? false : 5)]);
   if (!games || !matchups.length) return null;
   const [projections, spread] = await Promise.all([
     starterProjections(league.season, week, lastScoredWeek, matchups, games, scoring),

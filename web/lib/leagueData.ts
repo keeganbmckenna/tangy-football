@@ -9,6 +9,7 @@ import { SLEEPER_CONFIG, CACHE_CONFIG, cacheFor, FRESH_TAG } from '@/lib/config'
 import { buildLeagueChain, rostersUrl } from '@/lib/sleeper';
 import type { LeagueData, SleeperUser, SleeperRoster, SleeperMatchup, SleeperBracketMatchup } from '@/lib/types';
 import { currentLeagueId } from '@/lib/currentLeague';
+import { pairByBrackets } from '@/lib/analyze/playoffRun';
 
 /** The season's league data (the latest season without one), or null for a season the league didn't play */
 export async function loadLeagueData(seasonParam?: string | null): Promise<LeagueData | null> {
@@ -94,8 +95,14 @@ export async function loadLeagueData(seasonParam?: string | null): Promise<Leagu
 
   // Process matchups by week
   const matchupsByWeek: Record<number, SleeperMatchup[]> = {};
+  // Playoff weeks Sleeper hasn't paired yet (no bracket ids): paired by the brackets
+  const playoffStart = targetLeague.settings?.playoff_week_start ?? 15;
+  const roundType = targetLeague.settings?.playoff_round_type ?? 0;
+  const unpaired = !targetLeague.bracket_id;
   matchupsArray.forEach((matchups, index) => {
-    matchupsByWeek[index + 1] = matchups;
+    matchupsByWeek[index + 1] = unpaired
+      ? pairByBrackets(matchups, index + 1, playoffStart, roundType, [winnersBracket, losersBracket])
+      : matchups;
   });
 
   // Build division names from league metadata

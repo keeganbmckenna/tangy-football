@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bracketAsOf, simulatePlayoffRun, type RunInput } from '@/lib/analyze/playoffRun';
+import { bracketAsOf, pairByBrackets, simulatePlayoffRun, type RunInput } from '@/lib/analyze/playoffRun';
 import type { SleeperBracketMatchup } from '@/lib/types';
 
 /** Sleeper's 6-team layout: 4v5 and 3v6, 1 and 2 waiting, then the final, 3rd and 5th place games */
@@ -166,5 +166,40 @@ describe('bracketAsOf', () => {
     expect(asOf.find((g) => g.m === 3)).toMatchObject({ t1: 1, t2: 4, w: null });
     expect(asOf.find((g) => g.m === 5)).toMatchObject({ t1: 5, t2: 6, w: null });
     expect(asOf.find((g) => g.m === 6)).toMatchObject({ t1: null, t2: null, w: null });
+  });
+});
+
+describe('pairByBrackets', () => {
+  const m = (roster_id: number, matchup_id: number | null) => ({ roster_id, matchup_id: matchup_id as number, points: 0 });
+  const winners = [
+    { m: 1, r: 1, t1: 1, t2: 6, w: null, l: null },
+    { m: 2, r: 1, t1: 10, t2: 4, w: null, l: null },
+    { m: 3, r: 2, t1: 8, t2: null, w: null, l: null, t2_from: { w: 1 } },
+    { m: 4, r: 2, t1: 11, t2: null, w: null, l: null, t2_from: { w: 2 } },
+  ] as unknown as SleeperBracketMatchup[];
+  const losers = [{ m: 1, r: 1, t1: 3, t2: 12, w: null, l: null }] as unknown as SleeperBracketMatchup[];
+  // 2026 week 15 before Sleeper built the brackets: the schedule's next week
+  const schedule = [m(1, 2), m(4, 2), m(2, 4), m(6, 4), m(3, 5), m(5, 5), m(7, 6), m(12, 6), m(8, 1), m(9, 1), m(10, 3), m(11, 3)];
+  const pairs = (list: { roster_id: number; matchup_id: number }[]) => {
+    const by = new Map<number, number[]>();
+    for (const x of list) if (x.matchup_id != null) by.set(x.matchup_id, [...(by.get(x.matchup_id) ?? []), x.roster_id]);
+    return [...by.values()].map((p) => p.sort((a, b) => a - b)).sort((a, b) => a[0] - b[0]);
+  };
+
+  it('pairs a playoff week by the brackets, byes and everyone else without a game', () => {
+    const out = pairByBrackets(schedule, 15, 15, 0, [winners, losers]);
+    expect(pairs(out)).toEqual([[1, 6], [3, 12], [4, 10]]);
+    expect(out.find((x) => x.roster_id === 8)?.matchup_id).toBeNull();
+  });
+
+  it('leaves regular-season weeks and already-paired playoff weeks alone', () => {
+    expect(pairByBrackets(schedule, 14, 15, 0, [winners])).toBe(schedule);
+    const built = [m(1, 1), m(6, 1), m(10, 2), m(4, 2), m(8, null), m(11, null)];
+    expect(pairByBrackets(built, 15, 15, 0, [winners])).toBe(built);
+  });
+
+  it('pairs a later round once its teams are known', () => {
+    const r2 = winners.map((g) => (g.m === 3 ? { ...g, t2: 1 } : g));
+    expect(pairs(pairByBrackets(schedule, 16, 15, 0, [r2]))).toEqual([[1, 8]]);
   });
 });

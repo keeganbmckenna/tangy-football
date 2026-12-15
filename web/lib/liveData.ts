@@ -7,7 +7,8 @@ import { scoreEditsFor } from '@/lib/scoreEdits';
 import { driveFor, gameRemaining, withLivePoints, type LiveGame } from './analyze/live';
 import { pickStats, type StatLine } from './analyze/statLine';
 import { SLEEPER_CONFIG } from './config';
-import type { SleeperMatchup } from './types';
+import type { SleeperBracketMatchup, SleeperLeague, SleeperMatchup } from './types';
+import { pairByBrackets } from './analyze/playoffRun';
 
 // A live poll can't wait on a stalled upstream: give up after a few seconds (the caller
 // falls back, and the next poll tries again)
@@ -118,6 +119,22 @@ export async function scoreboard(season: string, week: number, revalidate: numbe
 }
 
 /**
+ * A playoff week's matchups paired by the brackets while Sleeper hasn't built them into the league
+ * (no bracket id yet): see pairByBrackets.
+ */
+export async function bracketPaired(leagueId: string, league: SleeperLeague, week: number, matchups: SleeperMatchup[]): Promise<SleeperMatchup[]> {
+  const start = league.settings?.playoff_week_start ?? 15;
+  if (week < start || (league.bracket_id && league.bracket_id !== 'unlisted')) return matchups;
+  const { baseUrl } = SLEEPER_CONFIG;
+  const brackets = await Promise.all(
+    (['winners_bracket', 'losers_bracket'] as const).map((kind) =>
+      fetchJson<SleeperBracketMatchup[] | null>(`${baseUrl}/league/${leagueId}/${kind}`, 60).catch(() => null)
+    )
+  );
+  return pairByBrackets(matchups, week, start, league.settings?.playoff_round_type ?? 0, brackets);
+}
+
+/**
  * This week's matchups with points from Sleeper's live player stats (cached 30 seconds on
  * Sleeper's side, against 60 for matchup scores), or Sleeper's own points if stats fail. Fresh:
  * uncached.
@@ -127,11 +144,14 @@ export async function liveMatchups(
   season: string,
   week: number,
   scoring: Record<string, number>,
-  fresh = false
+  fresh = false,
+  /** The league, so a playoff week Sleeper hasn't paired yet is paired by the brackets */
+  league?: SleeperLeague
 ): Promise<{ matchups: SleeperMatchup[]; allowed: Record<string, number>; stats: Record<string, StatLine> }> {
   const { baseUrl } = SLEEPER_CONFIG;
   const [matchups, stats] = await Promise.all([
-    fetchJson<SleeperMatchup[]>(`${baseUrl}/league/${leagueId}/matchups/${week}`, fresh ? false : 20),
+    fetchJson<SleeperMatchup[]>(`${baseUrl}/league/${leagueId}/matchups/${week}`, fresh ? false : 20)
+      .then((m) => (league ? bracketPaired(leagueId, league, week, m) : m)),
     fetchJson<Record<string, Record<string, number>>>(`${baseUrl}/stats/nfl/regular/${season}/${week}`, fresh ? false : 10).catch((error) => {
       console.error('Live stats unavailable:', error);
       return null;

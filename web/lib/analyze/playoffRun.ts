@@ -12,7 +12,7 @@
  * is filled best seed against worst among the teams still alive.
  */
 
-import type { SleeperBracketMatchup } from '@/lib/types';
+import type { SleeperBracketMatchup, SleeperMatchup } from '@/lib/types';
 import { liveGameFor, normalQuantile, type LiveGameOdds } from './playoffOdds';
 
 export type BracketKind = 'winners' | 'losers';
@@ -33,6 +33,39 @@ export function lastPlayoffWeek(start: number, roundType: number, playoffTeams: 
   const rounds = Math.max(1, Math.ceil(Math.log2(Math.max(2, playoffTeams))));
   const weeks = playoffRoundWeeks(start, roundType, rounds, rounds);
   return weeks[weeks.length - 1];
+}
+
+/**
+ * A playoff week's games paired by the brackets. Until Sleeper builds the brackets into the league
+ * (2026: its bracket ids still unset going into week 15) a playoff week's matchups are just the
+ * schedule's next week; once it does, the bracket games are the week's matchups and everyone else
+ * has none (2025). Unchanged when Sleeper's own pairs already match the brackets.
+ */
+export function pairByBrackets(
+  matchups: SleeperMatchup[],
+  week: number,
+  playoffWeekStart: number,
+  roundType: number,
+  brackets: (SleeperBracketMatchup[] | null | undefined)[]
+): SleeperMatchup[] {
+  if (week < playoffWeekStart) return matchups;
+  const games: [number, number][] = [];
+  for (const bracket of brackets) {
+    if (!bracket?.length) continue;
+    const finalRound = Math.max(...bracket.map((g) => g.r));
+    for (const g of bracket) {
+      if (typeof g.t1 === 'number' && typeof g.t2 === 'number' && playoffRoundWeeks(playoffWeekStart, roundType, g.r, finalRound).includes(week)) games.push([g.t1, g.t2]);
+    }
+  }
+  if (!games.length) return matchups;
+  const current = new Map(matchups.map((m) => [m.roster_id, m.matchup_id]));
+  if (games.every(([a, b]) => current.get(a) != null && current.get(a) === current.get(b))) return matchups;
+  const paired = new Map<number, number>();
+  games.forEach(([a, b], i) => {
+    paired.set(a, i + 1);
+    paired.set(b, i + 1);
+  });
+  return matchups.map((m) => ({ ...m, matchup_id: (paired.get(m.roster_id) ?? null) as number }));
 }
 
 export interface RunGame {

@@ -117,7 +117,7 @@ async function refreshNow(s: State, league: SleeperLeague) {
   if (Date.now() - s.nowAt < (s.nowLive ? 60_000 : 300_000)) return;
   const [odds, trade] = await Promise.all([getPlayoffOdds().catch(() => null), getTradeData().catch(() => null)]);
   if (!odds) return;
-  const live = odds.live ? await liveMatchups((await currentLeagueId()), league.season, odds.live.week, league.scoring_settings ?? {}).catch(() => null) : null;
+  const live = odds.live ? await liveMatchups((await currentLeagueId()), league.season, odds.live.week, league.scoring_settings ?? {}, false, league).catch(() => null) : null;
   const names = runQuery(s.db, `SELECT roster_id, team_name FROM teams WHERE season = '${league.season.replace(/'/g, '')}' LIMIT 50`);
   const nameOf = new Map(names.ok ? names.rows.map(([id, n]) => [Number(id), String(n)]) : []);
   const rows = nowRows(odds, (id) => nameOf.get(id) ?? `Team ${id}`, { trade, liveMatchups: live?.matchups ?? null });
