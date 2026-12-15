@@ -416,3 +416,49 @@ his position's typical ratio with 4 games' weight).
   adds noise, not information, beyond position, projection and time left. WRs projected 14+ before
   kickoff reaching 1.6x their projection: 9-15% actual by season (2020-2025), tables 13-15%, with
   no consistent difference between bands. The ranges stay as they are.
+
+## Addendum (2026-12-15): tests 11-12, the playoffs' odds, set before either runs
+
+Prompted by the 2026 week-15 odds (the owner's question): once the regular season is over, the
+title and last-place odds use the week-14 strength weights (`fittedWeights` clamps: lineup 0.84,
+ppg 0.28, tau 0), fitted to predict one game, for playoff games up to three weeks out; and at the
+first kickoff the Live tab's odds jump from the single-game model's to Sleeper's raw projections.
+Fitting and scoring on crawled active 12-team leagues 2018-2025 (`cache/active_leagues.npz`), this
+league excluded, leave one season out; nothing from 2026.
+
+**Bar for title and last-place odds (owner's direction, set before these runs).** The 0.0005 bar
+was set on playoff Brier (about 0.142 for the shipped model). Title and last-place Brier are about
+half that, so an equal bar is twice as strict for them. For tests on title or last-place odds the
+bar is the same share of the score: an improvement of at least 0.35% of the shipped model's Brier
+on the same snapshots, the 95% interval resampling league-seasons excluding zero, and better in at
+least 5 of 8 held-out seasons. Ties go to the simpler model.
+
+**Test 11, the playoff-horizon strength model** (`playoff_horizon.py`). Snapshots at the start of
+each playoff week (e = end + 1, end + 2, end + 3: nothing, round 1, rounds 1-2 played), seeds from
+the final regular-season standings under our rules (divisions from the schedule where it implies
+them; 3 v 6 and 4 v 5, then 1 and 2 host, then the final; the other six in the
+lower-score-advances toilet bowl), the champion and last place rebuilt from the real playoff-week
+points (as `title_odds.py`). Features as the site computes them at e: projected best lineup from
+the week-e values (`table(season, e)`), averaged over the playoff weeks left, and regular-season
+points per game, both centered in the league. Each team-week's score in a playoff week is drawn as
+league mean + model mean + tau x (one draw per team) + sd x (one per week), sd the league's
+regular-season spread. Models, in order of complexity:
+- S: shipped (lineup 0.8389, ppg 0.2786, tau 0, every playoff week).
+- S+tau: shipped means with tau = `rankTau(e)` (already on the site, measured over the playoff
+  weeks by `tau_playoffs.py`); no new fitting.
+- F1: weights fitted at each e on the playoff weeks' scores (team-weeks scoring 0 left out),
+  one set per e; tau the residual excess over weekly noise at e (as `tau_for`).
+- F2: F1 with its own weights per e and weeks ahead (1-3).
+Primary: title Brier pooled over the three snapshots. Secondary: last-place Brier, title log loss,
+each snapshot alone. Adopted: the simplest model meeting the bar above against S.
+
+**Test 12, anchoring the Live tab at kickoff** (`live_replay.py` / `live_eval.py`, the live
+harness). Before kickoff the site shows the single-game model's odds; from the first kickoff, the
+Live model's (Sleeper's projections, unshrunk). Candidates, compared with the shipped Live model:
+- K1: each team's projected final moved by its kickoff gap d = (single-game expected score) -
+  (Sleeper-projected total), scaled by the share of that team's kickoff variance still to play.
+- K2: K1 with d multiplied by a weight fitted on the training seasons (0 = shipped, 1 = K1).
+Score and bar: the live addendum's (log loss averaged over each matchup's game time; at least
+0.002 better, interval excluding zero, at least 6 of 8 seasons); kickoff log loss secondary.
+If the single-game model's expected scores can't be rebuilt for the replayed weeks from what the
+crawl holds, test 12 is reported as not run, with the reason.
