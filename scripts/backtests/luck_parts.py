@@ -7,8 +7,12 @@ week 1, players busting. Each team's regular season is split, in wins, into
   healthy roster  expected wins of the best projected lineup with every player who missed a
                   game put back at his healthy projection (the last week he played, else the
                   first week after): the roster the manager built
-  injuries        what the missed games cost: best projected lineup as it was, minus healthy
-  lineup calls    the starters' projections against the best projected lineup (the manager's)
+  injuries        what the missed games cost: the best projected lineup with each missed game
+                  filled from waivers (the 2nd-best free agent at his position that week, never
+                  more than him), minus healthy. A star's cost is what he's worth above a waiver
+                  pickup, so a quarterback (easy to replace) doesn't count more than he should
+  lineup calls    the starters' projections against that lineup (the manager's: start/sit, and
+                  a hole left unfilled when a waiver pickup would have covered it)
   boom/bust       play-all wins from the real scores against the starters' expected wins
   schedule        real wins against play-all wins (the Luck card's number)
 
@@ -44,7 +48,11 @@ import playoff_horizon as PH
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PW = os.path.join(HERE, 'cache', 'player_weeks.parquet')
-OUT = os.path.join(HERE, 'cache', 'luck_parts.pkl')
+OUT = os.path.join(HERE, 'cache', 'luck_parts_v2.pkl')
+ARCHIVE = os.path.join(HERE, '..', '..', 'data', 'sleeper')
+# The free agent a manager could have added: the Nth best unrostered player at the position that
+# week (the best may be taken by someone else first); 2, with 1 and 3 as checks
+REPLACEMENT_RANKS = (1, 2, 3)
 ELIGIBLE = {'QB': {'QB'}, 'RB': {'RB'}, 'WR': {'WR'}, 'TE': {'TE'}, 'K': {'K'}, 'DEF': {'DEF'},
             'FLEX': {'RB', 'WR', 'TE'}, 'WRRB_FLEX': {'RB', 'WR'}, 'REC_FLEX': {'WR', 'TE'},
             'SUPER_FLEX': {'QB', 'RB', 'WR', 'TE'}}
@@ -62,6 +70,32 @@ def best(pool, slots):
     return tot
 
 
+_PROJ = {}
+
+
+def week_projections(season, w):
+    """Every player's projection that week from the archive: player_id -> (position, half PPR, full PPR)"""
+    key = (season, w)
+    if key not in _PROJ:
+        f = os.path.join(ARCHIVE, str(season), 'projections', f'{w}.json.gz')
+        rows = json.load(gzip.open(f, 'rt')) if os.path.exists(f) else []
+        _PROJ[key] = {r['player_id']: ((r.get('player') or {}).get('position'), (r.get('stats') or {}).get('pts_half_ppr') or 0.0,
+                                       (r.get('stats') or {}).get('pts_ppr') or 0.0) for r in rows}
+    return _PROJ[key]
+
+
+def replacement(season, w, rostered, full):
+    """Each position's free-agent replacement levels that week (REPLACEMENT_RANKS)"""
+    by = defaultdict(list)
+    for pid, (pos, half, ppr) in week_projections(season, w).items():
+        if pid not in rostered and pos in ELIGIBLE: by[pos].append(ppr if full else half)
+    out = {}
+    for pos, v in by.items():
+        v.sort(reverse=True)
+        out[pos] = {k: (v[k - 1] if len(v) >= k else 0.0) for k in REPLACEMENT_RANKS}
+    return out
+
+
 def season_rows(args):
     """One league-season's team-weeks: real points, starters' projection, best projected lineup,
     healthy best lineup, and the missed games' report statuses"""
@@ -72,6 +106,9 @@ def season_rows(args):
     if not slots or any(s not in ELIGIBLE for s in slots): return None
     end = (L['settings'].get('playoff_week_start') or 15) - 1
     df = df[df.week <= end]
+    full = float(df.ppr.iloc[0]) >= 0.75 if len(df) else False
+    rostered = {w: set(g.player_id) for w, g in df.groupby('week')}
+    repl = {w: replacement(season, w, rostered[w], full) for w in rostered}
     # Healthy projection: each player's projections in the weeks he played
     played = df[df.played & (df.proj > 0) & ~df.bye]
     seen = defaultdict(list)
@@ -92,21 +129,28 @@ def season_rows(args):
         proj = g.proj.fillna(0).to_numpy()
         pool = [(float(p), pid, pos) for p, pid, pos in zip(proj, g.player_id, g.position) if pos in ELIGIBLE]
         restored = []
+        # A missed game's hole filled from waivers: the replacement-level free agent (no more than him)
+        floors = {k: [] for k in REPLACEMENT_RANKS}
         for p, pid, pos, pl, bye, inj in zip(proj, g.player_id, g.position, g.played, g.bye, g.injury):
-            if pl or bye or pos in ('K', 'DEF'): restored.append((float(p), pid, pos)); continue
-            h = healthy(pid, w)
-            if h is None: restored.append((float(p), pid, pos)); continue
+            h = None if (pl or bye or pos in ('K', 'DEF')) else healthy(pid, w)
+            if h is None:
+                restored.append((float(p), pid, pos))
+                for k in REPLACEMENT_RANKS: floors[k].append((float(p), pid, pos))
+                continue
             restored.append((float(h), pid, pos))
+            r = repl[w].get(pos, {})
+            for k in REPLACEMENT_RANKS: floors[k].append((max(float(p), min(float(h), r.get(k, 0.0))), pid, pos))
             statuses[inj if isinstance(inj, str) else 'unknown'] += 1
+        el = lambda xs: [x for x in xs if x[2] in ELIGIBLE]
         out.append((rid, w, float(g.points[g.started].sum()), float(proj[g.started.to_numpy()].sum()),
-                    best([x for x in pool], slots), best([x for x in restored if x[2] in ELIGIBLE], slots)))
+                    best(pool, slots), best(el(restored), slots), *[best(el(floors[k]), slots) for k in REPLACEMENT_RANKS]))
     return lid, season, end, out, dict(statuses)
 
 
 def collect(workers):
     if os.path.exists(OUT): return pd.read_pickle(OUT)
     keep = set(PH.active_leagues())
-    cols = ['season', 'league_id', 'roster_id', 'week', 'playoff', 'started', 'player_id', 'points', 'position', 'proj', 'played', 'bye', 'injury']
+    cols = ['season', 'league_id', 'roster_id', 'week', 'playoff', 'ppr', 'started', 'player_id', 'points', 'position', 'proj', 'played', 'bye', 'injury']
     d = pd.read_parquet(PW, columns=cols, filters=[('league_id', 'in', sorted({l for l, _ in keep})), ('playoff', '==', False)])
     d['season'] = d.season.astype(int)
     d = d[(d.league_id.astype(str) + ':' + d.season.astype(str)).isin({f'{l}:{s}' for l, s in keep})]
@@ -119,7 +163,7 @@ def collect(workers):
             lid, season, end, out, st = r
             for k, v in st.items(): statuses[k] += v
             rows += [(str(lid), season, end) + x for x in out]
-    t = pd.DataFrame(rows, columns=['league', 'season', 'end', 'roster', 'week', 'actual', 'started', 'best', 'healthy'])
+    t = pd.DataFrame(rows, columns=['league', 'season', 'end', 'roster', 'week', 'actual', 'started', 'best', 'healthy'] + [f'floor{k}' for k in REPLACEMENT_RANKS])
     t.attrs['statuses'] = dict(statuses)
     t.to_pickle(OUT)
     return t
@@ -143,7 +187,7 @@ def expected(x_i, others, sd):
     return float(Phi((x_i - others) / (sd * math.sqrt(2))).mean())
 
 
-def parts(t, b, sd):
+def parts(t, b, sd, floor='floor2'):
     """Each team-season's five parts, plus its first- and second-half versions"""
     res = []
     for (lg, s), g in t.groupby(['league', 'season']):
@@ -153,7 +197,7 @@ def parts(t, b, sd):
         if len(G) != len(weeks) * len(teams): continue
         A = np.array([[G.actual[(w, r)] for r in teams] for w in weeks])
         S = np.array([[G.started[(w, r)] for r in teams] for w in weeks])
-        B = np.array([[G.best[(w, r)] for r in teams] for w in weeks])
+        B = np.array([[G[floor][(w, r)] for r in teams] for w in weeks])
         H = np.array([[G.healthy[(w, r)] for r in teams] for w in weeks])
         m = S.mean(1, keepdims=True)
         sh = lambda P: m + b * (P - m)
@@ -229,6 +273,14 @@ def main():
     print('\n2. size (sd in wins over a season):')
     for p in PARTS: print(f'   {p:9} mean {R[p].mean():+.2f}  sd {R[p].std():.2f}')
     print(f'   total luck (injuries + boom/bust + schedule) sd {(R.injuries + R.boom + R.schedule).std():.2f}')
+    print('\n2b. the injury part with other waiver floors (mean / sd in wins):')
+    for col in ['best', 'floor1', 'floor3']:
+        alt = []
+        for s in seasons:
+            _, sd = fit(t[t.season != s])
+            alt += [per[:, 1].sum() for *_, per in parts(t[t.season == s], 1.0, sd, floor=col)]
+        label = 'no floor (bench only)' if col == 'best' else f'free agent #{col[-1]}'
+        print(f'   {label:22} {np.mean(alt):+.2f} / {np.std(alt):.2f}')
     print('\n3. carries over? first-half vs second-half correlation, league-clustered 95% interval:')
     for p in PARTS:
         e, lo, hi = clustered_corr(R, f'{p}_1', f'{p}_2')
