@@ -304,7 +304,8 @@ export default function LiveTab({ leagueData, regularSeasonEnd, lastWeek, playof
           matchupModels(live.matchups, live.projections, live.games, scoreSpread(teams, live.lastScoredWeek), { allowed: live.allowed, allowedScoring: live.allowedScoring }),
           live.games,
           oddsData?.gameOdds,
-          live.week
+          live.week,
+          { points: oddsData?.gamePoints?.[live.week], spread: oddsData?.spreadByWeek?.[live.week] }
         )
       : null;
     const odds = models ? myLiveMatchupFirst(models.map(({ matchupId, a, b, aWinOdds, sd }) => ({ matchupId, a: a.s, b: b.s, aWinOdds, sd })), me.rosterId) : null;

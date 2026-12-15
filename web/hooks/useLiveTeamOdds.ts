@@ -42,7 +42,8 @@ export function useLiveTeamOdds(leagueData: LeagueData | null | undefined, lastW
       matchupModels(live.matchups, live.projections, live.games, scoreSpread(teams, live.lastScoredWeek), { allowed: live.allowed, allowedScoring: live.allowedScoring }),
       live.games,
       oddsData?.gameOdds,
-      live.week
+      live.week,
+      { points: oddsData?.gamePoints?.[live.week], spread: oddsData?.spreadByWeek?.[live.week] }
     );
     const out = new Map<number, LiveTeamGame>();
     for (const m of models) {

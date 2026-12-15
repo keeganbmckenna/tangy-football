@@ -8,7 +8,7 @@ import { calculateTeamStats, rankTeams } from './teamStats';
 import { calculateDivisionStandings, calculateWildCardStandings } from './playoffs';
 import { calculateWeeklyPlayAll } from './playEveryone';
 import type { StatLine } from './statLine';
-import { normalCdf } from './trade';
+import { normalCdf, weeklyWinProbability } from './trade';
 import remainingPointsTables from './remainingPoints.json';
 
 /** Response of /api/live */
@@ -936,19 +936,25 @@ export function liveTeamStats(data: LeagueData, live: LiveWeekData): TeamStats[]
  * Before the week's first kickoff, a game's win chance is the playoff model's (its single-game
  * odds: the validated before-kickoff forecast, the one the playoff odds and What If use), so every
  * card shows the same number for the same game. From the first kickoff, the live odds take over
- * everywhere. Games the playoff model doesn't cover (the playoffs) keep the live odds.
+ * everywhere. A game gameOdds doesn't list (the playoffs' bracket games) takes its single-game odds
+ * from the week's expected scores (weekPoints: gamePoints and spreadByWeek), as the title odds do.
  */
 export function withPregameOdds<M extends { a: { s: LiveSide }; b: { s: LiveSide }; aWinOdds: number }>(
   models: M[],
   games: Record<string, LiveGame> | undefined,
   gameOdds: Array<{ week: number; a: number; b: number; aWins: number }> | null | undefined,
-  week: number
+  week: number,
+  weekPoints?: { points: Record<number, number> | undefined; spread: number | undefined } | null
 ): M[] {
-  if (!gameOdds?.length || !games || Object.values(games).some((g) => g.state !== 'pre')) return models;
+  const points = weekPoints?.points;
+  const spread = weekPoints?.spread;
+  if ((!gameOdds?.length && !points) || !games || Object.values(games).some((g) => g.state !== 'pre')) return models;
   return models.map((m) => {
     const a = m.a.s.rosterId;
     const b = m.b.s.rosterId;
-    const g = gameOdds.find((x) => x.week === week && ((x.a === a && x.b === b) || (x.a === b && x.b === a)));
-    return g ? { ...m, aWinOdds: g.a === a ? g.aWins : 1 - g.aWins } : m;
+    const g = gameOdds?.find((x) => x.week === week && ((x.a === a && x.b === b) || (x.a === b && x.b === a)));
+    if (g) return { ...m, aWinOdds: g.a === a ? g.aWins : 1 - g.aWins };
+    if (points && spread && points[a] !== undefined && points[b] !== undefined) return { ...m, aWinOdds: weeklyWinProbability(points[a], points[b], spread) };
+    return m;
   });
 }

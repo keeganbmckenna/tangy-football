@@ -18,4 +18,13 @@ describe('withPregameOdds', () => {
   it('keeps the live odds for games the playoff model has no odds for', () => {
     expect(withPregameOdds(models, { CIN: game('pre') }, odds, 15)[0].aWinOdds).toBe(0.25);
   });
+
+  it("gives a bracket game the single-game odds from the week's expected scores (as the title odds)", () => {
+    // 2026 week 15: Perceive Me 136.3 vs Battle Brawlers 123.9 at 23.3 per team, 64.7%
+    const playoff = [{ a: side(10), b: side(4), aWinOdds: 0.55 }];
+    const out = withPregameOdds(playoff, { CIN: game('pre') }, [], 15, { points: { 10: 136.31, 4: 123.89 }, spread: 23.324 });
+    expect(out[0].aWinOdds).toBeCloseTo(0.647, 3);
+    // and the live odds once a game kicks off
+    expect(withPregameOdds(playoff, { CIN: game('in') }, [], 15, { points: { 10: 136.31, 4: 123.89 }, spread: 23.324 })[0].aWinOdds).toBe(0.55);
+  });
 });
