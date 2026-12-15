@@ -47,7 +47,7 @@ strength_now(roster_id INT, expected_weekly REAL, rank INT, rank_low INT, rank_h
 
 -- Today's rosters (ir = 1 in an IR slot). Players: every rostered player plus the best free agents. expected_per_week: the site's projection per remaining regular-season week; market_value: FantasyCalc's redraft value today, as the Trades page shows it (higher = more valuable; display only).
 rosters_now(roster_id INT, player_id TEXT, ir INT)
-players_now(player_id TEXT, name TEXT, position TEXT, nfl_team TEXT, injury TEXT, roster_id INT /*NULL: free agent*/, expected_per_week REAL, season_per_game REAL, market_value REAL, bye_week INT)
+players_now(player_id TEXT, name TEXT, position TEXT, nfl_team TEXT, injury TEXT /*Sleeper's status today: Questionable, Doubtful, Out, IR, PUP, Sus, NA; NULL if healthy*/, roster_id INT /*NULL: free agent*/, expected_per_week REAL, season_per_game REAL, market_value REAL, bye_week INT, injury_body_part TEXT, injury_notes TEXT, injury_start_date TEXT /*YYYY-MM-DD*/)
 
 -- The week being played, while it's live: each team's points so far, projected final and chance to win.
 live_now(week INT, roster_id INT, opponent_roster_id INT, points REAL, projected_final REAL, win_chance REAL)
@@ -65,7 +65,7 @@ CREATE TABLE IF NOT EXISTS rooting_now(week INT, a_roster_id INT, b_roster_id IN
 CREATE TABLE IF NOT EXISTS brackets_now(roster_id INT, bracket TEXT, alive INT, first_chance REAL, final_chance REAL);
 CREATE TABLE IF NOT EXISTS strength_now(roster_id INT, expected_weekly REAL, rank INT, rank_low INT, rank_high INT);
 CREATE TABLE IF NOT EXISTS rosters_now(roster_id INT, player_id TEXT, ir INT);
-CREATE TABLE IF NOT EXISTS players_now(player_id TEXT, name TEXT, position TEXT, nfl_team TEXT, injury TEXT, roster_id INT, expected_per_week REAL, season_per_game REAL, market_value REAL, bye_week INT);
+CREATE TABLE IF NOT EXISTS players_now(player_id TEXT, name TEXT, position TEXT, nfl_team TEXT, injury TEXT, roster_id INT, expected_per_week REAL, season_per_game REAL, market_value REAL, bye_week INT, injury_body_part TEXT, injury_notes TEXT, injury_start_date TEXT);
 CREATE TABLE IF NOT EXISTS live_now(week INT, roster_id INT, opponent_roster_id INT, points REAL, projected_final REAL, win_chance REAL);
 `;
 
@@ -151,7 +151,7 @@ export function nowRows(data: PlayoffOddsResponse, name: (rosterId: number) => s
       for (const p of ir) if (!players.includes(p)) { owner.set(p, Number(rid)); rows.rosters_now.push([Number(rid), p, 1]); }
     }
     for (const p of Object.values(trade.players)) {
-      rows.players_now.push([p.id, p.name, p.position, p.team, p.injury, owner.get(p.id) ?? null, Math.round(p.expectedPerWeek * 10) / 10, p.seasonPerGame == null ? null : Math.round(p.seasonPerGame * 10) / 10, p.value, p.byeWeek]);
+      rows.players_now.push([p.id, p.name, p.position, p.team, p.injury, owner.get(p.id) ?? null, Math.round(p.expectedPerWeek * 10) / 10, p.seasonPerGame == null ? null : Math.round(p.seasonPerGame * 10) / 10, p.value, p.byeWeek, p.injuryDetail?.bodyPart ?? null, p.injuryDetail?.notes ?? null, p.injuryDetail?.start ?? null]);
     }
   }
   if (liveWeek && extras.liveMatchups) {

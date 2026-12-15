@@ -36,6 +36,17 @@ describe.runIf(hasArchivedSeason('2025'))('the league database, from the archive
     expect(mismatches / total).toBeLessThan(0.005);
   });
 
+  it('records the games rostered players missed, not their byes', () => {
+    // Joe Burrow, 2025: hurt in week 2, back in week 13; Cincinnati's bye was week 10
+    const weeks = rows(db, `SELECT week FROM missed_games WHERE season = '2025' AND player_id = '6770' AND week <= 14 ORDER BY week`).map((r) => r[0]);
+    expect(weeks).toEqual([3, 4, 5, 6, 7, 8, 9, 11, 12]);
+    const [[healthy]] = rows(db, `SELECT healthy_projection FROM missed_games WHERE season = '2025' AND player_id = '6770' AND week = 3`) as number[][];
+    expect(healthy).toBeGreaterThan(15);
+    // A week he played has his projection beside his points
+    const [[projected]] = rows(db, `SELECT projected FROM player_weeks WHERE season = '2025' AND player_id = '6770' AND week = 1`) as number[][];
+    expect(projected).toBeGreaterThan(10);
+  });
+
   it("matches each team's season points and record to Sleeper's", () => {
     for (const r of source.rosters) {
       const [[pf, wins]] = rows(

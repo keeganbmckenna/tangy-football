@@ -23,6 +23,17 @@ export interface StatRow {
   stats: Record<string, number>;
 }
 
+/** A player's Sleeper projection for a week, cut down */
+export interface ProjectionRow {
+  id: string;
+  name: string;
+  position: string;
+  team: string | null;
+  /** His NFL team has a game that week (not a bye); a player ruled out keeps the game but loses the opponent */
+  game: boolean;
+  stats: Record<string, number>;
+}
+
 export interface SeasonSource {
   league: SleeperLeague;
   users: SleeperUser[];
@@ -37,6 +48,8 @@ export interface SeasonSource {
   draftType: string | null;
   /** By week: every NFL player with a stat line that week */
   stats: Record<number, StatRow[]>;
+  /** By week: Sleeper's projections from before the games (where they're there) */
+  projections?: Record<number, ProjectionRow[]>;
 }
 
 export interface LegacySource {
@@ -108,8 +121,11 @@ lineups(season TEXT, week INT, roster_id INT, manager_id TEXT, player_id TEXT, p
 -- Every NFL player (and team defense: player_id is the team abbreviation, position 'DEF'). name and nfl_team are the latest seen.
 players(player_id TEXT, name TEXT, position TEXT, nfl_team TEXT)
 
--- Every NFL player's every regular-season week with a stat line (Sleeper seasons only), points under that season's league scoring, whether rostered in the league or not. rostered_by_roster_id is NULL for a free agent that week.
-player_weeks(season TEXT, week INT, player_id TEXT, position TEXT, nfl_team TEXT, opponent TEXT, points REAL, ${STAT_COLUMNS.map(([c]) => `${c} REAL`).join(', ')}, rostered_by_roster_id INT, started INT /*1 if in a league lineup*/)
+-- Every NFL player's every regular-season week with a stat line (Sleeper seasons only), points under that season's league scoring, whether rostered in the league or not. rostered_by_roster_id is NULL for a free agent that week. projected: Sleeper's projection before the games under the league's scoring (0 when he was expected not to play; NULL where there's none).
+player_weeks(season TEXT, week INT, player_id TEXT, position TEXT, nfl_team TEXT, opponent TEXT, points REAL, ${STAT_COLUMNS.map(([c]) => `${c} REAL`).join(', ')}, rostered_by_roster_id INT, started INT /*1 if in a league lineup*/, projected REAL)
+
+-- Games a rostered player missed (Sleeper seasons, regular-season NFL weeks): his NFL team played and he didn't (injured, inactive, suspended or benched: Sleeper keeps no weekly injury reports, so the cause isn't known; byes aren't here). healthy_projection: his projection the last week he played (or the first week after, if he hadn't played yet that season), so how much the team lost; started = 1 if he was left in the lineup anyway. For a player's injury today see players_now.injury.
+missed_games(season TEXT, week INT, player_id TEXT, roster_id INT, manager_id TEXT, position TEXT, started INT, healthy_projection REAL)
 
 -- Trades, waiver claims and free-agent moves. type 'trade' | 'waiver' | 'free_agent'; status 'complete' or 'failed' (failed waiver claims are kept: losing bids). created_at is ISO time.
 transactions(season TEXT, week INT, transaction_id TEXT, type TEXT, status TEXT, created_at TEXT, faab_bid INT /*waiver bid, NULL otherwise*/)
@@ -146,7 +162,8 @@ CREATE TABLE teams(season TEXT, roster_id INT, manager_id TEXT, team_name TEXT, 
 CREATE TABLE games(season TEXT, week INT, roster_id INT, manager_id TEXT, opponent_roster_id INT, opponent_manager_id TEXT, points REAL, opponent_points REAL, result TEXT, kind TEXT, max_points REAL, matchup_id INT, commissioner_adjustment REAL);
 CREATE TABLE lineups(season TEXT, week INT, roster_id INT, manager_id TEXT, player_id TEXT, position TEXT, slot TEXT, started INT, points REAL);
 CREATE TABLE players(player_id TEXT PRIMARY KEY, name TEXT, position TEXT, nfl_team TEXT);
-CREATE TABLE player_weeks(season TEXT, week INT, player_id TEXT, position TEXT, nfl_team TEXT, opponent TEXT, points REAL, ${STAT_COLUMNS.map(([c]) => `${c} REAL`).join(', ')}, rostered_by_roster_id INT, started INT);
+CREATE TABLE player_weeks(season TEXT, week INT, player_id TEXT, position TEXT, nfl_team TEXT, opponent TEXT, points REAL, ${STAT_COLUMNS.map(([c]) => `${c} REAL`).join(', ')}, rostered_by_roster_id INT, started INT, projected REAL);
+CREATE TABLE missed_games(season TEXT, week INT, player_id TEXT, roster_id INT, manager_id TEXT, position TEXT, started INT, healthy_projection REAL);
 CREATE TABLE transactions(season TEXT, week INT, transaction_id TEXT, type TEXT, status TEXT, created_at TEXT, faab_bid INT);
 CREATE TABLE transaction_players(transaction_id TEXT, season TEXT, roster_id INT, manager_id TEXT, player_id TEXT, action TEXT);
 CREATE TABLE transaction_picks(transaction_id TEXT, season TEXT, pick_season TEXT, round INT, original_roster_id INT, from_roster_id INT, to_roster_id INT);
@@ -159,6 +176,7 @@ CREATE INDEX lineups_team ON lineups(season, roster_id);
 CREATE INDEX pw_player ON player_weeks(player_id);
 CREATE INDEX pw_season ON player_weeks(season, position);
 CREATE INDEX games_team ON games(season, roster_id);
+CREATE INDEX missed_team ON missed_games(season, roster_id);
 CREATE VIEW team_seasons AS
   SELECT t.*, m.username, m.first_name, ROUND(t.points_for - t.points_against, 2) AS point_diff
   FROM teams t LEFT JOIN managers m ON m.manager_id = t.manager_id;
@@ -207,7 +225,7 @@ export function scoredPoints(stats: Record<string, number>, scoring: Record<stri
 }
 
 /** The season-keyed tables a season's rows go in (cleared before a season is added again) */
-const SEASON_TABLES = ['seasons', 'teams', 'games', 'lineups', 'player_weeks', 'transactions', 'transaction_players', 'transaction_picks', 'draft_picks'];
+const SEASON_TABLES = ['seasons', 'teams', 'games', 'lineups', 'player_weeks', 'missed_games', 'transactions', 'transaction_players', 'transaction_picks', 'draft_picks'];
 
 const insert = (db: DatabaseSync, table: string, cols: number) => db.prepare(`INSERT INTO ${table} VALUES (${Array(cols).fill('?').join(',')})`);
 
@@ -238,6 +256,51 @@ export function dbSeasons(db: DatabaseSync): string[] {
 }
 
 /**
+ * The games rostered players missed: a week his NFL team played (a game in Sleeper's projections, and
+ * the week has stats) and he has no game played. His healthy projection: the last
+ * week he played (else the first week after); a player who never played that season isn't counted.
+ */
+function addMissedGames(
+  s: SeasonSource,
+  rostered: Map<string, number>,
+  started: Set<string>,
+  projRows: Map<string, ProjectionRow>,
+  projected: Map<string, number>,
+  ownerOf: (rosterId: number) => string | null,
+  ins: { missed: ReturnType<DatabaseSync['prepare']>; playerIfNew: ReturnType<DatabaseSync['prepare']> }
+) {
+  const season = s.league.season;
+  const played = new Set<string>();
+  const statWeeks = new Set<number>();
+  for (const [weekKey, rows] of Object.entries(s.stats)) {
+    if (rows.length) statWeeks.add(Number(weekKey));
+    for (const r of rows) if ((r.stats.gp ?? 0) > 0) played.add(`${weekKey}:${r.id}`);
+  }
+  // Weeks each player played, with his projection then
+  const healthy = new Map<string, Array<[week: number, points: number]>>();
+  for (const key of played) {
+    const p = projected.get(key);
+    if (!p) continue;
+    const [w, id] = key.split(':');
+    healthy.set(id, [...(healthy.get(id) ?? []), [Number(w), p]]);
+  }
+  for (const list of healthy.values()) list.sort((a, b) => a[0] - b[0]);
+  for (const [key, rid] of rostered) {
+    const [weekKey, id] = key.split(':');
+    const w = Number(weekKey);
+    const r = projRows.get(key);
+    if (!r || !r.game || r.position === 'DEF' || !statWeeks.has(w) || played.has(key)) continue;
+    const list = healthy.get(id);
+    if (!list) continue;
+    const before = list.filter(([x]) => x < w).at(-1);
+    const value = (before ?? list.find(([x]) => x > w))?.[1];
+    if (value === undefined) continue;
+    ins.playerIfNew.run(id, r.name, r.position, r.team);
+    ins.missed.run(season, w, id, rid, ownerOf(rid), r.position, started.has(key) ? 1 : 0, Math.round(value * 100) / 100);
+  }
+}
+
+/**
  * One Sleeper season into the database, replacing it if it's there (the current season is added
  * again as it's played). Managers and players are kept up to date: a later season's names win.
  */
@@ -248,7 +311,8 @@ export function addSeason(db: DatabaseSync, s: SeasonSource, firstNames: Record<
     team: insert(db, 'teams', 14),
     game: insert(db, 'games', 13),
     lineup: insert(db, 'lineups', 9),
-    playerWeek: insert(db, 'player_weeks', 9 + STAT_COLUMNS.length),
+    playerWeek: insert(db, 'player_weeks', 10 + STAT_COLUMNS.length),
+    missed: insert(db, 'missed_games', 8),
     txn: insert(db, 'transactions', 7),
     txnPlayer: insert(db, 'transaction_players', 6),
     txnPick: insert(db, 'transaction_picks', 7),
@@ -350,6 +414,15 @@ export function addSeason(db: DatabaseSync, s: SeasonSource, firstNames: Record<
         }
       }
     });
+    // Each player's projection each week, under the league's scoring
+    const projected = new Map<string, number>();
+    const projRows = new Map<string, ProjectionRow>();
+    for (const [weekKey, rows] of Object.entries(s.projections ?? {})) {
+      for (const r of rows) {
+        projRows.set(`${weekKey}:${r.id}`, r);
+        projected.set(`${weekKey}:${r.id}`, scoredPoints(r.stats, scoring));
+      }
+    }
     for (const [weekKey, rows] of Object.entries(s.stats)) {
       const w = Number(weekKey);
       for (const r of rows) {
@@ -365,10 +438,12 @@ export function addSeason(db: DatabaseSync, s: SeasonSource, firstNames: Record<
           scoredPoints(r.stats, scoring),
           ...STAT_COLUMNS.map(([, k]) => r.stats[k] ?? null),
           rostered.get(key) ?? null,
-          started.has(key) ? 1 : 0
+          started.has(key) ? 1 : 0,
+          projected.has(key) ? projected.get(key)! : null
         );
       }
     }
+    if (s.projections) addMissedGames(s, rostered, started, projRows, projected, (rid) => owner.get(rid) ?? null, ins);
     s.transactions.forEach((week, i) => {
       for (const t of week) {
         ins.txn.run(season, t.leg ?? i + 1, t.transaction_id, t.type, t.status, t.created ? new Date(t.created).toISOString() : null, t.settings?.waiver_bid ?? null);

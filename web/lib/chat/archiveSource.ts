@@ -8,8 +8,8 @@ import { withScoreEdits } from '@/lib/scoreEdits';
 import { readFileSync, existsSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import path from 'node:path';
-import type { SeasonSource, StatRow } from '@/lib/chat/leagueDb';
-import { POSITIONS } from '@/lib/chat/seasonLoader';
+import type { ProjectionRow, SeasonSource, StatRow } from '@/lib/chat/leagueDb';
+import { POSITIONS, cutProjections, type ProjectionResponseRow } from '@/lib/chat/seasonLoader';
 
 export const ARCHIVE_DIR = path.resolve(process.cwd(), '..', 'data', 'sleeper');
 
@@ -30,6 +30,10 @@ export function archivedSeason(season: string, dir = ARCHIVE_DIR): SeasonSource 
       .filter(([id]) => POSITIONS.includes(players[id]?.position ?? ''))
       .map(([id, s]) => ({ id, name: `${players[id].first_name ?? ''} ${players[id].last_name ?? ''}`.trim(), position: players[id].position!, team: players[id].team ?? null, opponent: null, stats: s }));
   }
+  const projections: Record<number, ProjectionRow[]> = {};
+  for (const w of weeks) {
+    if (existsSync(path.join(base, 'projections', `${w}.json.gz`))) projections[w] = cutProjections(load<ProjectionResponseRow[]>(`projections/${w}.json.gz`));
+  }
   const draft = existsSync(path.join(base, 'draft.json.gz')) ? load<{ type?: string }>('draft.json.gz') : null;
   return {
     league: load('league.json.gz'),
@@ -42,5 +46,6 @@ export function archivedSeason(season: string, dir = ARCHIVE_DIR): SeasonSource 
     draftPicks: existsSync(path.join(base, 'draft_picks.json.gz')) ? load('draft_picks.json.gz') : [],
     draftType: draft?.type ?? null,
     stats,
+    projections,
   };
 }

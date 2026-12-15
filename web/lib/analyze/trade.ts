@@ -480,6 +480,8 @@ export interface TradePlayerInfo {
   position: string;
   team: string | null;
   injury: string | null;
+  /** What Sleeper says of the injury: body part, notes, since when */
+  injuryDetail?: { bodyPart: string | null; notes: string | null; start: string | null };
   /** Average expected points per remaining regular-season week (byes count as 0): the odds model's player value */
   expectedPerWeek: number;
   /** Points per game this season (null if he hasn't played) */

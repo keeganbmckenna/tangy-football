@@ -38,12 +38,12 @@ the server log and the model), query, text, reset, status, links, title, done (w
 
 | What | Tables |
 |---|---|
-| Every Sleeper season, week by week | `seasons`, `managers`, `teams`, `team_seasons`, `games`, `lineups`, `starters`, `players`, `player_weeks` (every NFL player under the league's scoring) |
+| Every Sleeper season, week by week | `seasons`, `managers`, `teams`, `team_seasons`, `games`, `lineups`, `starters`, `players`, `player_weeks` (every NFL player under the league's scoring, with Sleeper's projection from before the games), `missed_games` (games rostered players missed while their NFL team played) |
 | Moves | `transactions` and their players and picks, `trade_sides` and `trade_players` (the site's trade grades), `waiver_pickups`, `faab_spent` |
 | Drafts | `draft_picks`, `draft_results` |
 | Analyses the site shows | `luck`, `all_play` (views), `team_weeks`, `odds_by_week`, `game_win_odds` (each game's win odds through the week), `odds_accuracy_games`, `odds_accuracy_playoffs`, `league_settings` |
 | Before Sleeper (2014-2021) | `legacy_teams`, `legacy_champions`, `manager_careers` |
-| The season being played (`web/lib/chat/currentSeason.ts`) | `odds_now`, `scenarios_now`, `help_now`, `paths_now`, `seeds_now`, `games_left`, `rooting_now`, `brackets_now`, `strength_now`, `rosters_now`, `players_now` (with FantasyCalc market values, for display only, as on the trade tools), `live_now` |
+| The season being played (`web/lib/chat/currentSeason.ts`) | `odds_now`, `scenarios_now`, `help_now`, `paths_now`, `seeds_now`, `games_left`, `rooting_now`, `brackets_now`, `strength_now`, `rosters_now`, `players_now` (with Sleeper's injury status, body part, notes and start date, and FantasyCalc market values, for display only, as on the trade tools), `live_now` |
 
 The finished seasons are built ahead of time: `web/scripts/build-ask-db.ts` runs before every build
 (`npm run build`'s prebuild) and writes `web/.ask/history.db` (git-ignored) from the repo's archive

@@ -10,7 +10,7 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { LEGACY_CHAMPIONS, LEGACY_SEASONS, MANAGER_FIRST_NAMES } from '@/lib/data/legacyHistory';
 import type { SleeperBracketMatchup, SleeperDraft, SleeperDraftPick, SleeperLeague, SleeperMatchup, SleeperRoster, SleeperTransaction, SleeperUser } from '@/lib/types';
-import type { LeagueSources, OddsSource, SeasonSource, StatRow } from '@/lib/chat/leagueDb';
+import type { LeagueSources, OddsSource, ProjectionRow, SeasonSource, StatRow } from '@/lib/chat/leagueDb';
 import type { AccuracyData, SiteSources, WinHistoryWeek } from '@/lib/chat/siteTables';
 import type { SeasonInsights } from '@/lib/analyze/insights';
 import type { TradeHistoryResponse } from '@/lib/analyze/trade';
@@ -18,6 +18,7 @@ import type { DraftData } from '@/lib/analyze/draft';
 
 export const SLEEPER_API = 'https://api.sleeper.app/v1';
 const STATS_URL = 'https://api.sleeper.com/stats/nfl';
+const PROJECTIONS_URL = 'https://api.sleeper.com/projections/nfl';
 /** The positions the league plays (Sleeper's stats cover others too) */
 export const POSITIONS = ['QB', 'RB', 'WR', 'TE', 'K', 'DEF'];
 /** Requests in flight at once (Sleeper asks for under 1,000 a minute; a full load is a few hundred) */
@@ -42,6 +43,7 @@ export async function pooled<T>(fns: Array<() => Promise<T>>): Promise<T[]> {
 export interface SleeperIo {
   json<T>(url: string, final: boolean): Promise<T>;
   weekStats(season: string, week: number, final: boolean): Promise<StatRow[]>;
+  weekProjections(season: string, week: number, final: boolean): Promise<ProjectionRow[]>;
 }
 
 interface StatsResponseRow {
@@ -71,6 +73,44 @@ export async function fetchWeekStats(season: string, week: number): Promise<Stat
     }));
 }
 
+export interface ProjectionResponseRow {
+  player_id: string;
+  team?: string | null;
+  opponent?: string | null;
+  game_id?: string | null;
+  player?: { first_name?: string; last_name?: string; position?: string; team?: string | null } | null;
+  stats?: Record<string, number> | null;
+}
+
+/**
+ * A week's projections cut down to what the database needs (the league's positions, the stats a
+ * score is made of, two decimals): about a tenth of the response, small enough to cache
+ */
+export function cutProjections(rows: ProjectionResponseRow[]): ProjectionRow[] {
+  return rows
+    .filter((r) => r.player?.position && POSITIONS.includes(r.player.position))
+    .map((r) => ({
+      id: r.player_id,
+      name: r.player!.position === 'DEF' ? `${r.player!.first_name ?? r.player_id} ${r.player!.last_name ?? ''}`.trim() : `${r.player!.first_name ?? ''} ${r.player!.last_name ?? ''}`.trim(),
+      position: r.player!.position!,
+      team: r.team ?? r.player!.team ?? null,
+      game: !!(r.game_id || r.opponent),
+      stats: Object.fromEntries(
+        Object.entries(r.stats ?? {})
+          .filter(([k, v]) => v && !/^(adp|pos_adp|pts_|rank|pos_rank|gp|gs|gms_active)/.test(k))
+          .map(([k, v]) => [k, Math.round(v * 100) / 100])
+      ),
+    }));
+}
+
+/** A week's projections from Sleeper, made before the games */
+export async function fetchWeekProjections(season: string, week: number): Promise<ProjectionRow[]> {
+  const query = POSITIONS.map((p) => `position%5B%5D=${p}`).join('&');
+  const res = await fetch(`${PROJECTIONS_URL}/${season}/${week}?season_type=regular&${query}`, { cache: 'no-store', signal: AbortSignal.timeout(20_000) });
+  if (!res.ok) throw new Error(`Sleeper projections ${season} week ${week}: ${res.status}`);
+  return cutProjections((await res.json()) as ProjectionResponseRow[]);
+}
+
 /** Plain fetching with a couple of retries (the build script) */
 export const plainIo: SleeperIo = {
   async json<T>(url: string): Promise<T> {
@@ -86,6 +126,7 @@ export const plainIo: SleeperIo = {
     }
   },
   weekStats: (season, week) => fetchWeekStats(season, week),
+  weekProjections: (season, week) => fetchWeekProjections(season, week),
 };
 
 /** The league's seasons on Sleeper, newest first (previous_league_id links) */
@@ -128,11 +169,12 @@ export async function fetchSeasonSource(league: SleeperLeague, io: SleeperIo): P
   ])) as [SleeperUser[], SleeperRoster[], SleeperBracketMatchup[] | null, SleeperBracketMatchup[] | null, SleeperDraft[]];
   const draft = drafts.find((d) => d.status === 'complete') ?? drafts[0] ?? null;
   const scored = league.settings?.last_scored_leg ?? 0;
-  const [matchups, transactions, stats, draftPicks] = await Promise.all([
+  const [matchups, transactions, stats, draftPicks, projections] = await Promise.all([
     pooled(weeks.map((w) => () => io.json<SleeperMatchup[]>(`${SLEEPER_API}/league/${id}/matchups/${w}`, complete || w <= scored).then(withScoreEdits))),
     pooled(weeks.map((w) => () => io.json<SleeperTransaction[]>(`${SLEEPER_API}/league/${id}/transactions/${w}`, complete).catch(() => []))),
     pooled(weeks.map((w) => () => io.weekStats(league.season, w, complete || w < lastScored).catch(() => [] as StatRow[]))),
     draft ? io.json<SleeperDraftPick[]>(`${SLEEPER_API}/draft/${draft.draft_id}/picks`, complete).catch(() => []) : Promise.resolve([]),
+    pooled(weeks.filter((w) => w <= 18).map((w) => () => io.weekProjections(league.season, w, complete || w < lastScored).catch(() => null))),
   ]);
   return {
     league,
@@ -145,6 +187,8 @@ export async function fetchSeasonSource(league: SleeperLeague, io: SleeperIo): P
     draftPicks,
     draftType: draft?.type ?? null,
     stats: Object.fromEntries(weeks.map((w, i) => [w, stats[i]])),
+    // A week whose projections didn't load is left out (its missed games with it)
+    projections: Object.fromEntries(weeks.map((w, i) => [w, projections[i]]).filter(([, p]) => p)),
   };
 }
 

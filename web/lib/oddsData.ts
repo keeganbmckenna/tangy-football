@@ -33,6 +33,13 @@ export const fetchJson = async <T,>(url: string, revalidate: number | false): Pr
   return scoreEditsFor(url, (await response.json()) as T);
 };
 
+export interface InjuryDetail {
+  bodyPart: string | null;
+  notes: string | null;
+  /** When Sleeper dates it from (YYYY-MM-DD) */
+  start: string | null;
+}
+
 export interface ProjectedPlayer {
   position: string;
   /** Projected points */
@@ -40,6 +47,8 @@ export interface ProjectedPlayer {
   name: string;
   team: string | null;
   injury: string | null;
+  /** What Sleeper says of an injury (only when he has one) */
+  injuryDetail?: InjuryDetail;
   /** Defenses only: the projected stat line (points allowed, sacks, takeaways...) */
   stats?: Record<string, number>;
 }
@@ -54,6 +63,9 @@ interface ProjectionRow {
     last_name?: string;
     team?: string | null;
     injury_status?: string | null;
+    injury_body_part?: string | null;
+    injury_notes?: string | null;
+    injury_start_date?: string | null;
   };
   stats?: { pts_half_ppr?: number } & Record<string, number>;
 }
@@ -99,6 +111,9 @@ export async function weekProjections(season: string, week: number): Promise<Rec
         name,
         team: r.team ?? r.player?.team ?? null,
         injury: r.player?.injury_status ?? null,
+        ...(r.player?.injury_status
+          ? { injuryDetail: { bodyPart: r.player.injury_body_part ?? null, notes: r.player.injury_notes ?? null, start: r.player.injury_start_date ?? null } }
+          : {}),
         ...(position === 'DEF' && r.stats ? { stats: r.stats } : {}),
       };
     }

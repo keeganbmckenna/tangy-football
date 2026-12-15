@@ -15,7 +15,7 @@ import { currentLeagueId } from '@/lib/currentLeague';
 
 
 // Bump when the response shape changes: cached results outlive deploys
-const CACHE_VERSION = 'v14'; // v14: free agents and /wk over every remaining week
+const CACHE_VERSION = 'v15'; // v15: injury details (body part, notes, start)
 const FANTASYCALC_URL = 'https://api.fantasycalc.com/values/current';
 /** Free agents per position offered as pickups for roster spots a trade opens */
 const FREE_AGENTS_PER_POSITION = 15;
@@ -66,7 +66,7 @@ async function build(league: SleeperLeague): Promise<TradeDataResponse> {
   // Over every remaining week, playoffs included: late in the season the regular season can be a single
   // week, and a bye in it would rank a good free agent at zero (and show every player on bye as 0/wk)
   const total = (id: string) => weeks.reduce((s, w) => s + (odds.values[w]?.[id]?.points ?? 0), 0);
-  const known = new Map<string, { position: string; name: string; team: string | null; injury: string | null }>();
+  const known = new Map<string, { position: string; name: string; team: string | null; injury: string | null; injuryDetail?: TradePlayerInfo['injuryDetail'] }>();
   for (const w of weeks) {
     for (const [id, p] of Object.entries(odds.players[w] ?? {})) {
       if (!known.has(id)) known.set(id, p);
@@ -106,6 +106,7 @@ async function build(league: SleeperLeague): Promise<TradeDataResponse> {
       position: info.position,
       team: info.team,
       injury: info.injury,
+      ...(info.injuryDetail ? { injuryDetail: info.injuryDetail } : {}),
       expectedPerWeek: weeks.length ? Math.round((total(id) / weeks.length) * 10) / 10 : 0,
       seasonPerGame: games ? Math.round(((odds.production.points[id] ?? 0) / games) * 10) / 10 : null,
       value: values?.[id] ?? null,

@@ -115,7 +115,7 @@ export async function team(rosterId: number, seasonAsked?: string) {
   const current = s === season;
   const outlook = current ? teamOutlook(database, id) : null;
   const roster = current
-    ? q(`SELECT p.player_id, p.name, p.position, p.nfl_team, p.injury, r.ir, ROUND(p.expected_per_week, 1) AS expected_per_week, ROUND(p.season_per_game, 1) AS season_per_game, p.bye_week
+    ? q(`SELECT p.player_id, p.name, p.position, p.nfl_team, p.injury, p.injury_body_part, p.injury_start_date, r.ir, ROUND(p.expected_per_week, 1) AS expected_per_week, ROUND(p.season_per_game, 1) AS season_per_game, p.bye_week
         FROM rosters_now r JOIN players_now p ON p.player_id = r.player_id WHERE r.roster_id = ${id} ORDER BY p.expected_per_week DESC LIMIT 40`)
     : [];
   const games = q(`SELECT g.week, g.kind, g.result, ROUND(g.points, 2) AS points, ROUND(g.opponent_points, 2) AS opponent_points, g.opponent_roster_id, o.team_name AS opponent, g.matchup_id
@@ -199,7 +199,7 @@ export async function freeAgents(position?: string, limit = 25) {
   const pos = position ? `AND position = '${esc(position.toUpperCase().slice(0, 4))}'` : '';
   return {
     note: 'expected_per_week: the site’s projection per remaining week; season_per_game: points per game this season under the league’s scoring. Only the best free agents are tracked.',
-    players: q(`SELECT player_id, name, position, nfl_team, injury, ROUND(expected_per_week, 1) AS expected_per_week, ROUND(season_per_game, 1) AS season_per_game, bye_week
+    players: q(`SELECT player_id, name, position, nfl_team, injury, injury_body_part, ROUND(expected_per_week, 1) AS expected_per_week, ROUND(season_per_game, 1) AS season_per_game, bye_week
       FROM players_now WHERE roster_id IS NULL ${pos} ORDER BY expected_per_week DESC LIMIT ${Math.min(Math.max(1, Math.trunc(limit)), 50)}`),
   };
 }

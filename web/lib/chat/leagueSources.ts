@@ -11,7 +11,7 @@ import { CACHE_CONFIG } from '@/lib/config';
 import { fetchJson } from '@/lib/oddsData';
 import { draftDataFor, seasonInsightsFor, tradeHistoryFor } from '@/lib/seasonData';
 import { replayHistory } from '@/lib/winReplay';
-import { fetchWeekStats, pooled, readSaved, type SleeperIo } from '@/lib/chat/seasonLoader';
+import { fetchWeekProjections, fetchWeekStats, pooled, readSaved, type SleeperIo } from '@/lib/chat/seasonLoader';
 import type { SleeperLeague } from '@/lib/types';
 import type { SiteSources, WinHistoryWeek } from '@/lib/chat/siteTables';
 
@@ -20,6 +20,10 @@ export const siteIo: SleeperIo = {
   json: <T,>(url: string, final: boolean) => fetchJson<T>(url, final ? CACHE_CONFIG.completedWeek : CACHE_CONFIG.leagueData),
   weekStats: (season, week, final) =>
     unstable_cache(() => fetchWeekStats(season, week), ['chat-week-stats', season, String(week)], {
+      revalidate: final ? CACHE_CONFIG.completedWeek : CACHE_CONFIG.leagueData,
+    })(),
+  weekProjections: (season, week, final) =>
+    unstable_cache(() => fetchWeekProjections(season, week), ['chat-week-projections', season, String(week)], {
       revalidate: final ? CACHE_CONFIG.completedWeek : CACHE_CONFIG.leagueData,
     })(),
 };
