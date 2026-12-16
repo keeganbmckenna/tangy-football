@@ -184,9 +184,10 @@ export default function MoveImpact({
   const { inputs } = data;
   const me = useMyTeam();
   const name = (id: number) => teamStats.find((t) => t.rosterId === id)?.username.trim() ?? `Team ${id}`;
-  const firstWeek = data.remaining.reduce((m, g) => Math.min(m, g.week), Infinity);
+  // The next week to be played: the regular season's, or in the fantasy playoffs the first playoff week left
+  const firstWeek = data.remaining.length ? data.remaining.reduce((m, g) => Math.min(m, g.week), Infinity) : inputs.weeks[0];
   const [lineupWeek, setLineupWeek] = useState<number | null>(null);
-  const shownWeek = lineupWeek !== null && inputs.weeks.includes(lineupWeek) ? lineupWeek : Number.isFinite(firstWeek) ? firstWeek : inputs.weeks[0];
+  const shownWeek = lineupWeek !== null && inputs.weeks.includes(lineupWeek) ? lineupWeek : firstWeek ?? inputs.weeks[0];
   const playerName = (id: string) => data.players[id]?.name ?? id;
   const ids = sides.map((s) => s.rosterId);
 
@@ -221,10 +222,12 @@ export default function MoveImpact({
   ];
 
   const lineupSummary = (change: RosterChange) => {
+    // Over the regular season's weeks left, or in the fantasy playoffs the playoff weeks left
     const regular = inputs.weeks.filter((w) => w <= data.regularSeasonEnd);
+    const counted = regular.length ? regular : inputs.weeks;
     const avg = (players: string[]) => {
       const byWeek = lineupByWeek(inputs, players);
-      return regular.length ? regular.reduce((s, w) => s + byWeek[w], 0) / regular.length : 0;
+      return counted.length ? counted.reduce((s, w) => s + byWeek[w], 0) / counted.length : 0;
     };
     const proj = (players: string[]) =>
       Object.fromEntries(players.filter((p) => inputs.positions[p]).map((p) => [p, { position: inputs.positions[p], points: inputs.projections[p]?.[firstWeek] ?? 0 }]));

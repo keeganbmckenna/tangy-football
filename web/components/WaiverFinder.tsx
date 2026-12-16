@@ -6,7 +6,8 @@ import SectionCard from '@/components/ui/SectionCard';
 import { KeepPicker, PositionChips, positionsOf } from '@/components/ui/FinderFilters';
 import { bestLineup, formatOdds } from '@/lib/analyze/playoffOdds';
 import type { TradeDataResponse } from '@/lib/analyze/trade';
-import type { WaiverOptions, WaiverPickup, WaiverProgress, WaiverTarget } from '@/lib/analyze/waiverFinder';
+import { weekGames, type WaiverOptions, type WaiverPickup, type WaiverProgress, type WaiverTarget } from '@/lib/analyze/waiverFinder';
+import { managerName } from '@/lib/managerName';
 import type { WaiverMessage, WaiverRequest } from '@/lib/analyze/waiverFinder.worker';
 import type { TeamStats } from '@/lib/types';
 import { signed, ppChange, ppTone } from '@/lib/format';
@@ -49,18 +50,18 @@ export default function WaiverFinder({ data, teamStats, onOpen }: WaiverFinderPr
   useEffect(() => () => worker.current?.terminate(), []);
 
   const { inputs } = data;
-  const manager = (id: number) => teamStats.find((t) => t.rosterId === id)?.username.trim() ?? `Team ${id}`;
+  const manager = (id: number) => { const u = teamStats.find((t) => t.rosterId === id)?.username.trim(); return u ? managerName(u) : `Team ${id}`; };
   const player = (id: string) => data.players[id];
   const label = (id: string) => {
     const p = player(id);
     return p ? `${p.name} (${p.position})` : id;
   };
 
-  // Remaining weeks, each with the opponent and which of this team's starters are on bye
+  // Remaining weeks (in the playoffs, this week's game), each with the opponent and which of this team's starters are on bye
   const weeks =
     me === null
       ? []
-      : data.remaining
+      : weekGames(data)
           .filter((g) => g.a === me || g.b === me)
           .sort((a, b) => a.week - b.week)
           .map((g) => {
@@ -147,10 +148,10 @@ export default function WaiverFinder({ data, teamStats, onOpen }: WaiverFinderPr
           >
             <option value="">Choose your team</option>
             {[...teamStats]
-              .sort((x, y) => x.username.localeCompare(y.username, undefined, { sensitivity: 'base' }))
+              .sort((x, y) => managerName(x.username).localeCompare(managerName(y.username), undefined, { sensitivity: 'base' }))
               .map((t) => (
                 <option key={t.rosterId} value={t.rosterId}>
-                  {t.username}
+                  {managerName(t.username)}
                 </option>
               ))}
           </select>

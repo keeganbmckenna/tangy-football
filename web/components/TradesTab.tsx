@@ -19,10 +19,10 @@ interface TradesTabProps {
 }
 
 /**
- * The trade and waiver tools, at the top of the Rosters tab while the current
- * regular season is in progress: the analyzer and trade finder until the trade
- * deadline, and the waiver analyzer and finder. After the deadline the waiver tools
- * come first, with a note that trades are closed. Past trades are in the History tab.
+ * The lineup, trade and waiver tools, at the top of the Rosters tab while the current season has
+ * weeks left, fantasy playoffs included: the lineup assistant, the analyzer and trade finder until
+ * the trade deadline, and the waiver analyzer and finder. After the deadline the waiver tools come
+ * first, with a note that trades are closed. Past trades are in the History tab.
  */
 export default function TradesTab({ teamStats }: TradesTabProps) {
   const [data, setData] = useState<TradeDataResponse | null>(null);
@@ -47,7 +47,7 @@ export default function TradesTab({ teamStats }: TradesTabProps) {
   // Reload while the page is open, keeping what's shown meanwhile: every minute once the week has
   // kicked off (its games' live odds, and who has played), otherwise for roster moves and injury news
   const live = !!data?.model.live;
-  const inSeason = !!data && data.remaining.length > 0;
+  const inSeason = !!data && data.inputs.weeks.length > 0;
   useEffect(() => {
     if (!inSeason) return;
     const every = live ? 60_000 : 15 * 60_000;
@@ -150,8 +150,8 @@ export default function TradesTab({ teamStats }: TradesTabProps) {
     </>
   );
 
-  // Your lineup for the coming week, first while the season is on
-  const assistant = data && data.remaining.length > 0 && data.setLineups && (
+  // Your lineup for the coming week, first while the season is on (the playoffs too)
+  const assistant = data && data.setLineups && (
     <ErrorBoundary>
       <section>
         <LineupAssistant data={data} teamStats={teamStats} />

@@ -107,7 +107,7 @@ export function findPickups(
   // The rest of the season's worth: the regular season's games left, then the playoff weeks
   const seasonWins = (m: TradeModel) => expectedWins(me, data.remaining, m) + playoffWeekEdge(me, inputs.weeks, data.regularSeasonEnd, m, data.model);
   const target = options.target;
-  const game = typeof target === 'number' ? data.remaining.find((g) => g.week === target && (g.a === me || g.b === me)) : undefined;
+  const game = typeof target === 'number' ? weekGames(data).find((g) => g.week === target && (g.a === me || g.b === me)) : undefined;
   const opponent = game ? (game.a === me ? game.b : game.a) : null;
   const winOdds = (m: TradeModel) =>
     game && opponent !== null
@@ -209,13 +209,22 @@ export function findPickups(
     })
     .slice(0, FINALISTS);
   // The fantasy playoffs: no regular-season games left, so pickups are ranked by what they add to the
-  // playoff weeks (playoffWeekEdge in the score), without the season simulation
+  // playoff weeks (playoffWeekEdge in the score), or to this week's game, without the season simulation
   if (!data.remaining.length) {
     onProgress({ stage: 'done', done: 1, total: 1 });
     return finalists
       .filter((c) => c.score > 0)
       .slice(0, SHOWN)
-      .map((c) => ({ add: c.add, drop: c.drop, lineup: c.lineup, week: null, odds: null }));
+      .map((c) => ({
+        add: c.add,
+        drop: c.drop,
+        lineup: c.lineup,
+        week:
+          game && opponent !== null
+            ? { week: game.week, opponent, winBefore: baseWeekWin, winAfter: c.weekWin, lineupBefore: c.weekLineup[0], lineupAfter: c.weekLineup[1] }
+            : null,
+        odds: null,
+      }));
   }
   const simulate = (m: TradeModel) =>
     simulatePlayoffOdds(data.teams, data.remaining, data.format, m.season.meanByWeek, m.season.spread, sims, seed, data.playoffWeekStart, data.hasToiletBowl, m.season.teamSpread, undefined, m.live?.games);
@@ -244,6 +253,16 @@ export function findPickups(
     : results.filter((r) => seasonGain(r) > 0).sort((a, b) => seasonGain(b) - seasonGain(a));
   onProgress({ stage: 'done', done: 1, total: 1 });
   return ranked.slice(0, SHOWN).map((r) => ({ add: r.add, drop: r.drop, lineup: r.lineup, week: r.week, odds: r.odds }));
+}
+
+/**
+ * The games a single-week pickup can be aimed at: the regular season's games left, or in the fantasy
+ * playoffs the week being played's games (playoff and toilet bowl), once Sleeper has paired them
+ */
+export function weekGames(data: TradeDataResponse): { week: number; a: number; b: number }[] {
+  if (data.remaining.length) return data.remaining;
+  const live = data.model.live;
+  return live ? live.games.map((g) => ({ week: g.week, a: g.a, b: g.b })) : [];
 }
 
 /** Free agents worth trying for an automatic pickup: healthy, the best few at each position */

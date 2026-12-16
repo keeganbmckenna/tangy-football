@@ -19,12 +19,12 @@ interface RostersTabProps {
   rosterPositions: string[];
   /** A finished season, read from its pre-built file */
   complete?: boolean;
-  /** The trade and waiver tools, shown first while the regular season is on */
+  /** The lineup, trade and waiver tools, shown first while the season has weeks left */
   tools?: ReactNode;
 }
 
 /**
- * Everything about who's on each roster: during the regular season the trade and waiver tools
+ * Everything about who's on each roster: while the season is on the lineup, trade and waiver tools
  * first, then who teams start, pick up and score with, from the season's insights
  */
 export default function RostersTab({ season, teamStats, rosterPositions, complete, tools }: RostersTabProps) {

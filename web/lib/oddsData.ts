@@ -7,6 +7,7 @@ import { scoreEditsFor } from '@/lib/scoreEdits';
 import { savedProjections, withSaved } from '@/lib/savedProjections';
 import { rostersUrl } from '@/lib/sleeper';
 import { backBy, INJURED, missedStreak } from './analyze/availability';
+import { lastPlayoffWeek } from './analyze/playoffRun';
 import { SLEEPER_CONFIG, CACHE_CONFIG, cacheFor, divisionRecordTiebreak, type Tiebreak } from '@/lib/config';
 import type { SleeperLeague, SleeperMatchup, SleeperRoster } from '@/lib/types';
 import {
@@ -463,12 +464,18 @@ export async function loadOddsInputs(league: SleeperLeague, tiebreak: Tiebreak =
     });
   }
 
-  // The lineups managers have set for the next week to be scored
+  // The lineups managers have set for the next week to be scored, a playoff week too (the lineup assistant)
   const nextWeek = lastScoredWeek + 1;
-  const setLineups =
-    nextWeek <= regularSeasonEnd && matchups[nextWeek - 1]
-      ? { week: nextWeek, starters: Object.fromEntries(matchups[nextWeek - 1].map((m) => [m.roster_id, m.starters ?? []])) }
-      : null;
+  const lastWeek = lastPlayoffWeek(playoffWeekStart, settings.playoff_round_type ?? 0, format.playoffTeams);
+  const nextMatchups =
+    nextWeek <= regularSeasonEnd
+      ? matchups[nextWeek - 1]
+      : nextWeek <= lastWeek
+        ? await fetchJson<SleeperMatchup[]>(`${baseUrl}/league/${id}/matchups/${nextWeek}`, CACHE_CONFIG.leagueData).catch(() => null)
+        : null;
+  const setLineups = nextMatchups?.length
+    ? { week: nextWeek, starters: Object.fromEntries(nextMatchups.map((m) => [m.roster_id, m.starters ?? []])) }
+    : null;
 
   const weeklyScores: Record<number, number[]> = Object.fromEntries(teams.map((t) => [t.rosterId, [] as number[]]));
   const remaining: RemainingGame[] = [];

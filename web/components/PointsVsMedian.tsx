@@ -1,7 +1,7 @@
 'use client';
 
 import { useMemo, type ReactNode } from 'react';
-import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from 'recharts';
+import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ReferenceLine, ResponsiveContainer } from 'recharts';
 import LazyMount from '@/components/ui/LazyMount';
 import { TeamStats } from '@/lib/types';
 import { CHART_CONFIG, CHART_THEME } from '@/lib/constants';
@@ -36,25 +36,13 @@ export default function PointsVsMedian({ differenceData, teams, maxWeek, control
     const weeks = Array.from({ length: numWeeks }, (_, i) => i + 1);
 
     return weeks.map((week, index) => {
-      const weekData: Record<string, string | number> = {
-        week: `W${week}`,
-        median: 0, // Median is always 0 in difference view
-      };
+      const weekData: Record<string, string | number> = { week: `W${week}` };
       Object.keys(differenceData).forEach((username) => {
         weekData[username] = differenceData[username][index];
       });
       return weekData;
     });
   }, [differenceData, teams, maxWeek]);
-
-  // Prepare team data with colors for tooltip (including median)
-  const teamColorsWithMedian = useMemo(
-    () => [
-      { username: 'median', teamName: 'Median', color: MEDIAN_COLOR },
-      ...teamColors,
-    ],
-    [teamColors]
-  );
 
   return (
     <SectionCard
@@ -85,7 +73,7 @@ export default function PointsVsMedian({ differenceData, teams, maxWeek, control
                 cursor={{ stroke: CHART_THEME.axis, strokeWidth: 1 }}
                 content={
                   <CustomTooltip
-                    teams={teamColorsWithMedian}
+                    teams={teamColors}
                     valueFormatter={(value) => `${value.toFixed(2)} pts`}
                   />
                 }
@@ -96,19 +84,8 @@ export default function PointsVsMedian({ differenceData, teams, maxWeek, control
                 onMouseLeave={clearHovered}
                 wrapperStyle={{ color: CHART_THEME.legend }}
               />
-              {/* Median line - bold and always visible */}
-              <Line
-                isAnimationActive={false}
-                type="monotone"
-                dataKey="median"
-                name="Median"
-                stroke={MEDIAN_COLOR}
-                strokeWidth={isHovered('median') ? CHART_CONFIG.strokeWidth.medianHovered : CHART_CONFIG.strokeWidth.median}
-                strokeOpacity={isOtherHovered('median') ? CHART_CONFIG.opacity.median : CHART_CONFIG.opacity.default}
-                strokeDasharray="5 5"
-                dot={false}
-                activeDot={{ r: CHART_CONFIG.dotRadius.medianActive }}
-              />
+              {/* The median (always 0 here): a guide line under the teams, not a series to hover or read off */}
+              <ReferenceLine y={0} stroke={MEDIAN_COLOR} strokeWidth={CHART_CONFIG.strokeWidth.median} strokeDasharray="5 5" />
               {/* Team lines */}
               {Object.keys(differenceData).map((username, index) => {
                 const team = teams.find((t) => t.username === username);
