@@ -14,7 +14,7 @@ Brier and log loss per game; differences against the site with 95% intervals boo
 week): every league that week is scored on the same players, so leagues aren't independent draws for a projection change
 (resampling leagues, as projection_blend_odds.py did, gives intervals that are too narrow).
 
-    python projection_v2_odds.py            (WALK=1: the walk-forward fits, 2021-2025)
+    python projection_v2_odds.py            (WALK=1: the walk-forward fits, 2021-2025; SKILL=file: other skill fits)
 """
 import glob, gzip, json, os, sys
 import numpy as np
@@ -27,7 +27,8 @@ LEAGUES = os.path.join(HERE, 'cache', 'leagues')
 FFBRAINS = os.environ.get('FFBRAINS_DIR', os.path.abspath(os.path.join(HERE, '..', '..', '..', 'ffbrains')))
 PROJ = os.path.join(FFBRAINS, 'research', 'projections')
 WALK = os.environ.get('WALK') == '1'  # the walk-forward fits (2021-2025, each season from earlier ones only)
-OUT = os.path.join(HERE, 'cache', 'projection_v2_odds_walk.parquet' if WALK else 'projection_v2_odds.parquet')
+SKILL = os.environ.get('SKILL')  # another skill-position prediction file in ffbrains' cache, e.g. preds2e_stats_walk.parquet (with ESPN)
+OUT = os.path.join(HERE, 'cache', f'projection_v2_odds_{SKILL.split(".")[0]}.parquet' if SKILL else 'projection_v2_odds_walk.parquet' if WALK else 'projection_v2_odds.parquet')
 STATS = ['pass_att', 'pass_cmp', 'pass_yd', 'pass_td', 'pass_int', 'rush_att', 'rush_yd', 'rush_td',
          'rec_tgt', 'rec', 'rec_yd', 'rec_td', 'fum_lost']  # Sleeper's own keys (two_pt is ours, left to Sleeper)
 GAPS = ['site', 'skill', 'K and DEF', 'all']
@@ -44,7 +45,7 @@ def scorer(sc):
 
 
 def ours():
-    p = pd.read_parquet(os.path.join(PROJ, 'cache', 'preds2_stats_walk.parquet' if WALK else 'preds2_stats.parquet'))
+    p = pd.read_parquet(os.path.join(PROJ, 'cache', SKILL or ('preds2_stats_walk.parquet' if WALK else 'preds2_stats.parquet')))
     skill = {(int(r.season), int(r.week), r.player): {s: getattr(r, 'v2_' + s) for s in STATS} for r in p.itertuples()}
     k = pd.read_parquet(os.path.join(PROJ, 'cache', 'kdef_walk.parquet' if WALK else 'kdef_preds.parquet'))
     k = k[k.stats.notna()]
