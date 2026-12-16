@@ -186,7 +186,7 @@ const luckierThan = (team: ScheduleLuckDistributionType) =>
 const record = (s: ExtremeSchedule) => `${formatWinsLabel(s.wins - s.ties / 2)}–${s.losses}${s.ties ? `–${s.ties}` : ''}`;
 
 /** One made-up schedule, folded to its record: the division (if any) and each week's game */
-function ScheduleWeeks({ label, schedule }: { label: string; schedule: ExtremeSchedule }) {
+function ScheduleWeeks({ label, schedule, username }: { label: string; schedule: ExtremeSchedule; username: string }) {
   return (
     <details className="group rounded-lg border border-[var(--border)]">
       <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-2 text-sm hover:bg-[var(--hover)] [&::-webkit-details-marker]:hidden">
@@ -197,7 +197,10 @@ function ScheduleWeeks({ label, schedule }: { label: string; schedule: ExtremeSc
       <div className="px-3 pb-3">
         {schedule.division && (
           <p className="mb-2 text-xs text-[var(--muted)]">
-            Division: <span className="text-[var(--foreground)]">{schedule.division.map(managerName).join(', ')}</span>
+            {/* The team itself first, in bold, then its division mates */}
+            Division:{' '}
+            <span className="font-semibold text-[var(--foreground)]">{managerName(username)}</span>
+            <span className="text-[var(--foreground)]">{schedule.division.map((u) => `, ${managerName(u)}`).join('')}</span>
           </p>
         )}
         <table className="w-full text-xs tabular-nums">
@@ -230,8 +233,8 @@ function ScheduleExtremes({ teams, username, maxWeek, divisionSize }: { teams: S
   if (!extremes) return null;
   return (
     <div className="mt-2 grid gap-2 sm:grid-cols-2 sm:items-start">
-      <ScheduleWeeks label="Best schedule" schedule={extremes.best} />
-      <ScheduleWeeks label="Worst schedule" schedule={extremes.worst} />
+      <ScheduleWeeks label="Best schedule" schedule={extremes.best} username={username} />
+      <ScheduleWeeks label="Worst schedule" schedule={extremes.worst} username={username} />
     </div>
   );
 }
