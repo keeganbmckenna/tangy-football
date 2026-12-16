@@ -1,8 +1,9 @@
 'use client';
 
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import LuckBreakdown from '@/components/LuckBreakdown';
 import ScheduleLuckDistribution from '@/components/ScheduleLuckDistribution';
+import { scheduleDivisionSize } from '@/lib/analyze/scheduleExtremes';
 import Segmented from '@/components/ui/Segmented';
 import type { PlayEveryoneStats, ScheduleLuckSimulation, TeamStats, WeekMatchup } from '@/lib/types';
 
@@ -19,6 +20,7 @@ export default function LuckCard(props: {
 }) {
   const [chosen, setView] = useState(remembered);
   const hasSchedules = !!props.schedules && props.schedules.teams.length > 0;
+  const divisionSize = useMemo(() => scheduleDivisionSize(props.teams, props.matchups), [props.teams, props.matchups]);
   const view = hasSchedules ? chosen : 'scoring';
   const pick = (v: typeof chosen) => {
     remembered = v;
@@ -36,7 +38,7 @@ export default function LuckCard(props: {
     />
   ) : undefined;
   return view === 'schedules' ? (
-    <ScheduleLuckDistribution data={props.schedules} controls={controls} />
+    <ScheduleLuckDistribution data={props.schedules} controls={controls} teams={props.teams} maxWeek={props.maxWeek} divisionSize={divisionSize} />
   ) : (
     <LuckBreakdown teams={props.teams} playEveryone={props.playEveryone} matchups={props.matchups} maxWeek={props.maxWeek} controls={controls} />
   );

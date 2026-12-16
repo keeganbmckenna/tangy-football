@@ -1174,7 +1174,7 @@ export default function App() {
             ) : (
               <ErrorBoundary>
                 <section>
-                  <ScheduleLuckDistribution data={scheduleLuckSimulation} />
+                  <ScheduleLuckDistribution data={scheduleLuckSimulation} teams={teamStats} />
                 </section>
               </ErrorBoundary>
             )}

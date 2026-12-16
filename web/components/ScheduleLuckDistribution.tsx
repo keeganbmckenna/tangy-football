@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, type ReactNode } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell } from 'recharts';
 import LazyMount from '@/components/ui/LazyMount';
 import SectionCard from '@/components/ui/SectionCard';
@@ -8,6 +8,9 @@ import { CHART_THEME } from '@/lib/constants';
 import { useTapTooltip } from '@/hooks/useTapTooltip';
 import { ManagerLink } from '@/hooks/useManagerLink';
 import { useMyTeam } from '@/hooks/useMyTeam';
+import { extremeSchedules, type ExtremeSchedule } from '@/lib/analyze/scheduleExtremes';
+import type { ScheduleLuckTeam } from '@/lib/analyze/scheduleLuck';
+import { managerName } from '@/lib/managerName';
 import {
   ScheduleLuckSimulation,
   ScheduleLuckDistribution as ScheduleLuckDistributionType,
@@ -18,6 +21,12 @@ interface ScheduleLuckDistributionProps {
   data: ScheduleLuckSimulation | null;
   /** A toggle shown above the teams (LuckCard's) */
   controls?: ReactNode;
+  /** The teams' weekly scores, for each team's best and worst schedule */
+  teams?: ScheduleLuckTeam[];
+  /** The weeks simulated (the regular season's scored weeks) */
+  maxWeek?: number;
+  /** Division size when the league is scheduled division-first (scheduleDivisionSize): each schedule shows its division */
+  divisionSize?: number | null;
 }
 
 interface TooltipProps {
@@ -119,10 +128,14 @@ const buildChartData = (
   }
 
   const bins: ScheduleSimulationOutcome[] = [];
-  const totalSteps = Math.floor((maxWins - minWins) / step);
+  // Whole wins only for a team that never tied anyone on points (another team's tie adds halves elsewhere)
+  const whole = [...outcomeMap.keys()].every((w) => Number.isInteger(w));
+  const from = whole ? Math.ceil(minWins) : minWins;
+  const by = whole ? Math.max(1, step) : step;
+  const totalSteps = Math.floor((maxWins - from) / by);
 
   for (let index = 0; index <= totalSteps; index += 1) {
-    const wins = normalizeWins(minWins + step * index);
+    const wins = normalizeWins(from + by * index);
     const outcome = outcomeMap.get(wins) ?? { wins, count: 0, frequency: 0 };
     bins.push(outcome);
   }
@@ -169,7 +182,60 @@ const quantile = (outcomes: ScheduleSimulationOutcome[], q: number) => {
 const luckierThan = (team: ScheduleLuckDistributionType) =>
   team.outcomes.reduce((s, o) => s + (o.wins < team.actualWins ? o.frequency : o.wins === team.actualWins ? o.frequency / 2 : 0), 0);
 
-export default function ScheduleLuckDistribution({ data, controls }: ScheduleLuckDistributionProps) {
+const record = (s: ExtremeSchedule) => `${formatWinsLabel(s.wins - s.ties / 2)}–${s.losses}${s.ties ? `–${s.ties}` : ''}`;
+
+/** One made-up schedule, folded to its record: the division (if any) and each week's game */
+function ScheduleWeeks({ label, schedule }: { label: string; schedule: ExtremeSchedule }) {
+  return (
+    <details className="group rounded-lg border border-[var(--border)]">
+      <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-2 text-sm hover:bg-[var(--hover)] [&::-webkit-details-marker]:hidden">
+        <span aria-hidden className="text-[var(--muted)] transition-transform group-open:rotate-90">›</span>
+        <span className="text-[var(--foreground)]">{label}</span>
+        <span className="ml-auto font-semibold tabular-nums text-[var(--foreground)]">{record(schedule)}</span>
+      </summary>
+      <div className="px-3 pb-3">
+        {schedule.division && (
+          <p className="mb-2 text-xs text-[var(--muted)]">
+            Division: <span className="text-[var(--foreground)]">{schedule.division.map(managerName).join(', ')}</span>
+          </p>
+        )}
+        <table className="w-full text-xs tabular-nums">
+          <tbody>
+            {schedule.games.map((g) => (
+              <tr key={g.week} className="border-t border-[var(--border)] first:border-t-0">
+                <td className="py-1 pr-2 text-[var(--muted)]">W{g.week}</td>
+                <td className="py-1 pr-2 text-[var(--foreground)]">{g.opponent ? managerName(g.opponent) : 'Bye'}</td>
+                <td className="py-1 pr-2 text-right text-[var(--muted)]">
+                  {g.against === null ? '' : `${g.points.toFixed(1)}–${g.against.toFixed(1)}`}
+                </td>
+                <td
+                  className="w-4 py-1 text-right font-semibold"
+                  style={{ color: g.result === 'W' ? 'var(--success-text)' : g.result === 'L' ? 'var(--danger-text)' : 'var(--muted)' }}
+                >
+                  {g.result ?? ''}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </details>
+  );
+}
+
+/** A team's best and worst possible schedules with its real scores (computed when its row opens) */
+function ScheduleExtremes({ teams, username, maxWeek, divisionSize }: { teams: ScheduleLuckTeam[]; username: string; maxWeek?: number; divisionSize?: number | null }) {
+  const extremes = useMemo(() => extremeSchedules(teams, username, maxWeek, divisionSize ?? null), [teams, username, maxWeek, divisionSize]);
+  if (!extremes) return null;
+  return (
+    <div className="mt-2 grid gap-2 sm:grid-cols-2 sm:items-start">
+      <ScheduleWeeks label="Best schedule" schedule={extremes.best} />
+      <ScheduleWeeks label="Worst schedule" schedule={extremes.worst} />
+    </div>
+  );
+}
+
+export default function ScheduleLuckDistribution({ data, controls, teams, maxWeek, divisionSize }: ScheduleLuckDistributionProps) {
   // One popup at a time across the teams' charts
   const tapTooltip = useTapTooltip();
   const me = useMyTeam();
@@ -286,6 +352,7 @@ export default function ScheduleLuckDistribution({ data, controls }: ScheduleLuc
                   </BarChart>
                 </ResponsiveContainer>
               </LazyMount>
+              {teams && <ScheduleExtremes teams={teams} username={team.username} maxWeek={maxWeek} divisionSize={divisionSize} />}
             </div>
               )}
             </li>
