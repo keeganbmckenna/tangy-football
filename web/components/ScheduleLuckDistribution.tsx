@@ -16,6 +16,7 @@ import {
   ScheduleLuckDistribution as ScheduleLuckDistributionType,
   ScheduleSimulationOutcome,
 } from '@/lib/types';
+import Chevron from '@/components/ui/Chevron';
 
 interface ScheduleLuckDistributionProps {
   data: ScheduleLuckSimulation | null;
@@ -189,7 +190,7 @@ function ScheduleWeeks({ label, schedule }: { label: string; schedule: ExtremeSc
   return (
     <details className="group rounded-lg border border-[var(--border)]">
       <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-2 text-sm hover:bg-[var(--hover)] [&::-webkit-details-marker]:hidden">
-        <span aria-hidden className="text-[var(--muted)] transition-transform group-open:rotate-90">›</span>
+        <Chevron className="text-[var(--muted)] group-open:rotate-90" />
         <span className="text-[var(--foreground)]">{label}</span>
         <span className="ml-auto font-semibold tabular-nums text-[var(--foreground)]">{record(schedule)}</span>
       </summary>
@@ -292,7 +293,7 @@ export default function ScheduleLuckDistribution({ data, controls, teams, maxWee
                 aria-expanded={isOpen}
                 className="grid w-full grid-cols-[1rem_minmax(0,7.5rem)_1fr_4.5rem] items-center gap-2 px-4 py-2.5 text-left hover:bg-[var(--hover)] sm:grid-cols-[1rem_12rem_1fr_7rem] sm:px-6"
               >
-                <span aria-hidden className={`text-[var(--muted)] transition-transform ${isOpen ? 'rotate-90' : ''}`}>›</span>
+                <Chevron open={isOpen} className="text-[var(--muted)]" />
                 <span className="min-w-0">
                   <span className="block truncate text-sm font-semibold text-[var(--foreground)]">{team.teamName}</span>
                   <span className="block truncate text-xs text-[var(--muted)]">{formatWinsLabel(team.actualWins)} wins</span>

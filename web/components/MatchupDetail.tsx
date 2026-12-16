@@ -14,6 +14,7 @@ import ShareButton from '@/components/ui/ShareButton';
 import { usePageTitle } from '@/hooks/usePageTitle';
 import { useBackToClose } from '@/hooks/useBackToClose';
 import { PlayerLink } from '@/hooks/usePlayerLink';
+import Chevron from '@/components/ui/Chevron';
 
 export interface MatchupPlayer {
   playerId: string;
@@ -379,7 +380,7 @@ export default function MatchupDetail({ title, a, b, slots, projLabel = 'proj', 
                     <td className="pb-2 pl-1.5 pt-4 text-xs font-semibold text-[var(--muted)]">{benchNote(benchTotal(benchA), missedA)}</td>
                     <td className="pb-2 pt-4 text-center">
                       <button type="button" aria-expanded={benchOpen} aria-label={benchOpen ? 'Hide the benches' : 'Show the benches'} className="text-sm text-[var(--muted)]">
-                        <span aria-hidden className={`inline-block transition-transform ${benchOpen ? 'rotate-90' : ''}`}>›</span>
+                        <Chevron open={benchOpen} />
                       </button>
                     </td>
                     <td className="pb-2 pr-1.5 pt-4 text-right text-xs font-semibold text-[var(--muted)]">{benchNote(benchTotal(benchB), missedB)}</td>

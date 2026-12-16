@@ -37,6 +37,7 @@ import {
 } from '@/lib/analyze/playoffOdds';
 import Segmented from '@/components/ui/Segmented';
 import type { TeamStats } from '@/lib/types';
+import Chevron from '@/components/ui/Chevron';
 
 interface PlayoffPictureProps {
   /** Current season's team stats, for names and divisions */
@@ -725,7 +726,7 @@ export default function PlayoffPicture({ teamStats }: PlayoffPictureProps) {
                       <li key={t.rosterId}>
                         <details className="group">
                           <summary className="flex cursor-pointer list-none items-start gap-2 px-4 py-3 hover:bg-[var(--hover)] [&::-webkit-details-marker]:hidden">
-                            <span aria-hidden className="mt-0.5 inline-block text-[var(--muted)] transition-transform group-open:rotate-90">›</span>
+                            <Chevron className="mt-0.5 text-[var(--muted)] group-open:rotate-90" />
                             <div className="min-w-0 flex-1">
                               {header(t)}
                               {top && (

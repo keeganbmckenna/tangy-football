@@ -15,6 +15,7 @@ import {
   type SideKey,
 } from '@/lib/analyze/whatItTakes';
 import type { SleeperMatchup } from '@/lib/types';
+import Chevron from '@/components/ui/Chevron';
 
 /** Remembers, per viewer, whether the panel is collapsed */
 const OPEN_KEY = 'tangy-football:what-it-takes-open';
@@ -77,7 +78,7 @@ export default function WhatItTakes({ model, leftRosterId, names, matchups, proj
   const heading = (
     <summary className="flex cursor-pointer list-none items-center justify-between text-xs font-semibold uppercase tracking-wider text-[var(--muted)] [&::-webkit-details-marker]:hidden">
       What each team needs
-      <span aria-hidden className={`inline-block text-sm transition-transform ${open ? 'rotate-90' : ''}`}>›</span>
+      <Chevron open={open} className="text-sm" />
     </summary>
   );
   const box = 'mx-1.5 mb-4 rounded-lg border border-[var(--border)] bg-[var(--surface)] p-3 text-sm';

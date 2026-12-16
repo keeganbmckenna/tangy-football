@@ -21,6 +21,7 @@ import type { TradeHistoryResponse, TradeHistorySide } from '@/lib/analyze/trade
 import { signed, ppChange } from '@/lib/format';
 import LineupWeeks from '@/components/LineupWeeks';
 import { AvatarImage } from '@/components/ui/TeamAvatar';
+import Chevron from '@/components/ui/Chevron';
 
 interface TradeHistoryProps {
   history: HistoryData;
@@ -348,7 +349,7 @@ export default function TradeHistory({ history }: TradeHistoryProps) {
               : `${moved.length} team${moved.length === 1 ? '' : 's'} moved half a point+`}
             {myMove !== null && <> <span className="whitespace-nowrap font-semibold text-[var(--foreground)]">· you {myMove}</span></>}
           </span>
-          <span className="shrink-0 text-[var(--muted)] transition-transform group-open:rotate-90" aria-hidden="true">›</span>
+          <Chevron className="shrink-0 text-[var(--muted)] group-open:rotate-90" />
         </summary>
         {/* One row per team: playoffs before, after and the change, the title's the same. On a narrow phone the
             table scrolls sideways with the names pinned. Numbers without % (the headings say so) to fit a phone */}

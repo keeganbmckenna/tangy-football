@@ -11,6 +11,7 @@ import { lineupByWeek, weeklyOutlook, type RosterChange, type TradeDataResponse,
 import type { TeamStats } from '@/lib/types';
 import { signed, ppChange, ppTone } from '@/lib/format';
 import { mineRow, useMyTeam } from '@/hooks/useMyTeam';
+import Chevron from '@/components/ui/Chevron';
 
 /** One team a move changes: its roster before and after (as shown), and what it sent away */
 export interface ImpactSide {
@@ -327,7 +328,7 @@ export default function MoveImpact({
                 })()}
               </span>
             </span>
-            <span className="shrink-0 text-xl text-[var(--muted)] transition-transform group-open:rotate-90" aria-hidden="true">›</span>
+            <Chevron className="shrink-0 text-xl text-[var(--muted)] group-open:rotate-90" />
           </summary>
           <p className="mb-3 mt-2 text-sm text-[var(--muted)]">
             Playoff spots are fixed, so what {one ? 'this move gains' : 'the two sides gain'} comes out of everyone else&apos;s odds: mostly

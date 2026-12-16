@@ -5,6 +5,7 @@ import SectionCard from '@/components/ui/SectionCard';
 import Term from '@/components/ui/Term';
 import { fetchFirst, useSharedFetch } from '@/hooks/useSharedFetch';
 import { gameAccuracy, playoffAccuracy, type AccuracyData, type AccuracySummary, type Band } from '@/lib/analyze/accuracy';
+import Chevron from '@/components/ui/Chevron';
 
 export { ACCURACY_LINK, OPEN_ACCURACY_EVENT, AccuracyLink } from '@/components/ui/AccuracyLink';
 
@@ -139,7 +140,7 @@ export default function OddsAccuracy({ focus = 0 }: { focus?: number }) {
           {games && playoffs && (
             <details open={open} onToggle={(e) => e.currentTarget.open !== open && toggle(e.currentTarget.open)}>
               <summary className="flex cursor-pointer list-none items-center gap-1 text-xs font-semibold uppercase tracking-wider text-[var(--muted)] hover:text-[var(--foreground)] [&::-webkit-details-marker]:hidden">
-                <span aria-hidden className={`inline-block text-sm transition-transform ${open ? 'rotate-90' : ''}`}>›</span>
+                <Chevron open={open} className="text-sm" />
                 {open ? 'Hide the details' : 'Show the details'}
               </summary>
               <div className="mt-3 space-y-4">

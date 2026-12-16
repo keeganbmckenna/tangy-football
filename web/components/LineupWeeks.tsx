@@ -3,6 +3,7 @@
 import type { ReactNode } from 'react';
 import type { LineupWeek } from '@/lib/analyze/trade';
 import { signed } from '@/lib/format';
+import Chevron from '@/components/ui/Chevron';
 
 const tone = (d: number) => (Math.abs(d) < 0.05 ? 'var(--muted)' : d > 0 ? 'var(--success-text)' : 'var(--danger-text)');
 
@@ -38,7 +39,7 @@ export default function LineupWeeks({ rows, summary }: { rows: LineupWeek[]; sum
     <details className="group">
       <summary className="flex w-fit cursor-pointer list-none items-center gap-1 [&::-webkit-details-marker]:hidden">
         <span>{summary}</span>
-        <span aria-hidden className="inline-block transition-transform group-open:rotate-90">›</span>
+        <Chevron className="group-open:rotate-90" />
       </summary>
       <table className="mt-1 text-xs tabular-nums">
         <thead>

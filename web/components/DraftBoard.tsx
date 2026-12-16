@@ -25,6 +25,7 @@ import {
   type TeamCore,
 } from '@/lib/analyze/draft';
 import type { LeagueData } from '@/lib/types';
+import Chevron from '@/components/ui/Chevron';
 
 interface DraftBoardProps {
   season: string;
@@ -155,7 +156,7 @@ function AuctionBoard({ data, leagueData, core }: { data: DraftData; leagueData:
             aria-expanded={isOpen}
             className="flex w-full items-baseline gap-2 px-3 py-3 text-left hover:bg-[var(--hover)] sm:px-6"
           >
-            <span aria-hidden className={`inline-block text-[var(--muted)] transition-transform ${isOpen ? 'rotate-90' : ''}`}>›</span>
+            <Chevron open={isOpen} className="self-center text-[var(--muted)]" />
             <span className="text-sm font-bold text-[var(--foreground)]">{teamNameForRoster(leagueData, team.rosterId)}</span>
             <span className="text-xs text-[var(--muted)]">
               {team.picks.length} picks · ${team.spent} spent · {(team.core ?? 0).toFixed(1)}/wk core
