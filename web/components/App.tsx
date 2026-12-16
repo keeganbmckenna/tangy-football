@@ -341,7 +341,7 @@ export default function App() {
   // The lineup, trade and waiver tools (at the top of Rosters): this season, from the draft until its
   // last playoff week is scored (trades close at the deadline; lineups and pickups still matter)
   const showTradeTools = isCurrentSeason && !!leagueData && !!leagueSettings
-    && leagueData.league.status === 'in_season'
+    && (leagueData.league.status === 'in_season' || leagueData.league.status === 'post_season')
     && leagueData.lastScoredWeek < leagueSettings.lastPlayoffWeek;
   // The week being played or up next, regular season or playoffs (shown live on the Overview)
   const liveWeek = leagueData && leagueSettings
