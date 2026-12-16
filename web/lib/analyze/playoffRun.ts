@@ -101,6 +101,11 @@ export interface RunTeamOdds {
   first: number;
   /** Chance of playing in its bracket's first-place game (the final, or the last-place game) */
   final: number;
+  /**
+   * Its chance of finishing first if it advances from the game it's playing in the week being played
+   * (wins it; in a toilet bowl, loses it). Undefined when it has no undecided game that week (a bye).
+   */
+  ifAdvances?: number;
 }
 
 export interface PlayoffRun {
@@ -279,6 +284,11 @@ export function simulatePlayoffRun(input: RunInput): PlayoffRun {
 
   const firstCount = new Map<number, number>();
   const finalCount = new Map<number, number>();
+  // Teams playing an undecided game in the week being played: runs where they advance from it, and
+  // where they advance and finish first
+  const advNow = new Map<number, number>();
+  const advNowFirst = new Map<number, number>();
+  const playingNow = new Set<number>();
   const t1AdvCount = new Map<RunGame, number>();
   const playedCount = new Map<RunGame, number>();
   const bump = (m: Map<number, number>, id: number) => m.set(id, (m.get(id) ?? 0) + 1);
@@ -288,6 +298,7 @@ export function simulatePlayoffRun(input: RunInput): PlayoffRun {
     const adv = new Map<RunGame, number>();
     const oth = new Map<RunGame, number>();
     const pair = new Map<RunGame, [number, number]>();
+    const advancedNow: number[] = [];
     for (const r of rounds) {
       for (const [bracket] of brackets) {
         const roundGames = games.filter((g) => g.bracket === bracket && g.r === r);
@@ -326,18 +337,28 @@ export function simulatePlayoffRun(input: RunInput): PlayoffRun {
           }
           adv.set(g, winner);
           oth.set(g, winner === a ? b : a);
+          if (g.advanced === null && g.weeks.includes(week)) {
+            playingNow.add(a).add(b);
+            advancedNow.push(winner);
+          }
           playedCount.set(g, (playedCount.get(g) ?? 0) + 1);
           // Chance the game's first slot advances, for games with both teams set
           if (g.t1 !== null && g.t2 !== null && winner === g.t1) t1AdvCount.set(g, (t1AdvCount.get(g) ?? 0) + 1);
         }
       }
     }
+    const firsts = new Set<number>();
     for (const [bracket] of brackets) {
       const f = firstGame(bracket);
       if (!f || !adv.has(f)) continue;
+      firsts.add(adv.get(f)!);
       bump(firstCount, adv.get(f)!);
       bump(finalCount, adv.get(f)!);
       bump(finalCount, oth.get(f)!);
+    }
+    for (const id of advancedNow) {
+      bump(advNow, id);
+      if (firsts.has(id)) bump(advNowFirst, id);
     }
   }
 
@@ -407,7 +428,8 @@ export function simulatePlayoffRun(input: RunInput): PlayoffRun {
     for (const id of ids) {
       const first = (firstCount.get(id) ?? 0) / sims;
       const alive = canFinishFirst(bracket).has(id);
-      teams.push({ rosterId: id, bracket, alive, first: alive ? first : 0, final: (finalCount.get(id) ?? 0) / sims });
+      const ifAdvances = alive && playingNow.has(id) && advNow.get(id) ? (advNowFirst.get(id) ?? 0) / advNow.get(id)! : undefined;
+      teams.push({ rosterId: id, bracket, alive, first: alive ? first : 0, final: (finalCount.get(id) ?? 0) / sims, ...(ifAdvances !== undefined ? { ifAdvances } : {}) });
     }
   }
   teams.sort((a, b) => (a.bracket === b.bracket ? b.first - a.first || b.final - a.final : a.bracket === 'winners' ? -1 : 1));

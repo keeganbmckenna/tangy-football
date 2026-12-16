@@ -66,10 +66,14 @@ export function ChampionBanner({ leagueData }: { leagueData: LeagueData }) {
   );
 }
 
-/** One team's odds: photo, name and seed, a bar, the chance */
-function OddsRow({ team, seed, name, avatar, mine, tone }: { team: RunTeamOdds; seed?: number; name: string; avatar: string | null; mine: boolean; tone: 'title' | 'last' }) {
+// A list's columns: photo, name and bar, the chance now, and (in a week with games to play) the chance after this week's result
+const ODDS_COLUMNS = 'grid-cols-[auto_minmax(0,1fr)_auto]';
+const ODDS_COLUMNS_IF = 'grid-cols-[auto_minmax(0,1fr)_3.25rem_4.5rem]';
+
+/** One team's odds: photo, name and seed, a bar, the chance, and its chance if it advances this week */
+function OddsRow({ team, seed, name, avatar, mine, tone, ifColumn }: { team: RunTeamOdds; seed?: number; name: string; avatar: string | null; mine: boolean; tone: 'title' | 'last'; ifColumn: boolean }) {
   return (
-    <li className={`grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 rounded-md px-2 py-1.5 ${mine ? 'bg-[var(--info-bg)]' : ''}`}>
+    <li className={`grid ${ifColumn ? ODDS_COLUMNS_IF : ODDS_COLUMNS} items-center gap-x-3 rounded-md px-2 py-1.5 ${mine ? 'bg-[var(--info-bg)]' : ''}`}>
       <TeamAvatar url={avatar} name={name} size="h-7 w-7" />
       <div className="min-w-0">
         <div className="flex items-baseline gap-1.5">
@@ -81,6 +85,9 @@ function OddsRow({ team, seed, name, avatar, mine, tone }: { team: RunTeamOdds; 
         </div>
       </div>
       <span className="text-right text-sm font-semibold tabular-nums text-[var(--foreground)]">{formatOdds(team.first)}</span>
+      {ifColumn && (
+        <span className="text-right text-sm tabular-nums text-[var(--muted)]">{team.ifAdvances !== undefined ? formatOdds(team.ifAdvances) : 'Bye'}</span>
+      )}
     </li>
   );
 }
@@ -113,18 +120,28 @@ export function PlayoffOddsCard({ leagueData }: { leagueData: LeagueData }) {
   }
   if (!run || (run.champion !== null && (run.lastPlace !== null || !toiletBowl))) return null;
   const name = (id: number) => getTeamName(id, leagueData).name;
-  const list = (bracket: 'winners' | 'losers', title: string, tone: 'title' | 'last', outWord: string) => {
+  const list = (bracket: 'winners' | 'losers', title: string, tone: 'title' | 'last', outWord: string, ifWord: string) => {
     const teams = run.teams.filter((t) => t.bracket === bracket);
     if (!teams.length) return null;
     const alive = teams.filter((t) => t.alive);
     const out = teams.filter((t) => !t.alive);
     const seeds = bracketSeeds((bracket === 'winners' ? leagueData.winnersBracket : leagueData.losersBracket) ?? []);
+    // Each team's odds after this week's result, while the week has games to play
+    const ifColumn = alive.some((t) => t.ifAdvances !== undefined);
     return (
       <div>
-        <h3 className="mb-1 text-sm font-semibold text-[var(--foreground)]">{title}</h3>
+        {ifColumn ? (
+          <div className={`mb-1 grid ${ODDS_COLUMNS_IF} items-end gap-x-3 px-2`}>
+            <h3 className="col-span-2 text-sm font-semibold text-[var(--foreground)]">{title}</h3>
+            <span className="text-right text-xs text-[var(--muted)]">Now</span>
+            <span className="text-right text-xs text-[var(--muted)]">{ifWord}</span>
+          </div>
+        ) : (
+          <h3 className="mb-1 text-sm font-semibold text-[var(--foreground)]">{title}</h3>
+        )}
         <ol className="space-y-0.5">
           {alive.map((t) => (
-            <OddsRow key={t.rosterId} team={t} seed={seeds[t.rosterId]} name={name(t.rosterId)} avatar={teamAvatarUrl(leagueData, t.rosterId)} mine={t.rosterId === me.rosterId} tone={tone} />
+            <OddsRow key={t.rosterId} team={t} seed={seeds[t.rosterId]} name={name(t.rosterId)} avatar={teamAvatarUrl(leagueData, t.rosterId)} mine={t.rosterId === me.rosterId} tone={tone} ifColumn={ifColumn} />
           ))}
         </ol>
         {out.length > 0 && (
@@ -147,13 +164,14 @@ export function PlayoffOddsCard({ leagueData }: { leagueData: LeagueData }) {
           Every game still to play, played out 20,000 times. A settled game stands; the week being played counts its live
           odds (the Live tab&apos;s), so these move with the scores; later rounds come from each team&apos;s expected score
           (its best lineup&apos;s projections and its season scoring, as the playoff odds were all season). In the toilet bowl the lower
-          score moves on, and the loser of its final finishes last.
+          score moves on, and the loser of its final finishes last. With a win (in the toilet bowl, a loss): the odds in the
+          runs where the team gets through this week&apos;s game.
         </span>
       }
     >
       <div className="grid grid-cols-1 gap-6 p-4 sm:p-6 md:grid-cols-2">
-        {list('winners', '🏆 Title odds', 'title', 'Out')}
-        {toiletBowl && run.lastPlace === null && list('losers', '💩 Odds of finishing last', 'last', 'Safe')}
+        {list('winners', '🏆 Title odds', 'title', 'Out', 'With a win')}
+        {toiletBowl && run.lastPlace === null && list('losers', '💩 Odds of finishing last', 'last', 'Safe', 'With a loss')}
       </div>
     </SectionCard>
   );

@@ -46,6 +46,17 @@ function input(over: Partial<RunInput> = {}): RunInput {
 const odds = (run: ReturnType<typeof simulatePlayoffRun>, id: number) => run.teams.find((t) => t.rosterId === id)!;
 
 describe('simulatePlayoffRun', () => {
+  it("gives each team playing this week its odds if it gets through, and none for a bye", () => {
+    const run = simulatePlayoffRun(input());
+    // Equal teams: the 4 seed needs two more wins after this week's, the toilet bowl's 4 seed two more losses
+    expect(odds(run, 4).ifAdvances).toBeCloseTo(0.25, 1);
+    expect(odds(run, 9).ifAdvances).toBeCloseTo(0.25, 1);
+    expect(odds(run, 1).ifAdvances).toBeUndefined();
+    expect(odds(run, 12).ifAdvances).toBeUndefined();
+    // Getting through is the only way on: the odds now are the chance of it times the odds after it
+    for (const id of [3, 4, 5, 6]) expect(odds(run, id).first).toBeCloseTo(0.5 * odds(run, id).ifAdvances!, 2);
+  });
+
   it('gives teams with a bye half again the title odds when everyone is equal', () => {
     const run = simulatePlayoffRun(input());
     const title = W.map((id) => odds(run, id).first);
