@@ -17,7 +17,11 @@ league, 2018-2021, used by the other-league backtests; Sleeper's projections sta
     python scripts/archive_season.py [season ...] [--force]
 
 Caveats: projections are what Sleeper's archive holds (made before each week's games), but
-the injury statuses inside them are as of when they're fetched, not as of the game.
+the injury statuses inside them are as of when they're fetched, not as of the game. From 2026
+Sleeper blanks the projections of players hurt in a game days after it, so rows it has blanked
+get the projection saved at kickoff (web/lib/savedProjections.ts), read from the deployed site's
+/api/saved-projections (SAVED_PROJECTIONS_FROM, default the production site); a saved one that
+was estimated is marked "estimated": true in its row.
 """
 import argparse
 import datetime as dt
@@ -37,6 +41,7 @@ API = 'https://api.sleeper.app/v1'
 LEAGUE_ID = os.environ.get('LEAGUE_ID') or newest_league_id()
 WEEKS = range(1, 19)
 POSITIONS = '&'.join(f'position%5B%5D={p}' for p in ['QB', 'RB', 'WR', 'TE', 'K', 'DEF'])
+SAVED_FROM = os.environ.get('SAVED_PROJECTIONS_FROM', 'https://tangy-football.vercel.app').rstrip('/')
 
 
 def get(url):
@@ -49,6 +54,28 @@ def get(url):
             if attempt == 5:
                 raise
             time.sleep(2 ** attempt)
+
+
+def projects_points(stats):
+    return any((stats or {}).get(k, 0) > 0 for k in ('pts_ppr', 'pts_half_ppr', 'pts_std'))
+
+
+def projections(season, w):
+    """Sleeper's projections for a week, with each row it blanked after kickoff filled from the
+    projections saved then (only seasons from 2026, when the saving began)"""
+    rows = get(f'https://api.sleeper.com/projections/nfl/{season}/{w}?season_type=regular&{POSITIONS}')
+    if int(season) < 2026:
+        return rows
+    saved = get(f'{SAVED_FROM}/api/saved-projections/{season}/{w}')
+    for r in rows:
+        s = saved.get(r.get('player_id'))
+        if s and not projects_points(r.get('stats')):
+            r['stats'] = dict(s['s'])
+            r['team'] = r.get('team') or s.get('t')
+            r['game_id'] = r.get('game_id') or s.get('g')
+            if s.get('e'):
+                r['estimated'] = True
+    return rows
 
 
 def save(folder, name, data):
@@ -83,7 +110,7 @@ def archive(league, players):
     for w in WEEKS:
         save(folder, f'matchups/{w}', get(f'{API}/league/{lid}/matchups/{w}'))
         save(folder, f'transactions/{w}', get(f'{API}/league/{lid}/transactions/{w}'))
-        save(folder, f'projections/{w}', get(f'https://api.sleeper.com/projections/nfl/{season}/{w}?season_type=regular&{POSITIONS}'))
+        save(folder, f'projections/{w}', projections(season, w))
         save(folder, f'stats/{w}', get(f'{API}/stats/nfl/regular/{season}/{w}'))
     save(folder, 'players', players)
     save(folder, 'manifest', {'season': season, 'leagueId': lid, 'archivedAt': dt.datetime.now(dt.timezone.utc).isoformat(timespec='seconds'),

@@ -5,6 +5,7 @@
  * with its caches (lib/chat/leagueSources.ts); scripts/build-ask-db.ts uses it as it is.
  */
 
+import { savedProjections, withSaved } from '@/lib/savedProjections';
 import { withScoreEdits } from '@/lib/scoreEdits';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -108,7 +109,8 @@ export async function fetchWeekProjections(season: string, week: number): Promis
   const query = POSITIONS.map((p) => `position%5B%5D=${p}`).join('&');
   const res = await fetch(`${PROJECTIONS_URL}/${season}/${week}?season_type=regular&${query}`, { cache: 'no-store', signal: AbortSignal.timeout(20_000) });
   if (!res.ok) throw new Error(`Sleeper projections ${season} week ${week}: ${res.status}`);
-  return cutProjections((await res.json()) as ProjectionResponseRow[]);
+  // Rows Sleeper blanked after kickoff (players hurt in the game) get the projection saved then
+  return cutProjections(withSaved((await res.json()) as ProjectionResponseRow[], await savedProjections(season, week)));
 }
 
 /** Plain fetching with a couple of retries (the build script) */

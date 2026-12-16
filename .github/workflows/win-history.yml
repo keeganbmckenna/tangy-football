@@ -43,6 +43,10 @@ jobs:
         run: uv run python scripts/build_play_timelines.py ${{ steps.season.outputs.season }} --recent 2
       - name: Win history
         working-directory: web
+        # Projections Sleeper blanked after kickoff (players hurt in a game) come from the ones saved
+        # then, which the site serves (web/lib/savedProjections.ts): this job has no Redis access
+        env:
+          SAVED_PROJECTIONS_FROM: https://tangy-football.vercel.app
         run: npx tsx scripts/build-win-history.ts ${{ steps.season.outputs.season }} --recent 2
       - name: Odds accuracy (the Playoffs tab's "How accurate are the odds?")
         working-directory: web

@@ -4,6 +4,7 @@
  */
 
 import { scoreEditsFor } from '@/lib/scoreEdits';
+import { savedProjections, withSaved } from '@/lib/savedProjections';
 import { rostersUrl } from '@/lib/sleeper';
 import { backBy, INJURED, missedStreak } from './analyze/availability';
 import { SLEEPER_CONFIG, CACHE_CONFIG, cacheFor, divisionRecordTiebreak, type Tiebreak } from '@/lib/config';
@@ -91,13 +92,19 @@ export function projectedPoints(position: string, stats: Record<string, number> 
 }
 
 /**
- * Every player's half-PPR projection for one week (null if unavailable).
+ * Every player's half-PPR projection for one week (null if unavailable), as it stood at kickoff
+ * for players Sleeper has blanked since (lib/savedProjections.ts).
  * Too big for the fetch cache, so callers cache what they build from it.
  */
 export async function weekProjections(season: string, week: number): Promise<Record<string, ProjectedPlayer> | null> {
   try {
     const query = POSITIONS.map((p) => `position%5B%5D=${p}`).join('&');
-    const rows = await fetchJson<ProjectionRow[]>(`${PROJECTIONS_URL}/${season}/${week}?season_type=regular&${query}`, false);
+    // Rows Sleeper blanked after kickoff (players hurt in the game) get the projection saved then
+    const [fetched, saved] = await Promise.all([
+      fetchJson<ProjectionRow[]>(`${PROJECTIONS_URL}/${season}/${week}?season_type=regular&${query}`, false),
+      savedProjections(season, week),
+    ]);
+    const rows = withSaved(fetched, saved);
     const out: Record<string, ProjectedPlayer> = {};
     for (const r of rows) {
       const position = r.player?.position;

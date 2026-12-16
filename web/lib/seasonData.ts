@@ -14,8 +14,8 @@ import type { SleeperDraft, SleeperDraftPick, SleeperLeague, SleeperPlayerWeekSt
 import { currentLeagueId } from '@/lib/currentLeague';
 
 // Bump when a response shape changes: cached results outlive deploys
-const INSIGHTS_VERSION = 'v5';
-const TRADES_VERSION = 'v15';
+const INSIGHTS_VERSION = 'v6'; // v6: projections Sleeper blanked after kickoff filled from the saved ones
+const TRADES_VERSION = 'v16'; // v16: saved kickoff projections
 /** Bump when buildDraftData's output changes: cached drafts outlive deploys */
 const DRAFT_VERSION = 'v1';
 

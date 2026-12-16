@@ -36,7 +36,7 @@ import { currentLeagueId } from '@/lib/currentLeague';
 
 
 // Bump when the model or response shape changes: cached results outlive deploys
-const CACHE_VERSION = 'v32'; // v32: live odds before kickoff, strength uncertainty in the playoff run
+const CACHE_VERSION = 'v33'; // v33: saved kickoff projections in the strength weeks
 
 type Built = PlayoffOddsResponse & { runBase: PlayoffRunBase | null };
 

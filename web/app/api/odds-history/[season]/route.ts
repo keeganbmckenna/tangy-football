@@ -8,7 +8,7 @@ import { currentLeagueId } from '@/lib/currentLeague';
 export const dynamic = 'force-dynamic';
 
 // Bump when the model or response shape changes: cached results outlive deploys
-const CACHE_VERSION = 'v7'; // v7: lineups from week 14 on (they had all come out 0)
+const CACHE_VERSION = 'v8'; // v8: saved kickoff projections (Sleeper blanks those of players hurt in a game)
 
 /**
  * How each team's playoff, bye, division, title and toilet-bowl odds moved through a season:

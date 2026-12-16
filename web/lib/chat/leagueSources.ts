@@ -23,7 +23,7 @@ export const siteIo: SleeperIo = {
       revalidate: final ? CACHE_CONFIG.completedWeek : CACHE_CONFIG.leagueData,
     })(),
   weekProjections: (season, week, final) =>
-    unstable_cache(() => fetchWeekProjections(season, week), ['chat-week-projections', season, String(week)], {
+    unstable_cache(() => fetchWeekProjections(season, week), ['chat-week-projections', 'v2', season, String(week)], {
       revalidate: final ? CACHE_CONFIG.completedWeek : CACHE_CONFIG.leagueData,
     })(),
 };
