@@ -132,7 +132,8 @@ python export_model.py --fixture            # fit on every league and write web/
 | `trades_repl.py` | A trade's lineup change measured over waiver replacement |
 | `projection_correction_odds.py` | Pregame win odds with projections corrected for game context and the injury report (under the bar; a candidate after the 2026 evaluation) |
 | `lineup_variance.py` | Should underdogs start riskier lineups (stacks, swingier positions)? Best-odds vs best-projection lineups on actual points (fails: worse) |
-| `projection_blend_odds.py` | Pregame win odds with ffbrains' own projections averaged with Sleeper's (worse than Sleeper's alone once the odds are fitted; not shipped) |
+| `projection_v2_odds.py` | Pregame win odds with a learned correction to Sleeper's stat lines and to kickers and defenses (past the Live bar in backtests, flat in 2025; a 2026 candidate) |
+| `projection_blend_odds.py` | Pregame win odds with ffbrains' own projections averaged with Sleeper's (no detectable change once the odds are fitted; not shipped) |
 
 **FAAB bids** (a price model for the highest rival bid; the win chances weren't shipped, since the crowd's demand that sets the price isn't published before waivers run)
 
