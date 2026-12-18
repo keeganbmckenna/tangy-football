@@ -5,7 +5,7 @@ import SectionCard from '@/components/ui/SectionCard';
 import Segmented from '@/components/ui/Segmented';
 import { useMyTeam } from '@/hooks/useMyTeam';
 import { POSITION_ORDER, positionPoints } from '@/lib/analyze/rosters';
-import { playerName, POSITION_COLORS, teamNames, type RostersCardProps } from './shared';
+import { PlayerBreakdown, playerName, POSITION_COLORS, teamNames, type RostersCardProps } from './shared';
 
 const COUNTS = ['1', '3', '5', '10'] as const;
 type Count = (typeof COUNTS)[number];
@@ -19,6 +19,7 @@ let remembered: Count = '5';
 export default function TopShare({ insights, teamStats }: RostersCardProps) {
   const me = useMyTeam();
   const [count, setCount] = useState<Count>(remembered);
+  const [open, setOpen] = useState<number | null>(null);
   const pick = (c: Count) => {
     remembered = c;
     setCount(c);
@@ -43,6 +44,7 @@ export default function TopShare({ insights, teamStats }: RostersCardProps) {
       title="Top-Heavy Teams"
       subtitle={`Share of each team's starting-lineup points from its top ${n === 1 ? 'scorer' : `${n} scorers`}`}
       gradientType="info"
+      footer={<span>Each segment is one player, in his position&apos;s color. Tap a team for its top players&apos; points, starts and shares.</span>}
     >
       <div className="space-y-3 p-4 sm:p-6">
         <Segmented label="Top players" value={count} onChange={pick} options={COUNTS.map((c) => ({ id: c, label: `Top ${c}` }))} />
@@ -56,8 +58,11 @@ export default function TopShare({ insights, teamStats }: RostersCardProps) {
         </div>
         {rows.map((t) => {
           const mine = t.rosterId === me.rosterId;
+          const isOpen = open === t.rosterId;
+          const rest = t.players.slice(n);
           return (
             <div key={t.rosterId}>
+              <button type="button" onClick={() => setOpen(isOpen ? null : t.rosterId)} aria-expanded={isOpen} className="block w-full text-left">
               <div className="mb-1 flex items-baseline justify-between gap-2 text-xs sm:text-sm">
                 <span className={`truncate text-[var(--foreground)] ${mine ? 'font-semibold' : ''}`}>{name(t.rosterId)}</span>
                 <span className={`shrink-0 tabular-nums ${mine ? 'font-semibold text-[var(--foreground)]' : 'text-[var(--muted)]'}`}>{pct(t.share)}</span>
@@ -74,6 +79,17 @@ export default function TopShare({ insights, teamStats }: RostersCardProps) {
                   );
                 })}
               </div>
+              </button>
+              {isOpen && (
+                <div className="pt-2">
+                  <PlayerBreakdown
+                    insights={insights}
+                    players={t.top}
+                    total={t.total}
+                    rest={{ count: rest.length, points: rest.reduce((s, p) => s + p.points, 0) }}
+                  />
+                </div>
+              )}
             </div>
           );
         })}

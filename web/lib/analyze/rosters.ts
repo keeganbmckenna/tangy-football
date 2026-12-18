@@ -193,26 +193,29 @@ export interface PositionPoints {
   total: number;
   /** Its top scorer (points while started) and his share of its starters' points */
   top: { playerId: string; points: number; share: number } | null;
-  /** Every player's points while started for it, most first */
-  players: Array<{ playerId: string; points: number }>;
+  /** Every player's points and starts while started for it, most points first */
+  players: Array<{ playerId: string; points: number; starts: number }>;
 }
 
 export function positionPoints(insights: SeasonInsights): PositionPoints[] {
   return Object.entries(insights.teams).map(([rid, weeks]) => {
     const byPosition: Record<string, number> = {};
-    const byPlayer = new Map<string, number>();
+    const byPlayer = new Map<string, { points: number; starts: number }>();
     for (const w of weeks) {
       for (const id of w.starters) {
         const pts = w.playerPoints[id] ?? 0;
         const pos = insights.players[id]?.position ?? 'Other';
         byPosition[pos] = (byPosition[pos] ?? 0) + pts;
-        byPlayer.set(id, (byPlayer.get(id) ?? 0) + pts);
+        const p = byPlayer.get(id) ?? { points: 0, starts: 0 };
+        p.points += pts;
+        p.starts++;
+        byPlayer.set(id, p);
       }
     }
     const total = sum(Object.values(byPosition));
-    const players = [...byPlayer.entries()].map(([playerId, points]) => ({ playerId, points })).sort((a, b) => b.points - a.points);
+    const players = [...byPlayer.entries()].map(([playerId, p]) => ({ playerId, ...p })).sort((a, b) => b.points - a.points);
     const first = players[0];
-    const top = first ? { ...first, share: total > 0 ? first.points / total : 0 } : null;
+    const top = first ? { playerId: first.playerId, points: first.points, share: total > 0 ? first.points / total : 0 } : null;
     return { rosterId: Number(rid), byPosition, total, top, players };
   });
 }

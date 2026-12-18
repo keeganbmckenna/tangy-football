@@ -47,3 +47,64 @@ export { signed } from '@/lib/format';
 
 export const TH = 'px-3 py-3 text-center text-xs font-medium uppercase tracking-wider text-[var(--muted)] sm:px-4';
 export const TD = 'px-3 py-3 whitespace-nowrap text-center text-sm tabular-nums text-[var(--foreground)] sm:px-4';
+
+/**
+ * The players behind a team's points, opened from a chart: points while started, starts, points
+ * per start and share of the team's starting-lineup points
+ */
+export function PlayerBreakdown({
+  insights,
+  players,
+  total,
+  rest,
+}: {
+  insights: SeasonInsights;
+  players: Array<{ playerId: string; points: number; starts: number }>;
+  /** The team's starting-lineup points, for each player's share */
+  total: number;
+  /** A last line for everyone not listed */
+  rest?: { count: number; points: number };
+}) {
+  const pct = (v: number) => `${Math.round((v / (total || 1)) * 100)}%`;
+  return (
+    <div className="rounded-md border border-[var(--border)] bg-[var(--surface)] px-3 py-1 text-xs sm:text-sm">
+      <div className="flex gap-2 border-b border-[var(--border)] py-1.5 text-[11px] font-medium uppercase tracking-wider text-[var(--muted)]">
+        <span className="min-w-0 flex-1">Player</span>
+        <span className="w-12 text-right">Pts</span>
+        <span className="w-10 text-right">GS</span>
+        <span className="hidden w-14 text-right sm:block">Pts/GS</span>
+        <span className="w-10 text-right">Share</span>
+      </div>
+      <ol>
+        {players.map((p) => {
+          const pos = insights.players[p.playerId]?.position ?? '';
+          return (
+            <li key={p.playerId} className="flex items-center gap-2 py-1.5 tabular-nums">
+              <span className="flex min-w-0 flex-1 items-center gap-1.5 truncate text-[var(--foreground)]">
+                <span className="h-2 w-2 shrink-0 rounded-sm" style={{ backgroundColor: POSITION_COLORS[pos] ?? POSITION_COLORS.Other }} />
+                <span className="truncate">
+                  <PlayerLabel insights={insights} id={p.playerId} /> <span className="text-[var(--muted)]">{pos}</span>
+                </span>
+              </span>
+              <span className="w-12 text-right font-semibold text-[var(--foreground)]">{p.points.toFixed(1)}</span>
+              <span className="w-10 text-right text-[var(--muted)]">{p.starts}</span>
+              <span className="hidden w-14 text-right text-[var(--muted)] sm:block">{(p.points / (p.starts || 1)).toFixed(1)}</span>
+              <span className="w-10 text-right text-[var(--muted)]">{pct(p.points)}</span>
+            </li>
+          );
+        })}
+        {rest && rest.count > 0 && (
+          <li className="flex items-center gap-2 border-t border-[var(--border)] py-1.5 tabular-nums text-[var(--muted)]">
+            <span className="min-w-0 flex-1 truncate">
+              Everyone else ({rest.count} player{rest.count === 1 ? '' : 's'})
+            </span>
+            <span className="w-12 text-right">{rest.points.toFixed(1)}</span>
+            <span className="w-10" />
+            <span className="hidden w-14 sm:block" />
+            <span className="w-10 text-right">{pct(rest.points)}</span>
+          </li>
+        )}
+      </ol>
+    </div>
+  );
+}
