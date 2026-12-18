@@ -83,6 +83,9 @@ describe('projections, positions and players', () => {
     expect(t1.byPosition).toEqual({ QB: 45, RB: 27, WR: 55 });
     expect(t1.top).toMatchObject({ playerId: 'q1', points: 45 });
     expect(t1.top!.share).toBeCloseTo(45 / 127);
+    expect(t1.players[0]).toEqual({ playerId: 'q1', points: 45 });
+    expect(t1.players.reduce((s, p) => s + p.points, 0)).toBe(127);
+    expect(t1.players.every((p, i) => i === 0 || t1.players[i - 1].points >= p.points)).toBe(true);
   });
 
   it('ranks players by points in starting lineups, and each team’s MVP', () => {

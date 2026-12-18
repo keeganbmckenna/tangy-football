@@ -10,6 +10,7 @@ import type { TeamStats } from '@/lib/types';
 import LineupEfficiency from './rosters/LineupEfficiency';
 import PlayerLeaders from './rosters/PlayerLeaders';
 import PositionPoints from './rosters/PositionPoints';
+import TopShare from './rosters/TopShare';
 import VsProjections from './rosters/VsProjections';
 import WaiverReport from './rosters/WaiverReport';
 
@@ -64,6 +65,7 @@ function SeasonRosters({ season, teamStats, rosterPositions, complete }: Omit<Ro
         <LineupEfficiency key="lineups" {...props} rosterPositions={rosterPositions} />,
         <VsProjections key="projections" {...props} />,
         <PositionPoints key="positions" {...props} />,
+        <TopShare key="top" {...props} />,
         <PlayerLeaders key="players" {...props} />,
         <WaiverReport key="waivers" {...props} />,
       ].map((card) => (

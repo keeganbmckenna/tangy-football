@@ -193,6 +193,8 @@ export interface PositionPoints {
   total: number;
   /** Its top scorer (points while started) and his share of its starters' points */
   top: { playerId: string; points: number; share: number } | null;
+  /** Every player's points while started for it, most first */
+  players: Array<{ playerId: string; points: number }>;
 }
 
 export function positionPoints(insights: SeasonInsights): PositionPoints[] {
@@ -208,8 +210,10 @@ export function positionPoints(insights: SeasonInsights): PositionPoints[] {
       }
     }
     const total = sum(Object.values(byPosition));
-    const [topId, topPts] = [...byPlayer.entries()].sort((a, b) => b[1] - a[1])[0] ?? [null, 0];
-    return { rosterId: Number(rid), byPosition, total, top: topId ? { playerId: topId, points: topPts, share: total > 0 ? topPts / total : 0 } : null };
+    const players = [...byPlayer.entries()].map(([playerId, points]) => ({ playerId, points })).sort((a, b) => b.points - a.points);
+    const first = players[0];
+    const top = first ? { ...first, share: total > 0 ? first.points / total : 0 } : null;
+    return { rosterId: Number(rid), byPosition, total, top, players };
   });
 }
 
