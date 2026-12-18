@@ -369,6 +369,9 @@ const buildBracketData = (
   }
 
   const legsPerRound = getLegsPerRound(data);
+  const isScored = (weeks: number[]) => weeks.every((week) => week <= data.lastScoredWeek);
+  // A toilet bowl (playoff_type 0) advances the lower score; a consolation bracket the higher
+  const toilet = kind === 'losers' && (data.league.settings?.playoff_type ?? 0) === 0;
   const resolvedMatches = new Map<number, ResolvedMatch>();
   const placementMatches: Array<SleeperBracketMatchup & { p: PlacementValue }> = [];
   const rounds = bracket.reduce((acc, match) => {
@@ -400,12 +403,16 @@ const buildBracketData = (
     const team2Id = resolveSlot(match.t2, match.t2_from, resolvedMatches);
     const scores = getMatchupScores(weeklyMatchups, weeks, match.m, team1Id, team2Id);
 
+    // Sleeper's w is the team that advances (in a toilet bowl, the lower score). Until Sleeper sets it,
+    // fill it from the scores, but only once every week of the round is scored: a game still being
+    // played has no winner yet, however it stands
     let winnerRosterId = match.w ?? null;
     let loserRosterId = match.l ?? null;
-    if (!winnerRosterId || !loserRosterId) {
+    if ((!winnerRosterId || !loserRosterId) && isScored(weeks)) {
       const derived = getWinnerFromScores(scores.team1Score, scores.team2Score, team1Id, team2Id);
-      winnerRosterId = winnerRosterId ?? derived.winner;
-      loserRosterId = loserRosterId ?? derived.loser;
+      const [advanced, out] = toilet ? [derived.loser, derived.winner] : [derived.winner, derived.loser];
+      winnerRosterId = winnerRosterId ?? advanced;
+      loserRosterId = loserRosterId ?? out;
     }
 
     resolvedMatches.set(match.m, {
@@ -437,7 +444,8 @@ const buildBracketData = (
           const team2Score = resolved?.team2Score ?? null;
           const winnerRosterId = resolved?.winnerRosterId ?? match.w ?? null;
           const loserRosterId = resolved?.loserRosterId ?? match.l ?? null;
-          const derivedWinner = getWinnerFromScores(team1Score, team2Score, team1Id, team2Id).winner;
+          // The team marked as the game's winner: the higher score (in a toilet bowl too), once it's final
+          const derivedWinner = isScored(weeks) ? getWinnerFromScores(team1Score, team2Score, team1Id, team2Id).winner : null;
           const displayWinnerId = kind === 'losers' ? derivedWinner : winnerRosterId;
 
           const isFinalRound = round === maxRound;
@@ -480,7 +488,7 @@ const buildBracketData = (
       ? data.rosters.length - placement
       : placement;
     const label = getOrdinalLabel(displayPlacement);
-    const derivedWinner = getWinnerFromScores(
+    const derivedWinner = !isScored(weeks) ? null : getWinnerFromScores(
       resolved?.team1Score ?? null,
       resolved?.team2Score ?? null,
       resolved?.team1Id ?? null,
