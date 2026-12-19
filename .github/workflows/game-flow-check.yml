@@ -27,8 +27,10 @@ jobs:
         run: |
           curl -fsS -o live.json --max-time 60 https://tangy-football.vercel.app/api/live
           jq -e '[.games // {} | .[] | select(.state == "in")] | length > 0' live.json > /dev/null || { echo "No game in progress"; exit 0; }
-          url="https://tangy-football.vercel.app/api/live/history?season=$(jq -r .season live.json)&week=$(jq -r .week live.json)&v=$RANDOM"
-          last=$(curl -fsS --max-time 60 "$url" | jq '.times[-1] // 0') || last=0
-          age=$(( $(date +%s) - last ))
-          echo "Last logged ${age}s ago"
+          base="https://tangy-football.vercel.app/api/live/history?season=$(jq -r .season live.json)&week=$(jq -r .week live.json)"
+          logged() { last=$(curl -fsS --max-time 60 "$base&v=$RANDOM" | jq '.times[-1] // 0') || last=0; age=$(( $(date +%s) - last )); echo "Last logged ${age}s ago"; }
+          logged
+          # After a quiet spell the site answers once from its stale cache of the log (lib/statsLog.ts)
+          # while it reads Redis again, so a stale answer is asked again before it counts
+          if [ "$age" -ge 600 ]; then sleep 20; logged; fi
           [ "$age" -lt 600 ] || { echo "::error::The NFL week log hasn't been written for ${age}s while a game is on"; exit 1; }
