@@ -28,28 +28,42 @@ export const KEY_VERSION = 'v1';
 const base = (season: string, week: number) => `nfl:${KEY_VERSION}:${season}:${week}`;
 const hourKey = (season: string, week: number, hour: number) => `${base(season, week)}:h:${hour}`;
 
+/** How long the hours with entries, and the hour still being written, are shared across requests */
+const OPEN_SECONDS = 15;
+
+/**
+ * A read shared across requests for `revalidate` seconds (false: for good). After a quiet spell
+ * the cache hands back its old copy while it refreshes in the background (it could be an hour
+ * behind), so a copy older than twice that is read again for this request instead
+ */
+async function shared<T>(read: () => Promise<T>, key: string[], revalidate: number | false): Promise<T> {
+  const copy = await unstable_cache(async () => ({ at: Date.now(), value: await read() }), key, { revalidate })();
+  if (revalidate !== false && Date.now() - copy.at > 2 * revalidate * 1000) return read();
+  return copy.value;
+}
+
 /** The hours (Unix seconds / 3600) with entries; shared across requests for a few seconds */
 const hoursOf = (season: string, week: number) =>
-  unstable_cache(
+  shared(
     async () => {
       const res = await redis([['SMEMBERS', `${base(season, week)}:hours`]]);
       return ((res?.[0] as string[] | null) ?? []).map(Number).sort((a, b) => a - b);
     },
-    ['nfl-log-hours', season, String(week)],
-    { revalidate: 15 }
-  )();
+    ['nfl-log-hours', 'v2', season, String(week)],
+    OPEN_SECONDS
+  );
 
 /** One hour's entries: a finished hour cached for good, the current one for a few seconds */
 const hourOf = (season: string, week: number, hour: number, finished: boolean) =>
-  unstable_cache(
+  shared(
     async () => {
       const res = await redis([['LRANGE', hourKey(season, week, hour), 0, -1]], 8000);
       if (!res) throw new Error('Redis unavailable');
       return ((res[0] as string[] | null) ?? []).map((r) => JSON.parse(r) as LogEntry);
     },
-    ['nfl-log-hour', season, String(week), String(hour), finished ? 'final' : 'open'],
-    { revalidate: finished ? false : 15 }
-  )();
+    ['nfl-log-hour', 'v2', season, String(week), String(hour), finished ? 'final' : 'open'],
+    finished ? false : OPEN_SECONDS
+  );
 
 /** The hours with entries: finished ones (cached for good) and the one still being written */
 export async function logHours(season: string, week: number): Promise<{ finished: number[]; open: number[] }> {
