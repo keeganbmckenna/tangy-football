@@ -154,6 +154,18 @@ describe('the play behind a live event', () => {
     expect(matchPlay(event(1793067720, 6.9), plays, 'Lemon', 1793067540 - 600)?.text).toContain('TOUCHDOWN');
   });
 
+  it("leaves a touchdown to the touchdown's points, not a smaller gain that came late", () => {
+    // 2026-12-20, DEN @ LV: the 23-yard run (2.6 points) came after the run was taken by an earlier
+    // gain; the touchdown, 22 seconds before that save, mustn't take it, or its 6.2 finds no play
+    const coleman = [
+      { t: 1797803619, text: 'J.Coleman left tackle to LV 2 for 23 yards (M.Crosby).', scoring: false },
+      { t: 1797803829, text: 'J.Coleman up the middle for 2 yards, TOUCHDOWN. W.Lutz extra point is GOOD.', scoring: true },
+    ];
+    const gain = (t: number, pts: number): PlayEvent => ({ t, desc: null, players: [{ side: 'a', name: 'J. Coleman', pts, id: 'x' }], before: 0.2, after: 0.3 });
+    expect(matchPlay(gain(1797803851, 2.6), coleman, 'Coleman', 1797803619 + 1)).toBeNull();
+    expect(matchPlay(gain(1797803911, 6.2), coleman, 'Coleman', 1797803619 + 1)?.t).toBe(1797803829);
+  });
+
   it('skips plays a penalty wiped out, and finds nothing outside the window', () => {
     expect(matchPlay(event(1793064000, 1.5), plays, 'Lemon', 1793063000)).toBeNull();
     expect(matchPlay(event(1793067720, 6.9), plays, 'Lamb', 1793067000)).toBeNull();

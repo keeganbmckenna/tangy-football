@@ -333,7 +333,10 @@ export function matchPlay(
   const scoring = found.filter((p) => p.scoring && !(top.pts > 0 && top.pts < touchdownShare(p.text, name) - 0.05));
   const other = found.filter((p) => !p.scoring);
   const longest = other.reduce<(typeof found)[number] | undefined>((best, p) => (!best || yards(p.text) >= yards(best.text) ? p : best), undefined);
-  const pick = (wantScore ? scoring[scoring.length - 1] : undefined) ?? longest ?? found[found.length - 1];
+  // Never a touchdown too big for the gain: taking it would leave the touchdown's own points, when
+  // they come, without a play (2026-12-20: Jonah Coleman's 23-yard run, 2.6 points that came late,
+  // took his touchdown 22 seconds after it, and the 6.2 a minute later found nothing)
+  const pick = (wantScore ? scoring[scoring.length - 1] : undefined) ?? longest ?? scoring[scoring.length - 1];
   return pick ? { t: pick.t, text: pick.text } : null;
 }
 
