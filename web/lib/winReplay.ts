@@ -14,7 +14,7 @@
 import { unstable_cache } from 'next/cache';
 import { allowedPoints, leaguePoints, liveWinOdds, type LiveGame, type LiveProjection } from '@/lib/analyze/live';
 import { CACHE_CONFIG, SLEEPER_CONFIG } from '@/lib/config';
-import { gamePlays, scoreboard } from '@/lib/liveData';
+import { fetchGamePlays, gamePlays, scoreboard } from '@/lib/liveData';
 import { allowedScoring, fetchJson, starterProjections } from '@/lib/liveProjections';
 import { seasonSpread } from '@/lib/liveSave';
 import { logHours, weekLog, type GameState, type LogEntry } from '@/lib/statsLog';
@@ -25,7 +25,7 @@ import { currentLeagueId } from '@/lib/currentLeague';
 /** Seconds between the chart's points while games are on (the log has one entry per 30 at most) */
 export const STEP_SECONDS = 60;
 /** Bump when the replay's output or state changes, so cached checkpoints aren't reused */
-const VERSION = 'v4'; // v4: each matchup's spread (sd), for the final week's playoff odds
+const VERSION = 'v5'; // v5: checkpoints from fresh play-by-play (v4's could miss an hour's big plays)
 
 const isTeam = (id: string) => /^[A-Z]{2,3}$/.test(id);
 const tenth = (x: number) => Math.round(x * 10) / 10;
@@ -39,8 +39,10 @@ export interface ReplayInputs {
   projections: Record<string, LiveProjection>;
   spread: number;
   scoring: Record<string, number>;
-  /** Each team's game's plays (for big plays), by team */
+  /** Each team's game's plays (for big plays), by team: the cached copy, which can be minutes old */
   plays: GamePlays;
+  /** The same straight from ESPN, throwing if a game's don't come (for the checkpoints) */
+  freshPlays?: () => Promise<GamePlays>;
   /**
    * A scored week: each starter's official points less what the log ends at (stat corrections, made
    * days after the games, and anything the live stats missed), spread over his game, so the chart
@@ -282,10 +284,21 @@ async function inputsFor(league: SleeperLeague, week: number, injuries?: Record<
   if (!projections) return null;
   // Each starter's game's plays, for the big plays: a finished game's never change
   const teams = new Set(matchups.flatMap((m) => startersOf(m).map((id) => projections[id]?.team ?? (isTeam(id) ? id : null)).filter((x): x is string => !!x)));
+  const plays = await playsFor(teams, games, false);
+  return { matchups, games, projections, spread, scoring, plays, freshPlays: () => playsFor(teams, games, true) };
+}
+
+/**
+ * These teams' games' plays, by team. fresh: straight from ESPN, throwing if a game's don't come;
+ * otherwise cached (a copy past its time is served once more while it refreshes, so it can be
+ * minutes old) and a game left without plays when ESPN didn't answer
+ */
+async function playsFor(teams: Set<string>, games: Record<string, LiveGame>, fresh: boolean): Promise<GamePlays> {
   const ids = [...new Set([...teams].map((t) => games[t]?.espnId).filter((x): x is string => !!x))];
   const fetched = new Map(
     await Promise.all(
       ids.map(async (id) => {
+        if (fresh) return [id, await fetchGamePlays(id, false)] as const;
         const over = Object.values(games).some((g) => g.espnId === id && g.state === 'post');
         return [id, await gamePlays(id, over ? CACHE_CONFIG.completedWeek : 20)] as const;
       })
@@ -297,7 +310,14 @@ async function inputsFor(league: SleeperLeague, week: number, injuries?: Record<
     const list = g?.espnId ? fetched.get(g.espnId) : undefined;
     if (list) plays[t] = { plays: list, teams: g.opponent ? [t, g.opponent] : [t] };
   }
-  return { matchups, games, projections, spread, scoring, plays };
+  return plays;
+}
+
+/** ESPN's play-by-play didn't come for a checkpoint (so it isn't cached) */
+class PlaysUnavailable extends Error {
+  constructor(cause: unknown) {
+    super('Play-by-play unavailable', { cause });
+  }
 }
 
 /** A league's week, replayed from the shared log (null without a log; throws without the inputs) */
@@ -317,17 +337,34 @@ export async function replayWeek(league: SleeperLeague, week: number): Promise<W
   const corrections = Object.entries(inputs.gaps ?? {}).map(([id, g]) => `${id}:${g}`).join(',');
 
   // Where the replay stood at the end of each finished hour, each built on the one before and cached
-  const through = (k: number): Promise<ReplayState> =>
-    k < 0
-      ? Promise.resolve(emptyState())
-      : unstable_cache(
-          async () => {
-            const [before, entries] = await Promise.all([through(k - 1), weekLog(league.season, week, [finished[k]])]);
-            return advance(before, entries, inputs, false);
-          },
-          ['win-replay', VERSION, league.league_id, league.season, String(week), String(finished[k]), lineup, corrections],
-          { revalidate: CACHE_CONFIG.completedWeek }
-        )();
+  // for a day: from the play-by-play fetched fresh, since with a stale or missing copy the hour's
+  // big plays would be gone for the day (2026-12-20: a Sunday's first hour had none). When ESPN
+  // doesn't answer, the hour is replayed from the cached copy for this request only
+  let fresh: Promise<GamePlays> | undefined;
+  const checkpointInputs = async (): Promise<ReplayInputs> => {
+    try {
+      return { ...inputs, plays: await (fresh ??= inputs.freshPlays ? inputs.freshPlays() : Promise.resolve(inputs.plays)) };
+    } catch (error) {
+      throw new PlaysUnavailable(error);
+    }
+  };
+  const through = async (k: number): Promise<ReplayState> => {
+    if (k < 0) return emptyState();
+    const build = async (exact: ReplayInputs) => {
+      const [before, entries] = await Promise.all([through(k - 1), weekLog(league.season, week, [finished[k]])]);
+      return advance(before, entries, exact, false);
+    };
+    try {
+      return await unstable_cache(
+        async () => build(await checkpointInputs()),
+        ['win-replay', VERSION, league.league_id, league.season, String(week), String(finished[k]), lineup, corrections],
+        { revalidate: CACHE_CONFIG.completedWeek }
+      )();
+    } catch (error) {
+      if (!(error instanceof PlaysUnavailable)) throw error;
+      return build(inputs);
+    }
+  };
   const settled = await through(finished.length - 1);
   const rest = open.length ? await weekLog(league.season, week, open) : [];
   return history(league.season, week, advance(settled, rest, inputs, true));

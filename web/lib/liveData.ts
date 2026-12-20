@@ -50,19 +50,20 @@ export interface EspnPlay {
 
 /** A game's plays so far from ESPN's game summary, oldest first (empty if unavailable) */
 export async function gamePlays(espnId: string, revalidate: number | false = 20): Promise<EspnPlay[]> {
-  try {
-    const d = await fetchJson<{ drives?: { previous?: Array<{ plays?: EspnRawPlay[] }>; current?: { plays?: EspnRawPlay[] } } }>(
-      `https://site.api.espn.com/apis/site/v2/sports/football/nfl/summary?event=${espnId}`,
-      revalidate
-    );
-    const raw = [...(d.drives?.previous ?? []).flatMap((x) => x.plays ?? []), ...(d.drives?.current?.plays ?? [])];
-    return raw
-      .filter((p) => p.text && p.wallclock)
-      .map((p) => ({ t: Math.round(Date.parse(p.wallclock!) / 1000), text: p.text!, scoring: !!p.scoringPlay }))
-      .sort((a, b) => a.t - b.t);
-  } catch {
-    return [];
-  }
+  return fetchGamePlays(espnId, revalidate).catch(() => []);
+}
+
+/** A game's plays so far from ESPN's game summary, oldest first (throws when ESPN doesn't answer) */
+export async function fetchGamePlays(espnId: string, revalidate: number | false): Promise<EspnPlay[]> {
+  const d = await fetchJson<{ drives?: { previous?: Array<{ plays?: EspnRawPlay[] }>; current?: { plays?: EspnRawPlay[] } } }>(
+    `https://site.api.espn.com/apis/site/v2/sports/football/nfl/summary?event=${espnId}`,
+    revalidate
+  );
+  const raw = [...(d.drives?.previous ?? []).flatMap((x) => x.plays ?? []), ...(d.drives?.current?.plays ?? [])];
+  return raw
+    .filter((p) => p.text && p.wallclock)
+    .map((p) => ({ t: Math.round(Date.parse(p.wallclock!) / 1000), text: p.text!, scoring: !!p.scoringPlay }))
+    .sort((a, b) => a.t - b.t);
 }
 
 interface EspnRawPlay {
