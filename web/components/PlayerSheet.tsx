@@ -8,6 +8,7 @@ import TeamAvatar from '@/components/ui/TeamAvatar';
 import RetryButton from '@/components/ui/RetryButton';
 import { TEAM_COLORS } from '@/lib/constants';
 import { useBackToClose } from '@/hooks/useBackToClose';
+import { useScrollLock } from '@/hooks/useScrollLock';
 import { usePageTitle } from '@/hooks/usePageTitle';
 import type { LeagueTeamRef, PlayerLeagueSeason, PlayerMove, PlayerPageData, PlayerSeason } from '@/lib/playerPage';
 import { loadEarlierSeasons, loadPlayer } from '@/lib/playerClient';
@@ -245,6 +246,7 @@ export default function PlayerSheet({ playerId, onClose }: { playerId: string; o
   const closeRef = useRef<HTMLButtonElement | null>(null);
   usePageTitle([data?.name ?? 'Player']);
   const isTop = useBackToClose(onClose);
+  useScrollLock();
 
   useEffect(() => {
     let live = true;
@@ -277,12 +279,7 @@ export default function PlayerSheet({ playerId, onClose }: { playerId: string; o
     closeRef.current?.focus();
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && isTop() && onClose();
     document.addEventListener('keydown', onKey);
-    const overflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    return () => {
-      document.removeEventListener('keydown', onKey);
-      document.body.style.overflow = overflow;
-    };
+    return () => document.removeEventListener('keydown', onKey);
   }, [onClose, isTop]);
 
   const leagueBySeason = useMemo(() => new Map(data?.league.map((l) => [l.season, l]) ?? []), [data]);
@@ -362,7 +359,7 @@ export default function PlayerSheet({ playerId, onClose }: { playerId: string; o
             ✕
           </button>
         </div>
-        <div className="overflow-y-auto p-4">
+        <div className="overflow-y-auto overscroll-contain p-4">
           {error ? (
             <div className="flex flex-col items-center gap-3 py-8 text-sm text-[var(--muted)]">
               <p>{error}</p>

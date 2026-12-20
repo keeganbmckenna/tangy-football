@@ -13,6 +13,7 @@ import TeamAvatar from '@/components/ui/TeamAvatar';
 import ShareButton from '@/components/ui/ShareButton';
 import { usePageTitle } from '@/hooks/usePageTitle';
 import { useBackToClose } from '@/hooks/useBackToClose';
+import { useScrollLock } from '@/hooks/useScrollLock';
 import { PlayerLink } from '@/hooks/usePlayerLink';
 import Chevron from '@/components/ui/Chevron';
 
@@ -254,17 +255,13 @@ export default function MatchupDetail({ title, a, b, slots, projLabel = 'proj', 
   const closeRef = useRef<HTMLButtonElement | null>(null);
   usePageTitle([title]);
   const isTop = useBackToClose(onClose);
+  useScrollLock();
 
   useEffect(() => {
     closeRef.current?.focus();
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && isTop() && onClose();
     document.addEventListener('keydown', onKey);
-    const overflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    return () => {
-      document.removeEventListener('keydown', onKey);
-      document.body.style.overflow = overflow;
-    };
+    return () => document.removeEventListener('keydown', onKey);
   }, [onClose, isTop]);
 
   // The score is always the big number (a dash before kickoff), so the layout never changes; once final, the winner stands out
@@ -347,7 +344,7 @@ export default function MatchupDetail({ title, a, b, slots, projLabel = 'proj', 
             {sharePath && <ShareButton icon path={sharePath} title={title} className="text-[var(--muted)] hover:bg-[var(--hover)] hover:text-[var(--foreground)]" />}
           </div>
         </div>
-        <div className="overflow-y-auto px-1 pb-4 sm:px-3">
+        <div className="overflow-y-auto overscroll-contain px-1 pb-4 sm:px-3">
           {chart}
           {panel}
           <table className="w-full table-fixed">

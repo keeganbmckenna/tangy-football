@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import Image from 'next/image';
 import { useBackToClose } from '@/hooks/useBackToClose';
+import { useScrollLock } from '@/hooks/useScrollLock';
 import { prefetchPlayer } from '@/lib/playerClient';
 import { search, type SearchFilter, type SearchResult, type SitePage } from '@/lib/search';
 import type { SearchIndex, SearchPlayer } from '@/lib/searchIndex';
@@ -206,13 +207,9 @@ export default function SearchDialog({ onClose, pages, seasons, indexUrl, popula
   }, [indexUrl]);
 
   // The page behind doesn't scroll while search is open
+  useScrollLock();
   useEffect(() => {
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
     inputRef.current?.focus();
-    return () => {
-      document.body.style.overflow = prev;
-    };
   }, []);
 
   const typed = query.trim();
