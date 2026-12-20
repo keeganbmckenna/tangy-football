@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from 're
 import { createPortal } from 'react-dom';
 import { Area, AreaChart, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { fetchFirst, forgetShared, useSharedFetch } from '@/hooks/useSharedFetch';
+import { playedSamples } from '@/lib/flowTrim';
 import { biggestPlays, cleanPlay, type WinHistory } from '@/lib/winHistory';
 import { percent } from '@/lib/format';
 
@@ -66,7 +67,7 @@ const TIME = new Intl.DateTimeFormat('en-US', { weekday: 'short', hour: 'numeric
  * Game flow: the left team's live win odds through the week, or both teams' scores (a toggle),
  * replayed from the play-by-play with the Live tab's model (lib/winHistory.ts), or from the shared
  * live log for the week in progress (lib/winReplay.ts). Only game time is drawn, so the gaps between Thursday, Sunday and Monday are
- * closed up and marked by day.
+ * closed up and marked by day, and only while the matchup's starters played (lib/flowTrim.ts).
  */
 export default function WinSwing(props: WinSwingProps) {
   const { season, week, a, b, live = false, refreshKey = '', now, full = false, onClose } = props;
@@ -125,10 +126,14 @@ export default function WinSwing(props: WinSwingProps) {
   if (!m || data.times.length < 2) return null;
 
   const flip = m.a !== a.rosterId;
-  const points = data.times.map((t, i) => {
-    const p = flip ? 1 - m.odds[i] : m.odds[i];
-    const [sa, sb] = flip ? [m.scores[i][1], m.scores[i][0]] : m.scores[i];
-    const proj = m.projected?.[i];
+  // Only while this matchup's starters played: not the days (or the hours before and after) its odds sat still
+  const kept = playedSamples(data.times, m.odds, m.scores);
+  const times = kept.map((k) => data.times[k]);
+  const points = kept.map((k, i) => {
+    const t = data.times[k];
+    const p = flip ? 1 - m.odds[k] : m.odds[k];
+    const [sa, sb] = flip ? [m.scores[k][1], m.scores[k][0]] : m.scores[k];
+    const proj = m.projected?.[k];
     const [pa, pb] = proj ? (flip ? [proj[1], proj[0]] : proj) : [null, null];
     // In percent, unrounded: it's rounded once where it's shown
     return { i, t, p: p * 100, sa, sb, pa: pa as number | null, pb: pb as number | null };
@@ -191,8 +196,8 @@ export default function WinSwing(props: WinSwingProps) {
     const before = flip ? 1 - e.before : e.before;
     const after = flip ? 1 - e.after : e.after;
     const players = e.players.map((pl) => ({ ...pl, left: flip ? pl.side === 'b' : pl.side === 'a' }));
-    const j = data.times.findIndex((t) => t > e.t);
-    const x = j === -1 ? data.times.length - 1 : j === 0 ? 0 : j - 1 + (e.t - data.times[j - 1]) / (data.times[j] - data.times[j - 1]);
+    const j = times.findIndex((t) => t > e.t);
+    const x = j === -1 ? times.length - 1 : j === 0 ? 0 : j - 1 + (e.t - times[j - 1]) / (times[j] - times[j - 1]);
     const net = players.reduce((s, pl) => s + (pl.left ? pl.pts : -pl.pts), 0);
     return { t: e.t, desc: e.desc, before, after, players, x, helpsLeft: after !== before ? after > before : net >= 0 };
   });
