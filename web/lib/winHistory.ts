@@ -225,7 +225,8 @@ export function liveMoments(
     const play = game && matchPlay({ t: now.t, desc: null, players: [{ side: 'a', name, pts: delta }], before: 0, after: 0 }, game.plays, lastNameOf(name), since);
     if (play) {
       give(play, game.teams, id, delta);
-      played[id] = play.t;
+      // A loss (a stat fixed) doesn't use up the plays before it
+      if (delta > 0) played[id] = play.t;
     } else if (delta > 0 && now.t - (held?.first ?? now.t) < PENDING_SECONDS) {
       // Not in the play-by-play yet: next save looks again, from the same points
       pts[id] = prev.pts[id] ?? 0;
@@ -330,7 +331,10 @@ export function matchPlay(
   // points are mostly its yards), the latest of equals
   const yards = (text: string) => (/no gain/i.test(text) ? 0 : Number(/for (-?\d+) yards?/i.exec(text)?.[1] ?? 0));
   // A touchdown only explains a gain at least the size of the player's part in it
-  const scoring = found.filter((p) => p.scoring && !(top.pts > 0 && top.pts < touchdownShare(p.text, name) - 0.05));
+  // (or a loss: a stat fix of half a point isn't the touchdown taken back. 2026-12-20: Konata
+  // Mumpfield's 4-yard run, logged first as a catch, came back as -0.5 a save before his touchdown's
+  // points and took it, leaving the touchdown without a play)
+  const scoring = found.filter((p) => p.scoring && !(Math.abs(top.pts) < touchdownShare(p.text, name) - 0.05));
   const other = found.filter((p) => !p.scoring);
   const longest = other.reduce<(typeof found)[number] | undefined>((best, p) => (!best || yards(p.text) >= yards(best.text) ? p : best), undefined);
   // Never a touchdown too big for the gain: taking it would leave the touchdown's own points, when

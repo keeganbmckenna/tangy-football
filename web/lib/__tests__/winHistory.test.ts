@@ -166,6 +166,20 @@ describe('the play behind a live event', () => {
     expect(matchPlay(gain(1797803911, 6.2), coleman, 'Coleman', 1797803619 + 1)?.t).toBe(1797803829);
   });
 
+  it("doesn't give a touchdown to a small stat fix that comes before its points", () => {
+    // 2026-12-20, DAL @ LAR: a 4-yard run logged first as a catch came back as -0.5 a save before
+    // the touchdown's 6.8; the fix mustn't take the touchdown
+    const mumpfield = [
+      { t: 1797810874, text: 'K.Mumpfield left end pushed ob at DAL 7 for 4 yards (J.Thompson; C.Downs).', scoring: false },
+      { t: 1797810957, text: 'M.Stafford pass short right to K.Mumpfield for 3 yards, TOUCHDOWN. B.McManus extra point is GOOD.', scoring: true },
+    ];
+    const change = (t: number, pts: number): PlayEvent => ({ t, desc: null, players: [{ side: 'a', name: 'K. Mumpfield', pts, id: 'x' }], before: 0.2, after: 0.3 });
+    expect(matchPlay(change(1797810991, -0.5), mumpfield, 'Mumpfield', 1797810874 + 1)).toBeNull();
+    expect(matchPlay(change(1797811021, 6.8), mumpfield, 'Mumpfield', 1797810874 + 1)?.t).toBe(1797810957);
+    // A touchdown taken back still finds it
+    expect(matchPlay(change(1797811021, -6.8), mumpfield, 'Mumpfield', 1797810874 + 1)?.t).toBe(1797810957);
+  });
+
   it('skips plays a penalty wiped out, and finds nothing outside the window', () => {
     expect(matchPlay(event(1793064000, 1.5), plays, 'Lemon', 1793063000)).toBeNull();
     expect(matchPlay(event(1793067720, 6.9), plays, 'Lamb', 1793067000)).toBeNull();

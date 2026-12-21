@@ -25,7 +25,7 @@ import { currentLeagueId } from '@/lib/currentLeague';
 /** Seconds between the chart's points while games are on (the log has one entry per 30 at most) */
 export const STEP_SECONDS = 60;
 /** Bump when the replay's output or state changes, so cached checkpoints aren't reused */
-const VERSION = 'v6'; // v6: a small gain doesn't take a touchdown's play (v5 could drop the touchdown)
+const VERSION = 'v7'; // v7: a small stat fix doesn't take a touchdown's play (v6 could drop it)
 
 const isTeam = (id: string) => /^[A-Z]{2,3}$/.test(id);
 const tenth = (x: number) => Math.round(x * 10) / 10;
