@@ -68,6 +68,47 @@ export function pairByBrackets(
   return matchups.map((m) => ({ ...m, matchup_id: (paired.get(m.roster_id) ?? null) as number }));
 }
 
+/**
+ * The brackets with each slot a played game feeds filled in: a game Sleeper hasn't settled yet
+ * takes its winner and loser from its weeks' points, once every week of it is scored (2026-12-22:
+ * two days after week 15, Sleeper's brackets still had no results and round 2's second teams
+ * unset). The team that advances is the higher score, in a toilet bowl the lower; a tie is left
+ * open. points: each scored week's points by roster.
+ */
+export function settledSlots(
+  bracket: SleeperBracketMatchup[],
+  playoffWeekStart: number,
+  roundType: number,
+  points: Record<number, Map<number, number>>,
+  toilet: boolean
+): SleeperBracketMatchup[] {
+  if (!bracket.length) return bracket;
+  const finalRound = Math.max(...bracket.map((g) => g.r));
+  const done = new Map<number, SleeperBracketMatchup>();
+  const fill = (team: SleeperBracketMatchup['t1'], from: SleeperBracketMatchup['t1_from']) => {
+    if (typeof team === 'number') return team;
+    const source = from?.w != null ? done.get(from.w)?.w : from?.l != null ? done.get(from.l)?.l : null;
+    return typeof source === 'number' ? source : (team ?? null);
+  };
+  for (const g of [...bracket].sort((a, b) => a.r - b.r || a.m - b.m)) {
+    const t1 = fill(g.t1, g.t1_from);
+    const t2 = fill(g.t2, g.t2_from);
+    let { w, l } = g;
+    const weeks = playoffRoundWeeks(playoffWeekStart, roundType, g.r, finalRound);
+    if ((typeof w !== 'number' || typeof l !== 'number') && typeof t1 === 'number' && typeof t2 === 'number' && weeks.every((wk) => points[wk]?.has(t1) && points[wk]?.has(t2))) {
+      const total = (t: number) => weeks.reduce((sum, wk) => sum + (points[wk].get(t) ?? 0), 0);
+      const [a, b] = [total(t1), total(t2)];
+      if (a !== b) {
+        const higher = a > b ? t1 : t2;
+        const lower = a > b ? t2 : t1;
+        [w, l] = toilet ? [lower, higher] : [higher, lower];
+      }
+    }
+    done.set(g.m, { ...g, t1, t2, w, l });
+  }
+  return bracket.map((g) => done.get(g.m) ?? g);
+}
+
 export interface RunGame {
   bracket: BracketKind;
   /** Sleeper's game number within its bracket */

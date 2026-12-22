@@ -9,7 +9,7 @@ import { SLEEPER_CONFIG, CACHE_CONFIG, cacheFor, FRESH_TAG } from '@/lib/config'
 import { buildLeagueChain, rostersUrl } from '@/lib/sleeper';
 import type { LeagueData, SleeperUser, SleeperRoster, SleeperMatchup, SleeperBracketMatchup } from '@/lib/types';
 import { currentLeagueId } from '@/lib/currentLeague';
-import { pairByBrackets } from '@/lib/analyze/playoffRun';
+import { pairByBrackets, settledSlots } from '@/lib/analyze/playoffRun';
 
 /** The season's league data (the latest season without one), or null for a season the league didn't play */
 export async function loadLeagueData(seasonParam?: string | null): Promise<LeagueData | null> {
@@ -53,7 +53,7 @@ export async function loadLeagueData(seasonParam?: string | null): Promise<Leagu
   const winnersBracketPromise = bracketFor('winners_bracket', targetLeague.bracket_id);
   const losersBracketPromise = bracketFor('losers_bracket', targetLeague.loser_bracket_id);
 
-  const [usersRes, rostersRes, winnersBracket, losersBracket] = await Promise.all([
+  const [usersRes, rostersRes, winnersFetched, losersFetched] = await Promise.all([
     fetch(`${baseUrl}/league/${targetLeagueId}/users`, cacheFor(CACHE_CONFIG.leagueData)),
     fetch(rostersUrl(baseUrl, targetLeague), cacheFor(CACHE_CONFIG.leagueData)),
     winnersBracketPromise,
@@ -95,12 +95,22 @@ export async function loadLeagueData(seasonParam?: string | null): Promise<Leagu
 
   // Process matchups by week
   const matchupsByWeek: Record<number, SleeperMatchup[]> = {};
-  // Playoff weeks Sleeper hasn't paired yet (no bracket ids): paired by the brackets
   const playoffStart = targetLeague.settings?.playoff_week_start ?? 15;
   const roundType = targetLeague.settings?.playoff_round_type ?? 0;
+  // Bracket slots fed by games already scored, filled from their points while Sleeper hasn't
+  // settled them (settledSlots); a toilet bowl (playoff_type 0) advances the lower score
+  const points: Record<number, Map<number, number>> = {};
+  matchupsArray.forEach((matchups: SleeperMatchup[], index) => {
+    const week = index + 1;
+    if (week >= playoffStart && week <= lastScoredWeek) points[week] = new Map(matchups.map((m) => [m.roster_id, m.points ?? 0]));
+  });
+  const toilet = (targetLeague.settings?.playoff_type ?? 0) === 0;
+  const winnersBracket = winnersFetched && settledSlots(winnersFetched, playoffStart, roundType, points, false);
+  const losersBracket = losersFetched && settledSlots(losersFetched, playoffStart, roundType, points, toilet);
+  // Playoff weeks Sleeper hasn't paired yet (no bracket ids, or the week not started): paired by the brackets
   const unpaired = !targetLeague.bracket_id;
-  matchupsArray.forEach((matchups, index) => {
-    matchupsByWeek[index + 1] = unpaired
+  matchupsArray.forEach((matchups: SleeperMatchup[], index) => {
+    matchupsByWeek[index + 1] = unpaired || matchups.every((m) => m.matchup_id == null)
       ? pairByBrackets(matchups, index + 1, playoffStart, roundType, [winnersBracket, losersBracket])
       : matchups;
   });

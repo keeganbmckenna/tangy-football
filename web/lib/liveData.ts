@@ -8,7 +8,7 @@ import { driveFor, gameRemaining, withLivePoints, type LiveGame } from './analyz
 import { pickStats, type StatLine } from './analyze/statLine';
 import { SLEEPER_CONFIG } from './config';
 import type { SleeperBracketMatchup, SleeperLeague, SleeperMatchup } from './types';
-import { pairByBrackets } from './analyze/playoffRun';
+import { pairByBrackets, settledSlots } from './analyze/playoffRun';
 
 // A live poll can't wait on a stalled upstream: give up after a few seconds (the caller
 // falls back, and the next poll tries again)
@@ -120,19 +120,35 @@ export async function scoreboard(season: string, week: number, revalidate: numbe
 }
 
 /**
- * A playoff week's matchups paired by the brackets while Sleeper hasn't built them into the league
- * (no bracket id yet): see pairByBrackets.
+ * A playoff week's matchups paired by the brackets while Sleeper hasn't paired them: before it
+ * builds the brackets into the league (no bracket id yet), and after, until the week starts (its
+ * matchups all unpaired: 2026-12-22, two days before week 16). Slots fed by games already played
+ * are filled from their scores (settledSlots); see pairByBrackets.
  */
 export async function bracketPaired(leagueId: string, league: SleeperLeague, week: number, matchups: SleeperMatchup[]): Promise<SleeperMatchup[]> {
   const start = league.settings?.playoff_week_start ?? 15;
-  if (week < start || (league.bracket_id && league.bracket_id !== 'unlisted')) return matchups;
+  const built = !!league.bracket_id && league.bracket_id !== 'unlisted';
+  if (week < start || (built && matchups.some((m) => m.matchup_id != null))) return matchups;
   const { baseUrl } = SLEEPER_CONFIG;
-  const brackets = await Promise.all(
-    (['winners_bracket', 'losers_bracket'] as const).map((kind) =>
-      fetchJson<SleeperBracketMatchup[] | null>(`${baseUrl}/league/${leagueId}/${kind}`, 60).catch(() => null)
-    )
-  );
-  return pairByBrackets(matchups, week, start, league.settings?.playoff_round_type ?? 0, brackets);
+  const roundType = league.settings?.playoff_round_type ?? 0;
+  const earlier = Array.from({ length: week - start }, (_, i) => start + i);
+  const [brackets, played] = await Promise.all([
+    Promise.all(
+      (['winners_bracket', 'losers_bracket'] as const).map((kind) =>
+        fetchJson<SleeperBracketMatchup[] | null>(`${baseUrl}/league/${leagueId}/${kind}`, 60).catch(() => null)
+      )
+    ),
+    Promise.all(earlier.map((w) => fetchJson<SleeperMatchup[]>(`${baseUrl}/league/${leagueId}/matchups/${w}`, 300).catch(() => null))),
+  ]);
+  // Points of the playoff weeks already scored, by roster
+  const points: Record<number, Map<number, number>> = {};
+  earlier.forEach((w, i) => {
+    if (w <= (league.settings?.last_scored_leg ?? 0) && played[i]) points[w] = new Map(played[i]!.map((m) => [m.roster_id, m.points ?? 0]));
+  });
+  // A toilet bowl (playoff_type 0) advances the lower score
+  const toilet = (league.settings?.playoff_type ?? 0) === 0;
+  const filled = brackets.map((b, i) => (b ? settledSlots(b, start, roundType, points, i === 1 && toilet) : b));
+  return pairByBrackets(matchups, week, start, roundType, filled);
 }
 
 /**

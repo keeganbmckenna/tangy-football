@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { bracketAsOf, pairByBrackets, simulatePlayoffRun, type RunInput } from '@/lib/analyze/playoffRun';
-import type { SleeperBracketMatchup } from '@/lib/types';
+import { bracketAsOf, pairByBrackets, settledSlots, simulatePlayoffRun, type RunInput } from '@/lib/analyze/playoffRun';
+import type { SleeperBracketMatchup, SleeperMatchup } from '@/lib/types';
 
 /** Sleeper's 6-team layout: 4v5 and 3v6, 1 and 2 waiting, then the final, 3rd and 5th place games */
 function sixTeam(ids: number[], results: Record<number, number> = {}): SleeperBracketMatchup[] {
@@ -221,5 +221,44 @@ describe('pairByBrackets', () => {
   it('pairs a later round once its teams are known', () => {
     const r2 = winners.map((g) => (g.m === 3 ? { ...g, t2: 1 } : g));
     expect(pairs(pairByBrackets(schedule, 16, 15, 0, [r2]))).toEqual([[1, 8]]);
+  });
+});
+
+describe('settledSlots', () => {
+  // 2026-12-22: week 15 scored, but Sleeper's brackets still had no results and round 2 half empty
+  const layout = (): SleeperBracketMatchup[] => [
+    { r: 1, m: 1, t1: 1, t2: 6, w: null, l: null },
+    { r: 1, m: 2, t1: 10, t2: 4, w: null, l: null },
+    { r: 2, m: 3, t1: 8, t2: null, t2_from: { w: 1 } },
+    { r: 2, m: 4, t1: 11, t2: null, t2_from: { w: 2 } },
+    { r: 2, m: 5, p: 5, t1: null, t2: null, t1_from: { l: 1 }, t2_from: { l: 2 } },
+    { r: 3, m: 6, p: 1, t1: null, t2: null, t1_from: { w: 3 }, t2_from: { w: 4 } },
+  ];
+  const week15 = { 15: new Map([[1, 143.8], [6, 68.71], [10, 114.24], [4, 103.61], [8, 111.98], [11, 122.45]]) };
+
+  it("fills round 2 from round 1's scores, and pairs week 16 by them", () => {
+    const filled = settledSlots(layout(), 15, 0, week15, false);
+    expect(filled.find((g) => g.m === 3)).toMatchObject({ t1: 8, t2: 1 });
+    expect(filled.find((g) => g.m === 4)).toMatchObject({ t1: 11, t2: 10 });
+    expect(filled.find((g) => g.m === 5)).toMatchObject({ t1: 6, t2: 4 });
+    // The final waits for week 16
+    expect(filled.find((g) => g.m === 6)).toMatchObject({ t1: null, t2: null });
+    const unpaired = [1, 4, 6, 8, 10, 11].map((roster_id) => ({ roster_id, matchup_id: null }) as unknown as SleeperMatchup);
+    const paired = pairByBrackets(unpaired, 16, 15, 0, [filled]);
+    const id = (r: number) => paired.find((m) => m.roster_id === r)?.matchup_id;
+    expect(id(8)).toBe(id(1));
+    expect(id(11)).toBe(id(10));
+    expect(id(6)).toBe(id(4));
+    expect(new Set([id(8), id(11), id(6)]).size).toBe(3);
+  });
+
+  it('advances the lower score in a toilet bowl, and leaves unscored and tied games open', () => {
+    expect(settledSlots(layout(), 15, 0, week15, true).find((g) => g.m === 3)).toMatchObject({ t2: 6 });
+    expect(settledSlots(layout(), 15, 0, {}, false).find((g) => g.m === 3)?.t2).toBeNull();
+    const tied = { 15: new Map([...week15[15], [6, 143.8]]) };
+    expect(settledSlots(layout(), 15, 0, tied, false).find((g) => g.m === 3)?.t2).toBeNull();
+    // Sleeper's own result stands
+    const settled = layout().map((g) => (g.m === 1 ? { ...g, w: 6, l: 1 } : g));
+    expect(settledSlots(settled, 15, 0, week15, false).find((g) => g.m === 3)?.t2).toBe(6);
   });
 });
