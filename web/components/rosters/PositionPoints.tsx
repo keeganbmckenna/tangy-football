@@ -108,7 +108,7 @@ export default function PositionPoints({ insights, teamStats }: RostersCardProps
             })}
           </div>
         )}
-        <PlayerBreakdown insights={insights} players={players} total={t.total} />
+        <PlayerBreakdown insights={insights} players={players} total={t.total} perStart={perStart} />
       </div>
     );
   };
