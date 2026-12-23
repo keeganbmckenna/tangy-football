@@ -13,6 +13,10 @@ type View = 'totals' | 'ranks';
 // The view for this visit, so leaving the tab and coming back keeps it
 let rememberedView: View = 'totals';
 
+/** What the ranks go by: season points, or points per start (so starting more players at a position in the flex doesn't count for it) */
+type Measure = 'total' | 'start';
+let rememberedMeasure: Measure = 'total';
+
 /**
  * Where each team's points come from: its starters' points by position against the league
  * average and how much it leans on its top scorer, or where each position ranks in the league.
@@ -25,19 +29,23 @@ export default function PositionPoints({ insights, teamStats }: RostersCardProps
     rememberedView = v;
     setView(v);
   };
+  const [measure, setMeasure] = useState<Measure>(rememberedMeasure);
+  const perStart = view === 'ranks' && measure === 'start';
   // The open team, and in the ranks the open position
   const [open, setOpen] = useState<{ rosterId: number; pos: string | null } | null>(null);
-  // The ranks sorted by one position's points, or by total
+  // The ranks sorted by one position, or by total points
   const [sortPos, setSortPos] = useState<string | null>(null);
   const data = useMemo(() => positionPoints(insights), [insights]);
   const name = teamNames(teamStats);
   const positions = POSITION_ORDER.filter((p) => data.some((t) => (t.byPosition[p] ?? 0) > 0));
-  const league = Object.fromEntries(positions.map((p) => [p, data.reduce((s, t) => s + (t.byPosition[p] ?? 0), 0) / data.length]));
+  const sumOf = (p: string, of: 'byPosition' | 'startsByPosition') => data.reduce((s, t) => s + (t[of][p] ?? 0), 0);
+  const league = Object.fromEntries(positions.map((p) => [p, sumOf(p, 'byPosition') / ((perStart ? sumOf(p, 'startsByPosition') : data.length) || 1)]));
   const leagueTotal = Object.values(league).reduce((s, v) => s + v, 0);
-  const pts = (t: (typeof data)[number], p: string) => t.byPosition[p] ?? 0;
+  // A team's points at a position, or its points per start there
+  const pts = (t: (typeof data)[number], p: string) => (t.byPosition[p] ?? 0) / (perStart ? t.startsByPosition[p] || 1 : 1);
   const rows = [...data].sort((a, b) => (sortPos ? pts(b, sortPos) - pts(a, sortPos) : b.total - a.total));
   const max = Math.max(...rows.map((t) => t.total), leagueTotal);
-  // Each position's league rank (1 = most points) and its range, for the colors
+  // Each position's league rank (1 = best) and its range, for the colors
   const rank = Object.fromEntries(
     positions.map((p) => {
       const sorted = [...data].sort((a, b) => pts(b, p) - pts(a, p));
@@ -81,7 +89,7 @@ export default function PositionPoints({ insights, teamStats }: RostersCardProps
       <div className="space-y-2 pt-2">
         {pos ? (
           <div className="text-xs text-[var(--muted)] sm:text-sm">
-            {pos}: <span className="font-semibold text-[var(--foreground)]">{pts(t, pos).toFixed(1)}</span>, {ordinal(rank[pos].get(t.rosterId)!)} of {data.length},{' '}
+            {pos}: <span className="font-semibold text-[var(--foreground)]">{pts(t, pos).toFixed(1)}</span>{perStart && ` a start (${t.startsByPosition[pos] ?? 0} starts)`}, {ordinal(rank[pos].get(t.rosterId)!)} of {data.length},{' '}
             {signed(pts(t, pos) - league[pos], 1)} vs the league average
           </div>
         ) : (
@@ -108,12 +116,14 @@ export default function PositionPoints({ insights, teamStats }: RostersCardProps
   return (
     <SectionCard
       title="Points by Position"
-      subtitle={view === 'ranks' ? `Where each team's starters rank at each position (1 = most points)` : "Where each team's starting-lineup points come from"}
+      subtitle={view === 'ranks' ? `Where each team's starters rank at each position (1 = ${perStart ? 'most points per start' : 'most points'})` : "Where each team's starting-lineup points come from"}
       gradientType="success"
       footer={
         view === 'ranks' ? (
           <span>
-            Each cell is the team&apos;s league rank in points from its starters at that position, with the points under it.
+            Each cell is the team&apos;s league rank at that position, with the number behind it underneath: its starters&apos;
+            points over the season, or points per start. A flex counts at his own position, so a team that often starts a
+            third running back there has more points at RB; per start evens that out.
             Colors follow the points, from the position&apos;s lowest team to its highest, so a close second looks nearly as
             good as first. Tap a cell for the players behind it, or a position to sort by it.
           </span>
@@ -127,7 +137,21 @@ export default function PositionPoints({ insights, teamStats }: RostersCardProps
     >
       {view === 'ranks' ? (
         <div className="p-4 sm:p-6">
-          <div className="mb-4">{controls}</div>
+          <div className="mb-4 flex flex-wrap gap-2">
+            {controls}
+            <Segmented
+              label="Rank by"
+              value={measure}
+              onChange={(v) => {
+                rememberedMeasure = v;
+                setMeasure(v);
+              }}
+              options={[
+                { id: 'total' as const, label: 'Total' },
+                { id: 'start' as const, label: 'Per start' },
+              ]}
+            />
+          </div>
           <div className="overflow-x-auto">
             <table className="w-full border-separate border-spacing-1 text-xs sm:w-auto sm:text-sm">
               <thead>
@@ -179,10 +203,10 @@ export default function PositionPoints({ insights, teamStats }: RostersCardProps
                                 aria-expanded={selected}
                                 className={`w-full rounded py-1 text-center tabular-nums ${selected ? 'ring-2 ring-[var(--foreground)]' : ''}`}
                                 style={{ backgroundColor, color: textColor }}
-                                title={`${name(t.rosterId)}, ${p}: ${v.toFixed(1)} points, ranked ${r} of ${data.length}`}
+                                title={`${name(t.rosterId)}, ${p}: ${v.toFixed(1)} points${perStart ? ' a start' : ''}, ranked ${r} of ${data.length}`}
                               >
                                 <div className="font-semibold">{r}</div>
-                                <div className="text-[10px] opacity-80 sm:text-xs">{v.toFixed(0)}</div>
+                                <div className="text-[10px] opacity-80 sm:text-xs">{v.toFixed(perStart ? 1 : 0)}</div>
                               </button>
                             </td>
                           );

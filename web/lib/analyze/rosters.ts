@@ -190,6 +190,8 @@ export interface PositionPoints {
   rosterId: number;
   /** Starters' points by position */
   byPosition: Record<string, number>;
+  /** How many starters it's played at each position (a flex counts at his own) */
+  startsByPosition: Record<string, number>;
   total: number;
   /** Its top scorer (points while started) and his share of its starters' points */
   top: { playerId: string; points: number; share: number } | null;
@@ -200,12 +202,14 @@ export interface PositionPoints {
 export function positionPoints(insights: SeasonInsights): PositionPoints[] {
   return Object.entries(insights.teams).map(([rid, weeks]) => {
     const byPosition: Record<string, number> = {};
+    const startsByPosition: Record<string, number> = {};
     const byPlayer = new Map<string, { points: number; starts: number }>();
     for (const w of weeks) {
       for (const id of w.starters) {
         const pts = w.playerPoints[id] ?? 0;
         const pos = insights.players[id]?.position ?? 'Other';
         byPosition[pos] = (byPosition[pos] ?? 0) + pts;
+        startsByPosition[pos] = (startsByPosition[pos] ?? 0) + 1;
         const p = byPlayer.get(id) ?? { points: 0, starts: 0 };
         p.points += pts;
         p.starts++;
@@ -216,7 +220,7 @@ export function positionPoints(insights: SeasonInsights): PositionPoints[] {
     const players = [...byPlayer.entries()].map(([playerId, p]) => ({ playerId, ...p })).sort((a, b) => b.points - a.points);
     const first = players[0];
     const top = first ? { playerId: first.playerId, points: first.points, share: total > 0 ? first.points / total : 0 } : null;
-    return { rosterId: Number(rid), byPosition, total, top, players };
+    return { rosterId: Number(rid), byPosition, startsByPosition, total, top, players };
   });
 }
 

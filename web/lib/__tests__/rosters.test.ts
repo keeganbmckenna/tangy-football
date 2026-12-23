@@ -81,6 +81,7 @@ describe('projections, positions and players', () => {
   it('splits starters’ points by position and finds the top scorer’s share', () => {
     const t1 = positionPoints(insights()).find((t) => t.rosterId === 1)!;
     expect(t1.byPosition).toEqual({ QB: 45, RB: 27, WR: 55 });
+    expect(t1.startsByPosition).toEqual({ QB: 2, RB: 3, WR: 3 });
     expect(t1.top).toMatchObject({ playerId: 'q1', points: 45 });
     expect(t1.top!.share).toBeCloseTo(45 / 127);
     expect(t1.players[0]).toMatchObject({ playerId: 'q1', points: 45 });
