@@ -27,6 +27,7 @@ import {
   modelOdds,
   type SideModel,
   currentStatus,
+  unknownPlayers,
 } from '../analyze/live';
 import { rankTeams } from '../analyze/teamStats';
 import strengthModel from '../analyze/strengthModel.json';
@@ -354,6 +355,17 @@ describe('live win odds', () => {
     expect(rows[1]).toBeNull();
     expect(rows[0]).toMatchObject({ points: 10, projected: 20, original: 20, game: { label: 'Q3 15:00' } });
     expect(rows[2]).toMatchObject({ points: 2, projected: 2, original: 8 });
+  });
+
+  it('spots a player picked up since the last full load', () => {
+    const m = (players: string[]): SleeperMatchup => ({ roster_id: 1, matchup_id: 1, points: 0, starters: ['a1', '0'], players });
+    const shown = { week: 16, projections: { a1: proj(20, 'AAA') } };
+    expect(unknownPlayers({ week: 16, matchups: [m(['a1', '0'])] }, shown)).toEqual([]);
+    expect(unknownPlayers({ week: 16, matchups: [m(['a1', '8119']), m(['8119'])] }, shown)).toEqual(['8119']);
+    // Nothing to compare with: before the first load, without projections, or another week's
+    expect(unknownPlayers({ week: 16, matchups: [m(['8119'])] }, null)).toEqual([]);
+    expect(unknownPlayers({ week: 16, matchups: [m(['8119'])] }, { week: 16 })).toEqual([]);
+    expect(unknownPlayers({ week: 17, matchups: [m(['8119'])] }, shown)).toEqual([]);
   });
 
   it('keeps the projection of a player ruled out during his game, adding nothing more for him', () => {

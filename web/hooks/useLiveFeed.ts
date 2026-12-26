@@ -1,8 +1,8 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useOnRefresh } from '@/hooks/useRefresh';
-import { liveWeekNumber, type LiveScoresData, type LiveWeekData } from '@/lib/analyze/live';
+import { liveWeekNumber, unknownPlayers, type LiveScoresData, type LiveWeekData } from '@/lib/analyze/live';
 
 // While a week is in progress and the tab is visible: scores and game clocks every 10
 // seconds while an NFL game is being played (once a minute between games), and the rest
@@ -22,8 +22,15 @@ export function useLiveFeed({ season, lastWeek, enabled = true }: { season: stri
   const [live, setLive] = useState<LiveWeekData | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  // What's shown, for the scores poll to check its rosters against
+  const shown = useRef<LiveWeekData | null>(null);
+  useEffect(() => {
+    shown.current = live;
+  }, [live]);
+  // Players a full load was already asked for (one Sleeper has no projection for stays unknown)
+  const asked = useRef(new Set<string>());
 
-  const refresh = useCallback(async () => {
+  const refresh = useCallback(async (): Promise<boolean> => {
     setLoading(true);
     try {
       const res = await fetch('/api/live', { cache: 'no-store' });
@@ -36,8 +43,10 @@ export function useLiveFeed({ season, lastWeek, enabled = true }: { season: stri
           : data
       );
       setError(null);
+      return true;
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load live data');
+      return false;
     } finally {
       setLoading(false);
     }
@@ -49,6 +58,13 @@ export function useLiveFeed({ season, lastWeek, enabled = true }: { season: stri
       const res = await fetch('/api/live/scores');
       if (!res.ok) return;
       const data = (await res.json()) as LiveScoresData;
+      // Someone just picked up a player: his name and projection only come with a full load,
+      // which brings the scores too
+      const added = unknownPlayers(data, shown.current).filter((id) => !asked.current.has(id));
+      if (added.length) {
+        added.forEach((id) => asked.current.add(id));
+        if (await refresh()) return;
+      }
       setLive((prev) =>
         // A poll served from the CDN's cache can be older than what's shown: skip it, so scores don't step back
         prev && prev.week === data.week && !isOlder(data.fetchedAt, prev.fetchedAt)
@@ -65,7 +81,7 @@ export function useLiveFeed({ season, lastWeek, enabled = true }: { season: stri
     } catch {
       // The next poll or full refresh catches up
     }
-  }, []);
+  }, [refresh]);
 
   const week = live ? liveWeekNumber(live.week, live.lastScoredWeek, lastWeek) : null;
   const gameOn = !!live?.games && Object.values(live.games).some((g) => g.state === 'in');

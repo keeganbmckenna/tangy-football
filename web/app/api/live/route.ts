@@ -22,8 +22,10 @@ export async function GET() {
     const week = Math.min(currentWeek(league.settings?.leg ?? 0, league.settings?.last_scored_leg ?? 0), maxWeeks);
     const lastScoredWeek = league.settings?.last_scored_leg ?? 0;
     // Points from live stats, the same as /api/live/scores, so the two never disagree
+    // Fresh: a cached roster can be hours old after a quiet spell, and a player added since would
+    // have no projection (or name) until the next full load
     const { matchups, allowed, stats } = week > 0
-      ? await liveMatchups(leagueId, league.season, week, league.scoring_settings ?? {}, false, league)
+      ? await liveMatchups(leagueId, league.season, week, league.scoring_settings ?? {}, true, league)
       : { matchups: [], allowed: {}, stats: {} };
 
     const body: LiveWeekData = {

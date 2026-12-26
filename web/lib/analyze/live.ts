@@ -356,6 +356,16 @@ export interface LiveStarter {
   game: LiveGame | null;
 }
 
+/**
+ * Rostered players in a scores poll that the last full load doesn't know (picked up since):
+ * without its projection a player has no name, position or game to show
+ */
+export function unknownPlayers(scores: Pick<LiveScoresData, 'week' | 'matchups'>, shown: Pick<LiveWeekData, 'week' | 'projections'> | null): string[] {
+  const known = shown?.week === scores.week ? shown.projections : undefined;
+  if (!known) return [];
+  return [...new Set(scores.matchups.flatMap((m) => m.players ?? []))].filter((id) => id !== '0' && !known[id]);
+}
+
 /** A matchup side's starters in lineup order (or, with bench, its bench players), each with points so far and projected final */
 export function liveLineup(
   m: SleeperMatchup,
